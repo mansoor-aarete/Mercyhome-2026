@@ -171,6 +171,10 @@ import {
   youthLocationKey,
 } from "../../data/youthLocationStore";
 import {
+  formatSchoolTransportationLine,
+  getCurrentSchoolTransportation,
+} from "../../data/youthSchoolTransportationStore";
+import {
   isYouthWritableInProgram,
   useProgramYouthStrip,
 } from "../program-log/useProgramYouthStrip";
@@ -2507,6 +2511,10 @@ NOTES: Care Planning Meeting scheduled for 7:30 PM with Fozzie.`);
   const [observationLocation, setObservationLocation] =
     useState("Onground");
   const [locationComments, setLocationComments] = useState("");
+  // US 20232: the exact text the "School" pre-fill wrote, so it is cleared
+  // on a later location change only while the user hasn't edited it.
+  const [prefilledLocationComments, setPrefilledLocationComments] =
+    useState<string | null>(null);
   const [selectedObservations, setSelectedObservations] =
     useState<string[]>([]);
   const [observationComments, setObservationComments] =
@@ -3533,7 +3541,31 @@ NOTES: Care Planning Meeting scheduled for 7:30 PM with Fozzie.`;
         youth.status;
       setObservationYouth({ ...youth, status: live });
       setObservationLocation(live);
+      setPrefilledLocationComments(null);
       setObservationDialogOpen(true);
+    }
+  };
+
+  // Current Location picked in the Observation dialog. Choosing "School"
+  // pre-fills EMPTY Location Comments with the youth's current School
+  // Transportation Details (US 20232) — read-only: nothing is written back
+  // to the profile. Leaving School clears the pre-fill only if unedited.
+  const handleObservationLocationChange = (location: string) => {
+    setObservationLocation(location);
+    if (location === "School") {
+      if (!observationYouth || locationComments.trim()) return;
+      const current = getCurrentSchoolTransportation(
+        youthLocationKey(observationYouth),
+        new Date(),
+      );
+      if (!current) return;
+      const line = formatSchoolTransportationLine(current);
+      setLocationComments(line);
+      setPrefilledLocationComments(line);
+    } else if (prefilledLocationComments !== null) {
+      if (locationComments === prefilledLocationComments)
+        setLocationComments("");
+      setPrefilledLocationComments(null);
     }
   };
 
@@ -9281,6 +9313,7 @@ All youth accounted for and safe. No behavioral incidents reported.`);
           onNavigateToYouthDetail,
           observationLocation,
           setObservationLocation,
+          handleObservationLocationChange,
           locationComments,
           setLocationComments,
           selectedObservations,

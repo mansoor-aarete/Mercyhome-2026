@@ -366,6 +366,7 @@ export function ProgramDetailViewDialogs2B(
     setObservationYouth,
     observationLocation,
     setObservationLocation,
+    handleObservationLocationChange,
     locationComments,
     setLocationComments,
     selectedObservations,
@@ -3118,7 +3119,10 @@ export function ProgramDetailViewDialogs2B(
                 </Label>
                 <Select
                   value={observationLocation}
-                  onValueChange={setObservationLocation}
+                  onValueChange={
+                    handleObservationLocationChange ??
+                    setObservationLocation
+                  }
                 >
                   <SelectTrigger
                     className="w-full h-10"

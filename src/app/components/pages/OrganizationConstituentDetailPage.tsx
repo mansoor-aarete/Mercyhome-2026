@@ -5683,7 +5683,7 @@ export function OrganizationConstituentDetailPage({
                 <TransitionPlanningSection />
               )}
               {activeTab === "academics" && (
-                <YouthAcademicsView />
+                <YouthAcademicsView constituentId={constituent.id} />
               )}
               {activeTab === "education" && (
                 <EducationCareerView />

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   BookOpen,
   ClipboardList,
@@ -11,10 +11,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../ui/dialog";
+import { Input } from "../ui/input";
+import { Textarea } from "../ui/textarea";
+import { TimeInput } from "../ui/time-input";
 import { toast } from "sonner@2.0.3";
 import { YouthHomeworkView } from "./YouthHomeworkView";
 import { YouthGradesView } from "./YouthGradesView";
 import { YouthReportCardView } from "./YouthReportCardView";
+import {
+  EMPTY_SCHOOL_TRANSPORTATION,
+  saveSchoolTransportation,
+  useYouthSchoolTransportation,
+  type SchoolTransportationDetails,
+} from "../../data/youthSchoolTransportationStore";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -62,6 +71,14 @@ const ACADEMIC_TERMS: AcademicTerm[] = [
     term: "2023-2024 School Year - Semester 2",
     startDate: "01/22/2024",
     endDate: "05/10/2024",
+  },
+  // Current term (US 20232), so School Transportation Details can be demoed.
+  {
+    id: 4,
+    school: "Lincoln High School",
+    term: "2026-2027 School Year - Semester 1",
+    startDate: "08/24/2026",
+    endDate: "01/15/2027",
   },
 ];
 
@@ -533,6 +550,265 @@ function AssignCoursesModal({
   );
 }
 
+// ─── Select Academic Terms Modal (US 20232) ──────────────────────────────────
+// Same structure and styling as AssignCoursesModal.
+
+interface SelectTermsModalProps {
+  open: boolean;
+  onClose: () => void;
+  visibleTermIds: Set<number>;
+  onApply: (termIds: Set<number>) => void;
+}
+
+function SelectTermsModal({
+  open,
+  onClose,
+  visibleTermIds,
+  onApply,
+}: SelectTermsModalProps) {
+  const [selected, setSelected] = useState<Set<number>>(
+    new Set(visibleTermIds),
+  );
+
+  // Each open starts from the terms currently shown; Cancel discards edits.
+  useEffect(() => {
+    if (open) setSelected(new Set(visibleTermIds));
+  }, [open, visibleTermIds]);
+
+  const allIds = ACADEMIC_TERMS.map((t) => t.id);
+  const allSelected =
+    allIds.length > 0 && allIds.every((id) => selected.has(id));
+
+  function toggleAll() {
+    setSelected(allSelected ? new Set() : new Set(allIds));
+  }
+
+  function toggle(id: number) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function handleApply() {
+    onApply(new Set(selected));
+    onClose();
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent
+        className="max-w-2xl max-h-[90vh] flex flex-col p-0 gap-0"
+        style={{
+          backgroundColor:
+            "var(--slds-g-color-background-base)",
+          borderColor: "var(--slds-g-color-border-base-1)",
+        }}
+      >
+        {/* Header */}
+        <div
+          className="px-5 py-4 flex-shrink-0"
+          style={{
+            borderBottom:
+              "1px solid var(--slds-g-color-border-base-1)",
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle
+              className="slds-page-header-title text-[16px] font-semibold"
+              style={{
+                color: "var(--slds-g-color-text-default)",
+              }}
+            >
+              Select Academic Terms
+            </DialogTitle>
+          </DialogHeader>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
+          <p
+            className="slds-text-3"
+            style={{ color: "var(--slds-g-color-text-weak)" }}
+          >
+            Choose which academic terms should appear in the
+            Academic Terms table.
+          </p>
+          <div
+            className="overflow-hidden"
+            style={{
+              border:
+                "1px solid var(--slds-g-color-border-base-1)",
+              borderRadius: "var(--slds-c-card-radius-border)",
+            }}
+          >
+            <table className="w-full border-collapse">
+              <thead
+                style={{
+                  backgroundColor:
+                    "var(--slds-g-color-background-alt)",
+                }}
+              >
+                <tr>
+                  <th className="w-10 px-4 py-2 text-left">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      onChange={toggleAll}
+                      disabled={allIds.length === 0}
+                      aria-label="Select all academic terms"
+                      className="w-4 h-4 rounded"
+                      style={{ accentColor: "#145F33" }}
+                    />
+                  </th>
+                  <th
+                    className="px-3 py-2 text-left slds-form-label"
+                    style={{
+                      color: "var(--slds-g-color-text-weak)",
+                    }}
+                  >
+                    SCHOOL
+                  </th>
+                  <th
+                    className="px-3 py-2 text-left slds-form-label"
+                    style={{
+                      color: "var(--slds-g-color-text-weak)",
+                    }}
+                  >
+                    TERM
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {ACADEMIC_TERMS.map((term) => (
+                  <tr
+                    key={term.id}
+                    className="cursor-pointer"
+                    style={{
+                      borderTop:
+                        "1px solid var(--slds-g-color-border-base-1)",
+                    }}
+                    onClick={() => toggle(term.id)}
+                  >
+                    <td className="w-10 px-4 py-2.5">
+                      <input
+                        type="checkbox"
+                        checked={selected.has(term.id)}
+                        onChange={() => toggle(term.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        aria-label={`Select ${term.term}`}
+                        className="w-4 h-4 rounded"
+                        style={{ accentColor: "#145F33" }}
+                      />
+                    </td>
+                    <td
+                      className="px-3 py-2.5 slds-text-4"
+                      style={{
+                        color: "var(--slds-g-color-text-default)",
+                      }}
+                    >
+                      {term.school}
+                    </td>
+                    <td
+                      className="px-3 py-2.5 slds-text-4"
+                      style={{
+                        color: "var(--slds-g-color-text-default)",
+                      }}
+                    >
+                      {term.term}
+                    </td>
+                  </tr>
+                ))}
+                {ACADEMIC_TERMS.length === 0 && (
+                  <tr
+                    style={{
+                      borderTop:
+                        "1px solid var(--slds-g-color-border-base-1)",
+                    }}
+                  >
+                    <td
+                      colSpan={3}
+                      className="px-4 py-8 text-center slds-text-4"
+                      style={{
+                        color: "var(--slds-g-color-text-weak)",
+                      }}
+                    >
+                      No academic terms found.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div
+          className="px-5 py-3 flex items-center justify-end gap-3 flex-shrink-0"
+          style={{
+            borderTop:
+              "1px solid var(--slds-g-color-border-base-1)",
+          }}
+        >
+          <Button
+            variant="outline"
+            className="h-9 rounded-full slds-text-4 shadow-none"
+            style={{
+              border:
+                "1px solid var(--slds-g-color-border-base-1)",
+              backgroundColor:
+                "var(--slds-g-color-background-base)",
+              color: "var(--slds-g-color-text-default)",
+            }}
+            onClick={onClose}
+          >
+            Cancel
+          </Button>
+          <Button
+            className="h-9 rounded-full slds-text-4 text-white shadow-none"
+            style={{ backgroundColor: "#145F33" }}
+            onMouseEnter={(e) =>
+              (e.currentTarget.style.backgroundColor =
+                "#0e4524")
+            }
+            onMouseLeave={(e) =>
+              (e.currentTarget.style.backgroundColor =
+                "#145F33")
+            }
+            onClick={handleApply}
+          >
+            Apply
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ─── School Transportation Details (US 20232) ───────────────────────────────
+
+/** "h:mm AM/PM" (TimeInput's emitted format) → minutes since midnight. */
+function timeToMinutes(time: string): number | null {
+  const m = time.match(/^(\d{1,2}):(\d{2}) (AM|PM)$/);
+  if (!m) return null;
+  const h = (Number(m[1]) % 12) + (m[3] === "PM" ? 12 : 0);
+  return h * 60 + Number(m[2]);
+}
+
+function sameTransportation(
+  a: SchoolTransportationDetails,
+  b: SchoolTransportationDetails,
+): boolean {
+  return (
+    a.departureTime === b.departureTime &&
+    a.returnTime === b.returnTime &&
+    a.transportationType === b.transportationType &&
+    a.transportationNotes === b.transportationNotes
+  );
+}
+
 // ─── Grade Assignment & Matriculation ────────────────────────────────────────
 
 const GRAM_ACADEMIC_LEVELS = [
@@ -817,10 +1093,41 @@ function GradeAssignmentModal({
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-export function YouthAcademicsView() {
+interface YouthAcademicsViewProps {
+  /** Youth's stable Constituent ID. School Transportation Details are saved
+   *  against it (per term); without it they stay in local state only. */
+  constituentId?: number;
+}
+
+export function YouthAcademicsView({
+  constituentId,
+}: YouthAcademicsViewProps = {}) {
+  // Opening Academics selects the first term in the table by default.
   const [selectedTermId, setSelectedTermId] = useState<
     number | null
-  >(null);
+  >(() => ACADEMIC_TERMS[0]?.id ?? null);
+  // Select Terms (US 20232): every term is shown until the user changes it.
+  const [visibleTermIds, setVisibleTermIds] = useState<Set<number>>(
+    () => new Set(ACADEMIC_TERMS.map((t) => t.id)),
+  );
+  const [selectTermsOpen, setSelectTermsOpen] = useState(false);
+  // School Transportation Details (US 20232), per Youth + Academic Term.
+  const storedTransportation =
+    useYouthSchoolTransportation(constituentId);
+  const [localTransportation, setLocalTransportation] = useState<
+    Record<number, SchoolTransportationDetails>
+  >({});
+  // Starts from the default-selected term's saved details.
+  const [transportationDraft, setTransportationDraft] =
+    useState<SchoolTransportationDetails>(() =>
+      selectedTermId !== null
+        ? savedTransportationFor(selectedTermId)
+        : EMPTY_SCHOOL_TRANSPORTATION,
+    );
+  // A term change waiting on the "Discard unsaved changes?" confirm.
+  const [pendingTermChange, setPendingTermChange] = useState<{
+    run: () => void;
+  } | null>(null);
   const [assignedCourses, setAssignedCourses] =
     useState<AssignedCourse[]>(INITIAL_ASSIGNED);
   const [assignModalOpen, setAssignModalOpen] = useState(false);
@@ -838,6 +1145,104 @@ export function YouthAcademicsView() {
   const termCourses = assignedCourses.filter(
     (c) => c.termId === selectedTermId,
   );
+  const visibleTerms = ACADEMIC_TERMS.filter((t) =>
+    visibleTermIds.has(t.id),
+  );
+
+  function savedTransportationFor(
+    termId: number,
+  ): SchoolTransportationDetails {
+    if (constituentId === undefined)
+      return localTransportation[termId] ?? EMPTY_SCHOOL_TRANSPORTATION;
+    const r = storedTransportation[termId];
+    return r
+      ? {
+          departureTime: r.departureTime,
+          returnTime: r.returnTime,
+          transportationType: r.transportationType,
+          transportationNotes: r.transportationNotes,
+        }
+      : EMPTY_SCHOOL_TRANSPORTATION;
+  }
+
+  const transportationDirty =
+    selectedTerm !== null &&
+    !sameTransportation(
+      transportationDraft,
+      savedTransportationFor(selectedTerm.id),
+    );
+  const departureMinutes = timeToMinutes(
+    transportationDraft.departureTime,
+  );
+  const returnMinutes = timeToMinutes(transportationDraft.returnTime);
+  const returnTimeError =
+    departureMinutes !== null &&
+    returnMinutes !== null &&
+    returnMinutes <= departureMinutes;
+
+  /** Runs a change that leaves the current term, confirming first when its
+   *  School Transportation Details have unsaved changes. */
+  function guardTermChange(run: () => void) {
+    if (transportationDirty) setPendingTermChange({ run });
+    else run();
+  }
+
+  function selectTerm(termId: number) {
+    if (termId === selectedTermId) return;
+    guardTermChange(() => {
+      setSelectedTermId(termId);
+      setTransportationDraft(savedTransportationFor(termId));
+    });
+  }
+
+  function applyVisibleTerms(termIds: Set<number>) {
+    // With no term selected (or the selected one hidden), the first shown
+    // term becomes the selection, as when Academics opens.
+    if (selectedTermId === null || !termIds.has(selectedTermId)) {
+      const firstId =
+        ACADEMIC_TERMS.find((t) => termIds.has(t.id))?.id ?? null;
+      guardTermChange(() => {
+        setVisibleTermIds(termIds);
+        setSelectedTermId(firstId);
+        setTransportationDraft(
+          firstId !== null
+            ? savedTransportationFor(firstId)
+            : EMPTY_SCHOOL_TRANSPORTATION,
+        );
+      });
+    } else setVisibleTermIds(termIds);
+  }
+
+  function updateTransportation(
+    field: keyof SchoolTransportationDetails,
+    value: string,
+  ) {
+    setTransportationDraft((prev) => ({ ...prev, [field]: value }));
+  }
+
+  function handleSaveTransportation() {
+    if (!selectedTerm || !transportationDirty || returnTimeError) return;
+    const details: SchoolTransportationDetails = {
+      departureTime: transportationDraft.departureTime,
+      returnTime: transportationDraft.returnTime,
+      transportationType: transportationDraft.transportationType.trim(),
+      transportationNotes: transportationDraft.transportationNotes.trim(),
+    };
+    if (constituentId === undefined)
+      setLocalTransportation((prev) => ({
+        ...prev,
+        [selectedTerm.id]: details,
+      }));
+    else
+      saveSchoolTransportation(constituentId, {
+        ...details,
+        termId: selectedTerm.id,
+        termStartDate: selectedTerm.startDate,
+        termEndDate: selectedTerm.endDate,
+      });
+    setTransportationDraft(details);
+    toast.success("School Transportation Details saved.");
+  }
 
   function handleAssign(courses: AvailableCourse[]) {
     const newCourses: AssignedCourse[] = courses.map(
@@ -938,6 +1343,19 @@ export function YouthAcademicsView() {
           <div className="flex items-center gap-2 flex-shrink-0">
             <Button
               className="h-8 rounded-full slds-text-4 text-white shadow-none"
+              style={{ backgroundColor: "#145F33" }}
+              onMouseEnter={(e) =>
+                (e.currentTarget.style.backgroundColor = "#0e4524")
+              }
+              onMouseLeave={(e) =>
+                (e.currentTarget.style.backgroundColor = "#145F33")
+              }
+              onClick={() => setSelectTermsOpen(true)}
+            >
+              Select Terms
+            </Button>
+            <Button
+              className="h-8 rounded-full slds-text-4 text-white shadow-none"
               style={{
                 backgroundColor: selectedTermId ? "#145F33" : undefined,
                 opacity: selectedTermId ? 1 : 0.5,
@@ -962,7 +1380,7 @@ export function YouthAcademicsView() {
         </div>
 
         {/* Terms table */}
-        {ACADEMIC_TERMS.length === 0 ? (
+        {visibleTerms.length === 0 ? (
           <div
             className="px-4 py-10 text-center"
             style={{ color: "var(--slds-g-color-text-weak)" }}
@@ -1016,19 +1434,19 @@ export function YouthAcademicsView() {
               </tr>
             </thead>
             <tbody>
-              {ACADEMIC_TERMS.map((term) => {
+              {visibleTerms.map((term) => {
                 const isSelected = term.id === selectedTermId;
                 return (
                   <tr
                     key={term.id}
-                    onClick={() => setSelectedTermId(term.id)}
+                    onClick={() => selectTerm(term.id)}
                     tabIndex={0}
                     aria-selected={isSelected}
                     role="row"
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        setSelectedTermId(term.id);
+                        selectTerm(term.id);
                       }
                     }}
                     className="cursor-pointer focus:outline-none"
@@ -1114,6 +1532,159 @@ export function YouthAcademicsView() {
               })}
             </tbody>
           </table>
+        )}
+
+        {/* School Transportation Details (US 20232) — selected term only */}
+        {selectedTerm && (
+          <div className="px-4 py-4 space-y-4">
+            <div>
+              <h4
+                className="text-[13px] font-semibold"
+                style={{
+                  color: "var(--slds-g-color-text-default)",
+                }}
+              >
+                School Transportation Details
+              </h4>
+              <p
+                className="slds-text-3 mt-0.5"
+                style={{ color: "var(--slds-g-color-text-weak)" }}
+              >
+                Academic Term:{" "}
+                <span className="font-medium">
+                  {selectedTerm.term}
+                </span>
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="transport-departure-time"
+                  className="slds-form-label"
+                  style={{ color: "var(--slds-g-color-text-weak)" }}
+                >
+                  EXPECTED SCHOOL DEPARTURE TIME
+                </label>
+                <TimeInput
+                  id="transport-departure-time"
+                  value={transportationDraft.departureTime}
+                  onChange={(v) =>
+                    updateTransportation("departureTime", v)
+                  }
+                  placeholder="h:mm AM/PM"
+                  surface="base"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="transport-return-time"
+                  className="slds-form-label"
+                  style={{ color: "var(--slds-g-color-text-weak)" }}
+                >
+                  EXPECTED SCHOOL RETURN TIME
+                </label>
+                <TimeInput
+                  id="transport-return-time"
+                  value={transportationDraft.returnTime}
+                  onChange={(v) =>
+                    updateTransportation("returnTime", v)
+                  }
+                  placeholder="h:mm AM/PM"
+                  surface="base"
+                  aria-invalid={returnTimeError || undefined}
+                  aria-describedby={
+                    returnTimeError
+                      ? "transport-return-time-error"
+                      : undefined
+                  }
+                />
+                {returnTimeError && (
+                  <p
+                    id="transport-return-time-error"
+                    role="alert"
+                    className="slds-text-3 font-medium"
+                    style={{ color: "#c23934" }}
+                  >
+                    Expected School Return Time must be after
+                    Expected School Departure Time.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="transport-type"
+                className="slds-form-label"
+                style={{ color: "var(--slds-g-color-text-weak)" }}
+              >
+                TRANSPORTATION TYPE
+              </label>
+              {/* TODO: switch to the agreed dropdown list once values are confirmed */}
+              <Input
+                id="transport-type"
+                size="md"
+                value={transportationDraft.transportationType}
+                onChange={(e) =>
+                  updateTransportation(
+                    "transportationType",
+                    e.target.value,
+                  )
+                }
+                placeholder="Enter transportation type"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="transport-notes"
+                className="slds-form-label"
+                style={{ color: "var(--slds-g-color-text-weak)" }}
+              >
+                TRANSPORTATION NOTES
+              </label>
+              <Textarea
+                id="transport-notes"
+                size="md"
+                rows={3}
+                value={transportationDraft.transportationNotes}
+                onChange={(e) =>
+                  updateTransportation(
+                    "transportationNotes",
+                    e.target.value,
+                  )
+                }
+                placeholder="Enter transportation notes"
+              />
+            </div>
+
+            <div className="flex justify-end">
+              <Button
+                className="h-9 rounded-full slds-text-4 text-white shadow-none"
+                style={{
+                  backgroundColor: transportationDirty
+                    ? "#145F33"
+                    : undefined,
+                  opacity: transportationDirty ? 1 : 0.5,
+                }}
+                disabled={!transportationDirty}
+                onClick={handleSaveTransportation}
+                onMouseEnter={(e) => {
+                  if (transportationDirty)
+                    e.currentTarget.style.backgroundColor =
+                      "#0e4524";
+                }}
+                onMouseLeave={(e) => {
+                  if (transportationDirty)
+                    e.currentTarget.style.backgroundColor =
+                      "#145F33";
+                }}
+              >
+                Save
+              </Button>
+            </div>
+          </div>
         )}
       </div>
 
@@ -1343,6 +1914,34 @@ export function YouthAcademicsView() {
         assignedCourses={assignedCourses}
         onAssign={handleAssign}
       />
+
+      {/* Select Academic Terms Modal (US 20232) */}
+      <SelectTermsModal
+        open={selectTermsOpen}
+        onClose={() => setSelectTermsOpen(false)}
+        visibleTermIds={visibleTermIds}
+        onApply={applyVisibleTerms}
+      />
+
+      {/* Unsaved School Transportation Details — same confirm as
+          GradeAssignmentModal */}
+      <Dialog
+        open={pendingTermChange !== null}
+        onOpenChange={(v) => !v && setPendingTermChange(null)}
+      >
+        <DialogContent className="max-w-sm p-0 gap-0" style={{ backgroundColor: "var(--slds-g-color-background-base)", borderColor: "var(--slds-g-color-border-base-1)" }}>
+          <div className="px-5 py-4" style={{ borderBottom: "1px solid var(--slds-g-color-border-base-1)" }}>
+            <DialogHeader>
+              <DialogTitle className="text-[15px] font-semibold" style={{ color: "var(--slds-g-color-text-default)" }}>Discard unsaved changes?</DialogTitle>
+            </DialogHeader>
+            <p className="slds-text-4 mt-1" style={{ color: "var(--slds-g-color-text-weak)" }}>You have unsaved changes. Are you sure you want to leave?</p>
+          </div>
+          <div className="px-5 py-3 flex items-center justify-end gap-3">
+            <Button variant="outline" className="h-9 rounded-full slds-text-4 shadow-none" style={{ border: "1px solid var(--slds-g-color-border-base-1)", backgroundColor: "var(--slds-g-color-background-base)", color: "var(--slds-g-color-text-default)" }} onClick={() => setPendingTermChange(null)}>Keep Editing</Button>
+            <Button className="h-9 rounded-full slds-text-4 text-white shadow-none" style={{ backgroundColor: "#c23934" }} onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "#a52b27")} onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "#c23934")} onClick={() => { pendingTermChange?.run(); setPendingTermChange(null); }}>Discard Changes</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {gramModalOpen && selectedTerm && (
         <GradeAssignmentModal

@@ -13771,7 +13771,9 @@ Contact Information:
             {/* EDUCATION AND VOCATION — ACADEMICS TAB */}
             {activeTab === "academics" && (
               <div className="w-full">
-                <YouthAcademicsView />
+                <YouthAcademicsView
+                  constituentId={youthConstituentId ?? undefined}
+                />
               </div>
             )}
 
