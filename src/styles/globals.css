@@ -915,3 +915,25 @@ button,
   background-color: #f9fafb;
   color: #145f33;
 }
+/* Opt-in: show a normal, always-visible scrollbar in a Select dropdown
+   (Radix hides it and uses scroll arrows by default). */
+.select-native-scroll [data-radix-select-viewport] {
+  scrollbar-width: thin !important;
+  scrollbar-color: #b0b0b0 transparent;
+  overflow-y: auto !important;
+}
+.select-native-scroll [data-radix-select-viewport]::-webkit-scrollbar {
+  display: block !important;
+  width: 8px;
+}
+.select-native-scroll [data-radix-select-viewport]::-webkit-scrollbar-thumb {
+  background-color: #b0b0b0;
+  border-radius: 4px;
+}
+.select-native-scroll [data-radix-select-viewport]::-webkit-scrollbar-track {
+  background: transparent;
+}
+.select-native-scroll [data-slot="select-scroll-up-button"],
+.select-native-scroll [data-slot="select-scroll-down-button"] {
+  display: none !important;
+}

@@ -43,7 +43,11 @@ import {
   TableHeader,
   TableRow,
 } from "../ui/table"
-import { CONSTITUENTS, getConstituentStatus, hasRole } from "../../data/mockConstituents"
+import {
+  CONSTITUENTS,
+  getConstituentStatus,
+  hasRole,
+} from "../../data/mockConstituents"
 import { formatMdy } from "../../lib/dateFormat"
 // Brings constituents created from Mentor Applications into CONSTITUENTS,
 // exactly as the Constituents page does (side-effect import).
@@ -108,7 +112,9 @@ function lastFinalizedConnectionFor(id: number): Date {
  *  attended in the last 180 days. */
 function qualifiesForCommunityCare(id: number): boolean {
   if (activeRelationshipsFor(id).length > 0) return true
-  return TODAY.getTime() - lastFinalizedConnectionFor(id).getTime() <= 180 * DAY_MS
+  return (
+    TODAY.getTime() - lastFinalizedConnectionFor(id).getTime() <= 180 * DAY_MS
+  )
 }
 // Data Table cell spec from the Mercy Home design system.
 const dsCell = "px-4 py-2.5 text-[13px]"
@@ -126,6 +132,14 @@ export function CommunityCarePage({
   const communityCare = useAllCommunityCare()
   const [searchTerm, setSearchTerm] = useState("")
   const [page, setPage] = useState(1)
+  // Default to Active members; user can switch to Inactive or All.
+  const [statusFilter, setStatusFilter] =
+    useState<"Active" | "Inactive" | "All">("Active")
+  const [titleFilter, setTitleFilter] = useState("All")
+  const [relationshipFilter, setRelationshipFilter] = useState("All")
+  const [engagedFilter, setEngagedFilter] = useState<"All" | "Yes" | "No">(
+    "All",
+  )
   const needsFor = (id: number) => {
     const record = communityCare[String(id)]
     return record ? distinctNeeds(record) : []
@@ -140,10 +154,25 @@ export function CommunityCarePage({
       // Youth-only constituents are not listed.
       hasRole(c, COMMUNITY_CARE_MEMBER_ROLE),
   )
+  const titleOptions = Array.from(
+    new Set(members.flatMap((c) => needsFor(c.id))),
+  ).sort((a, b) => a.localeCompare(b))
+  // Staff the members have an active relationship with, e.g. "Maya Patel (Housing Coordinator)".
+  const relationshipOptions = Array.from(
+    new Set(members.flatMap((c) => activeRelationshipsFor(c.id))),
+  ).sort((a, b) => a.localeCompare(b))
   const query = searchTerm.trim().toLowerCase()
-  const results = query
-    ? members.filter((c) => c.name.toLowerCase().includes(query))
-    : members
+  const results = members.filter(
+    (c) =>
+      (statusFilter === "All" || getConstituentStatus(c) === statusFilter) &&
+      (titleFilter === "All" ||
+        (needsFor(c.id) as string[]).includes(titleFilter)) &&
+      (relationshipFilter === "All" ||
+        activeRelationshipsFor(c.id).includes(relationshipFilter)) &&
+      (engagedFilter === "All" ||
+        qualifiesForCommunityCare(c.id) === (engagedFilter === "Yes")) &&
+      (!query || c.name.toLowerCase().includes(query)),
+  )
 
   const totalPages = Math.max(1, Math.ceil(results.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
@@ -154,10 +183,14 @@ export function CommunityCarePage({
 
   useEffect(() => {
     setPage(1)
-  }, [searchTerm])
+  }, [searchTerm, statusFilter, titleFilter, relationshipFilter, engagedFilter])
 
   const title =
-    view === "my-members" ? "My Members" : view === "my-tasks" ? "My Tasks" : "Community Care"
+    view === "my-members"
+      ? "My Members"
+      : view === "my-tasks"
+        ? "My Tasks"
+        : "Community Care"
   const HeaderIcon =
     view === "my-tasks" ? ListChecks : view === "my-members" ? BookUser : Users
 
@@ -211,7 +244,10 @@ export function CommunityCarePage({
             aria-label={`Refresh ${title}`}
             title="Refresh"
           >
-            <RefreshCw className="h-4 w-4" style={{ color: "var(--slds-g-color-text-default)" }} />
+            <RefreshCw
+              className="h-4 w-4"
+              style={{ color: "var(--slds-g-color-text-default)" }}
+            />
           </Button>
         </div>
       </div>
@@ -221,7 +257,10 @@ export function CommunityCarePage({
           view === "my-members" ? "!pb-0 overflow-hidden" : "px-4 sm:px-6 pt-4"
         }`}
       >
-        <Tabs value={view} className={view === "my-members" ? "h-full" : undefined}>
+        <Tabs
+          value={view}
+          className={view === "my-members" ? "h-full" : undefined}
+        >
           <TabsContent value="my-members" className="mt-0 h-full">
             {/* Same working sections, dialogs and filters as the member page. */}
             <CommunityCareMemberPage embedded memberId={9301} />
@@ -239,7 +278,82 @@ export function CommunityCarePage({
                 backgroundColor: "var(--slds-g-color-background-base)",
               }}
             >
-              <TableToolbar live title="Community Care Members" count={results.length}>
+              <TableToolbar
+                live
+                title="Community Care Members"
+                count={results.length}
+              >
+                <Select value={titleFilter} onValueChange={setTitleFilter}>
+                  <SelectTrigger
+                    aria-label="Filter by title"
+                    className="h-9 w-full sm:w-40 text-[13px]"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-[260px]">
+                    <SelectItem value="All">All Titles</SelectItem>
+                    {titleOptions.map((t) => (
+                      <SelectItem key={t} value={t}>
+                        {t}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={relationshipFilter}
+                  onValueChange={setRelationshipFilter}
+                >
+                  <SelectTrigger
+                    aria-label="Filter by active relationship"
+                    className="h-9 w-full sm:w-52 text-[13px]"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-[260px]">
+                    <SelectItem value="All">Relationship With: All</SelectItem>
+                    {relationshipOptions.map((r) => (
+                      <SelectItem key={r} value={r}>
+                        {r}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={statusFilter}
+                  onValueChange={(v) =>
+                    setStatusFilter(v as "Active" | "Inactive" | "All")
+                  }
+                >
+                  <SelectTrigger
+                    aria-label="Filter by status"
+                    className="h-9 w-full sm:w-36 text-[13px]"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Active">Active</SelectItem>
+                    <SelectItem value="Inactive">Inactive</SelectItem>
+                    <SelectItem value="All">All</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={engagedFilter}
+                  onValueChange={(v) =>
+                    setEngagedFilter(v as "All" | "Yes" | "No")
+                  }
+                >
+                  <SelectTrigger
+                    aria-label="Filter by engaged"
+                    className="h-9 w-full sm:w-36 text-[13px]"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="All">All Engaged</SelectItem>
+                    <SelectItem value="Yes">Engaged: Yes</SelectItem>
+                    <SelectItem value="No">Engaged: No</SelectItem>
+                  </SelectContent>
+                </Select>
                 <div className="relative w-full sm:w-64">
                   <Search
                     aria-hidden="true"
@@ -275,7 +389,7 @@ export function CommunityCarePage({
                     title={
                       members.length === 0
                         ? "No Community Care members found"
-                        : "No members match your search"
+                        : "No members match your search or filters"
                     }
                     description={
                       members.length === 0
@@ -283,11 +397,19 @@ export function CommunityCarePage({
                         : undefined
                     }
                     actionLabel={
-                      members.length === 0 ? undefined : "Clear search"
+                      members.length === 0 ? undefined : "Clear filters"
                     }
                     actionVariant="outline"
                     onAction={
-                      members.length === 0 ? undefined : () => setSearchTerm("")
+                      members.length === 0
+                        ? undefined
+                        : () => {
+                            setSearchTerm("")
+                            setStatusFilter("All")
+                            setTitleFilter("All")
+                            setRelationshipFilter("All")
+                            setEngagedFilter("All")
+                          }
                     }
                     className="py-6"
                   />
@@ -302,19 +424,18 @@ export function CommunityCarePage({
                     <TableHeader>
                       <TableRow hoverable={false}>
                         {([
-                          ["Name", "w-[16%]"],
-                          ["Role", "w-[19%]"],
-                          ["Title", "w-[18%]"],
-                          ["Active Relationship", "w-[25%]"],
+                          ["Name", "w-[15%]"],
+                          ["Role", "w-[17%]"],
+                          ["Title", "w-[15%]"],
+                          ["Active Relationship", "w-[23%]"],
+                          ["Status", "w-[8%]"],
                           ["Engaged", "w-[10%]"],
                           ["Last Updated", "w-[12%]"],
-                        ] as const).map(
-                          ([h, w]) => (
-                            <TableHead key={h} variant="slds" className={w}>
-                              {h}
-                            </TableHead>
-                          ),
-                        )}
+                        ] as const).map(([h, w]) => (
+                          <TableHead key={h} variant="slds" className={w}>
+                            {h}
+                          </TableHead>
+                        ))}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -329,24 +450,35 @@ export function CommunityCarePage({
                                 type="button"
                                 onClick={() =>
                                   navigate(`/constituents/${c.id}`, {
-                                    state: { backTo: "/community-care", backLabel: "Community Care" },
+                                    state: {
+                                      backTo: "/community-care",
+                                      backLabel: "Community Care",
+                                    },
                                   })
                                 }
                                 className="text-left font-medium hover:underline focus-visible:underline outline-none"
-                                style={{ color: "var(--color-link-blue)", fontSize: "inherit" }}
+                                style={{
+                                  color: "var(--color-link-blue)",
+                                  fontSize: "inherit",
+                                }}
                                 title={`View profile for ${c.name}`}
                               >
                                 {c.name}
                               </button>
                             </TableCell>
                             <TableCell wrap className={dsCell} style={dsMeta}>
-                              {[c.role, ...(c.additionalRoles ?? [])].join(", ")}
+                              {[c.role, ...(c.additionalRoles ?? [])].join(
+                                ", ",
+                              )}
                             </TableCell>
                             <TableCell
                               className={`${dsCell} overflow-hidden`}
                               style={dsMeta}
                             >
-                              <OverflowList items={needsFor(c.id)} label="Titles" />
+                              <OverflowList
+                                items={needsFor(c.id)}
+                                label="Titles"
+                              />
                             </TableCell>
                             <TableCell
                               className={`${dsCell} overflow-hidden`}
@@ -374,9 +506,25 @@ export function CommunityCarePage({
                               )}
                             </TableCell>
                             <TableCell className={dsCell}>
+                              <Badge
+                                variant={
+                                  getConstituentStatus(c) === "Active"
+                                    ? "success"
+                                    : "neutral"
+                                }
+                                bordered
+                              >
+                                {getConstituentStatus(c)}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className={dsCell}>
                               {/* Engaged = has an active relationship, or a finalized Connection in the last 180 days. */}
                               <Badge
-                                variant={qualifiesForCommunityCare(c.id) ? "success" : "error"}
+                                variant={
+                                  qualifiesForCommunityCare(c.id)
+                                    ? "success"
+                                    : "error"
+                                }
                                 bordered
                               >
                                 {qualifiesForCommunityCare(c.id) ? "Yes" : "No"}
