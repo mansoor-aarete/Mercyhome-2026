@@ -1,0 +1,11 @@
+{
+  "title": "https://mchdemo01.figma.site/",
+  "description": "This application streamlines incident management by providing users with organized access to incident categories through intuitive horizontal tabs, enhancing navigation and efficiency.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

@@ -1,0 +1,52 @@
+# Dependencies
+node_modules
+
+# Build output
+dist
+build
+
+# Environment / secrets
+.env
+.env.*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Caches and temporary files
+.cache
+.vite
+.eslintcache
+*.tsbuildinfo
+*.tmp
+*.temp
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# IDE / editor files
+.vscode
+.idea
+*.swp
+*.swo
+
+node_modules/
+dist/
+build/
+.cache/
+.env*
+.vite/
+vite.config.*.timestamp-*
+*-debug.log*
+logs/
+.claude-replay.*
+.tmp-*
+/.figma/design-context/
+# Platform-managed agentplat state, not project source. In the
+# client-initiated single-repo workspace layout (make's `Path: "."` spec) the
+# repo root IS the workspace root, so these land inside this repo rather than
+# beside it.
+/.plugins/
+/.opencode-skills/
