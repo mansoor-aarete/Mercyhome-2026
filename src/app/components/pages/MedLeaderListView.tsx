@@ -8,6 +8,11 @@ import { Textarea } from "../ui/textarea";
 import { Label } from "../ui/label";
 import { Checkbox } from "../ui/checkbox";
 import { toast } from "sonner@2.0.3";
+import {
+  getEligibleMedLeaders,
+  parseMedLeaderDate,
+  useMedLeaderEligibility,
+} from "../../data/medLeaderEligibilityStore";
 
 interface MedLeaderAssignment {
   id: string;
@@ -26,14 +31,16 @@ interface MedLeaderAssignment {
 type SortField = 'startDate' | 'startTime' | 'endDate' | 'endTime' | 'medLeader' | 'medKey' | 'createdBy' | 'createdOn';
 type SortDirection = 'asc' | 'desc';
 
-const STAFF_LIST = [
-  'Sarah Johnson',
-  'Michael Chen',
-  'Emily Rodriguez',
-  'David Thompson',
-  'Jessica Martinez',
-  'Reception'
-];
+// Staff options come from Med Leader Eligibility (US 20234); "Reception" is
+// not a staff member and is always offered, with its own Name field.
+const RECEPTION = 'Reception';
+
+/** Eligible staff names on the modal's Start Date (today if not a full date). */
+function eligibleMedLeaderNames(startDate: string): string[] {
+  return getEligibleMedLeaders(
+    parseMedLeaderDate(startDate) ?? new Date(),
+  ).map((c) => c.name);
+}
 
 export function MedLeaderListView() {
   const navigate = useNavigate();
@@ -54,6 +61,23 @@ export function MedLeaderListView() {
   const [otherKeyName, setOtherKeyName] = useState('');
   const [comments, setComments] = useState('');
   const [acknowledgeChecked, setAcknowledgeChecked] = useState(false);
+
+  // Re-render after an eligibility save so the list is always current.
+  useMedLeaderEligibility();
+  const medLeaderOptions = [...eligibleMedLeaderNames(startDate), RECEPTION];
+
+  // A Start Date change that makes the selected staff member ineligible
+  // clears the selection (Reception is never cleared).
+  const handleStartDateChange = (value: string) => {
+    setStartDate(value);
+    if (
+      selectedMedLeader &&
+      selectedMedLeader !== RECEPTION &&
+      !eligibleMedLeaderNames(value).includes(selectedMedLeader)
+    ) {
+      setSelectedMedLeader('');
+    }
+  };
 
   // Initialize current Med Leader in localStorage if not set
   useEffect(() => {
@@ -472,7 +496,7 @@ export function MedLeaderListView() {
                 id="startDate"
                 type="text"
                 value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                onChange={(e) => handleStartDateChange(e.target.value)}
                 className="h-9 slds-text-4"
                 placeholder="MM/DD/YYYY"
                 style={{
@@ -523,7 +547,7 @@ export function MedLeaderListView() {
                 }}
               >
                 <option value="">Select Med Leader</option>
-                {STAFF_LIST.map(staff => (
+                {medLeaderOptions.map(staff => (
                   <option key={staff} value={staff}>{staff}</option>
                 ))}
               </select>

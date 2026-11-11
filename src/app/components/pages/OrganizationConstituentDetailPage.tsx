@@ -99,6 +99,13 @@ import {
   saveStaffDetails,
   type StaffDetails,
 } from "../../data/staffDetailsStore";
+import {
+  getMedLeaderEligibility,
+  parseMedLeaderDate,
+  saveMedLeaderEligibility,
+  type MedLeaderEligibility,
+} from "../../data/medLeaderEligibilityStore";
+import { DateInput } from "../ui/date-input";
 import { ConstituentPassWorkspace } from "../passes/ConstituentPassWorkspace";
 import { isPassTabConstituent } from "../../lib/constituentPassContext";
 
@@ -1436,6 +1443,238 @@ export function OrgconstituentDetailsView({
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+// ── Med Leader Eligibility card (US 20234) ───────────────────────────────────
+// MHBG Staff only, on the Constituent Roles tab. Same card, header, label,
+// inline-error and Save / Cancel styles as the rest of this page; saved
+// against the Constituent ID in medLeaderEligibilityStore.
+
+function MedLeaderEligibilitySection({
+  constituentId,
+}: {
+  constituentId: number;
+}) {
+  const id = String(constituentId);
+  const [saved, setSaved] = useState<MedLeaderEligibility>(() =>
+    getMedLeaderEligibility(id),
+  );
+  const [eligibility, setEligibility] =
+    useState<MedLeaderEligibility>(saved);
+  const [startError, setStartError] = useState("");
+  const [endError, setEndError] = useState("");
+  const dirty = (
+    Object.keys(eligibility) as (keyof MedLeaderEligibility)[]
+  ).some((k) => eligibility[k] !== saved[k]);
+
+  /** Inline errors for Eligible = Yes (the dates are disabled when No). */
+  const validate = (): boolean => {
+    let nextStartError = "";
+    let nextEndError = "";
+    if (eligibility.eligible) {
+      const start = parseMedLeaderDate(eligibility.startDate);
+      const end = parseMedLeaderDate(eligibility.endDate);
+      if (!eligibility.startDate)
+        nextStartError =
+          "Start Date is required when Eligible Med Leader is Yes.";
+      else if (!start)
+        nextStartError = "Enter a valid date (MM/DD/YYYY).";
+      if (eligibility.endDate && !end)
+        nextEndError = "Enter a valid date (MM/DD/YYYY).";
+      else if (start && end && end < start)
+        nextEndError = "End Date must be on or after Start Date.";
+    }
+    setStartError(nextStartError);
+    setEndError(nextEndError);
+    return !nextStartError && !nextEndError;
+  };
+
+  const handleSave = () => {
+    if (!validate()) {
+      toast.error(
+        "Changes not saved. Fix the Med Leader Eligibility fields.",
+      );
+      return;
+    }
+    if (!saveMedLeaderEligibility(id, eligibility)) {
+      toast.error("Med Leader Eligibility could not be saved.", {
+        description:
+          "Browser storage is unavailable. Your changes are still on the form — try again.",
+      });
+      return;
+    }
+    setSaved(eligibility);
+    toast.success("Med Leader Eligibility saved.");
+  };
+
+  const handleCancel = () => {
+    setEligibility(saved);
+    setStartError("");
+    setEndError("");
+  };
+
+  const labelStyle = { color: "var(--slds-g-color-text-weak)" };
+
+  return (
+    <div
+      className="overflow-hidden"
+      style={{
+        border: "1px solid var(--slds-g-color-border-base-1)",
+        borderRadius: "var(--slds-c-card-radius-border)",
+        backgroundColor: "var(--slds-g-color-background-base)",
+      }}
+    >
+      <div
+        className="px-4 py-3"
+        style={{
+          borderBottom:
+            "1px solid var(--slds-g-color-border-base-1)",
+          backgroundColor: "var(--slds-g-color-background-alt)",
+        }}
+      >
+        <h3
+          className="text-[13px] font-semibold"
+          style={{ color: "var(--slds-g-color-text-default)" }}
+        >
+          Med Leader Eligibility
+        </h3>
+      </div>
+      <div className="p-4 space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div>
+            <Label
+              htmlFor={`med-leader-eligible-${id}`}
+              className="text-[11px] font-medium mb-1.5"
+              style={labelStyle}
+            >
+              Eligible Med Leader
+            </Label>
+            <div className="flex items-center h-8">
+              <Checkbox
+                id={`med-leader-eligible-${id}`}
+                checked={eligibility.eligible}
+                onCheckedChange={(c) => {
+                  // Dates are kept when switching to No, and restored
+                  // when switching back to Yes.
+                  setEligibility((e) => ({ ...e, eligible: c === true }));
+                  setStartError("");
+                  setEndError("");
+                }}
+                className="mr-2"
+              />
+              <Label
+                htmlFor={`med-leader-eligible-${id}`}
+                className="text-[13px] font-normal cursor-pointer"
+                style={{ color: "var(--slds-g-color-text-default)" }}
+              >
+                Yes
+              </Label>
+            </div>
+          </div>
+          <div>
+            <Label
+              htmlFor={`med-leader-start-${id}`}
+              className="text-[11px] font-medium mb-1.5"
+              style={labelStyle}
+            >
+              Start Date
+              {eligibility.eligible && (
+                <>
+                  {" "}
+                  <span style={{ color: "#c23934" }}>*</span>
+                </>
+              )}
+            </Label>
+            <DateInput
+              id={`med-leader-start-${id}`}
+              value={eligibility.startDate}
+              onChange={(startDate) => {
+                setEligibility((e) => ({ ...e, startDate }));
+                setStartError("");
+                setEndError("");
+              }}
+              disabled={!eligibility.eligible}
+              required={eligibility.eligible}
+              aria-invalid={startError ? true : undefined}
+              aria-describedby={
+                startError ? `med-leader-start-error-${id}` : undefined
+              }
+            />
+            {startError && (
+              <p
+                id={`med-leader-start-error-${id}`}
+                role="alert"
+                className="slds-text-3 text-destructive mt-1"
+              >
+                {startError}
+              </p>
+            )}
+          </div>
+          <div>
+            <Label
+              htmlFor={`med-leader-end-${id}`}
+              className="text-[11px] font-medium mb-1.5"
+              style={labelStyle}
+            >
+              End Date
+            </Label>
+            <DateInput
+              id={`med-leader-end-${id}`}
+              value={eligibility.endDate}
+              onChange={(endDate) => {
+                setEligibility((e) => ({ ...e, endDate }));
+                setEndError("");
+              }}
+              disabled={!eligibility.eligible}
+              aria-invalid={endError ? true : undefined}
+              aria-describedby={
+                endError ? `med-leader-end-error-${id}` : undefined
+              }
+            />
+            {endError && (
+              <p
+                id={`med-leader-end-error-${id}`}
+                role="alert"
+                className="slds-text-3 text-destructive mt-1"
+              >
+                {endError}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Save / Cancel — same buttons as the Constituent Details bar */}
+        {dirty && (
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="outline"
+              className="h-9 px-5 rounded-full slds-text-4 font-medium"
+              style={{
+                borderColor: "var(--slds-g-color-border-base-1)",
+                color: "var(--slds-g-color-text-default)",
+              }}
+              onClick={handleCancel}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="h-9 px-5 rounded-full slds-text-4 font-medium text-white"
+              style={{ backgroundColor: "#145F33" }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.backgroundColor = "#0e4524";
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.backgroundColor = "#145F33";
+              }}
+              onClick={handleSave}
+            >
+              Save Changes
+            </Button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -5545,6 +5784,14 @@ export function OrganizationConstituentDetailPage({
                     constituent.role === "MHBG Staff" && (
                       <StaffTitleAssignmentsSection
                         key={`title-assignments-${constituent.id}`}
+                        constituentId={constituent.id}
+                      />
+                    )}
+                  {/* Med Leader Eligibility (20234): MHBG Staff only. */}
+                  {constituent.type === "Individual" &&
+                    constituent.role === "MHBG Staff" && (
+                      <MedLeaderEligibilitySection
+                        key={`med-leader-eligibility-${constituent.id}`}
                         constituentId={constituent.id}
                       />
                     )}

@@ -1194,13 +1194,6 @@ export function Medications() {
     "Bedtime",
     "PRN",
   ]
-  const MEDDOC_MEDLEADERS = [
-    "Sarah Johnson",
-    "Maria Santos",
-    "David Reyes",
-    "Linda Okafor",
-    "James Carter",
-  ]
 
   const todayStr = () => formatMdy(new Date())
   const weekAgoStr = () => {
@@ -2541,7 +2534,6 @@ export function Medications() {
                 MEDDOC_CODES,
                 MEDDOC_REVIEW_STATUSES,
                 MEDDOC_DOSING_PERIODS,
-                MEDDOC_MEDLEADERS,
                 todayStr,
                 weekAgoStr,
                 mdStartDate,

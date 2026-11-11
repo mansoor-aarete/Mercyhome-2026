@@ -12,6 +12,7 @@ import {
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { refreshMedReviewsFromStorage } from "../../data/medReviewStore";
+import { getEligibleMedLeaders, useMedLeaderEligibility } from "../../data/medLeaderEligibilityStore";
 import { reloadMedicationLogs } from "../../data/medicationLogStore";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import { MedicationCatalogView } from "./MedicationCatalogView";
@@ -208,7 +209,7 @@ export function MedicationsNavContent(props: Record<string, any>) {
         mrhCreateOpen, setMrhCreateOpen, mrhNewType, setMrhNewType,
         mrhNewTypeError, setMrhNewTypeError, MEDDOC_MOCK, MEDDOC_YOUTHS,
         MEDDOC_MEDS, MEDDOC_STAFF, MEDDOC_CODES, MEDDOC_REVIEW_STATUSES,
-        MEDDOC_DOSING_PERIODS, MEDDOC_MEDLEADERS, todayStr, weekAgoStr,
+        MEDDOC_DOSING_PERIODS, todayStr, weekAgoStr,
         mdStartDate, setMdStartDate, mdEndDate, setMdEndDate,
         mdFilterProgram, setMdFilterProgram, mdFilterYouth, setMdFilterYouth,
         mdFilterMed, setMdFilterMed, mdFilterStaff, setMdFilterStaff,
@@ -248,6 +249,17 @@ export function MedicationsNavContent(props: Record<string, any>) {
         getStatusColor, calculateIncompleteMedications,
         calculateIncompleteCounts,
     } = props;
+
+    // ── Review Dispensations ASSIGNEE options (US 20234) ──────────────
+    // MHBG Staff eligible as Med Leader today; re-renders after a save. A
+    // current value that is no longer eligible stays shown (not blanked)
+    // but is not offered for new selection.
+    useMedLeaderEligibility();
+    const mdAssigneeOptions = getEligibleMedLeaders(new Date()).map((c) => c.name);
+    const mdAssigneeKeptValue =
+        mdReviewAssignee && !mdAssigneeOptions.includes(mdReviewAssignee)
+            ? mdReviewAssignee
+            : null;
 
     // ── Edit Review Log — local state ─────────────────────────────────
     const [mrhEditOpen, setMrhEditOpen] = useState(false);
@@ -794,7 +806,8 @@ export function MedicationsNavContent(props: Record<string, any>) {
                             <SelectTrigger id="rd-assignee" className="w-full"><SelectValue placeholder="Select…" /></SelectTrigger>
                             <SelectContent>
                               <SelectItem value="__none">Select…</SelectItem>
-                              {MEDDOC_MEDLEADERS.map((m: string) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                              {mdAssigneeKeptValue && <SelectItem value={mdAssigneeKeptValue} disabled>{mdAssigneeKeptValue}</SelectItem>}
+                              {mdAssigneeOptions.map((m: string) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
                             </SelectContent>
                           </Select>
                         </div>
