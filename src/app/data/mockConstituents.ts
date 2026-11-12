@@ -37,6 +37,9 @@ export interface Constituent {
   /** Set only on records created from a Friends First Mentor Application:
    *  the stable applicant id that links the record to the mentor. */
   ffMentorApplicantId?: string;
+  /** Set only on records created when a Mentee Referral is submitted
+   *  (US 20002): the Friends First mentee the record was created for. */
+  ffMenteeId?: string;
   /** Individual details mapped from the application at Ready for Match
    *  (US 20039). Values keep the application's own formats (DOB is
    *  MM/DD/YYYY). */

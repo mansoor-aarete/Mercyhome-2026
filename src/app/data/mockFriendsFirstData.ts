@@ -1271,8 +1271,9 @@ export interface FFReferralRecord extends FFReferralForm {
   promotedAt?: string | null;
 }
 
+/** "draft" shows as Pending; "closed" until reopened (US 20002). */
 export type FFReferralStatus =
-  "draft" | "submitted" | "promoted";
+  "draft" | "submitted" | "promoted" | "closed";
 
 /** One successful save that changed Contact Details or Follow Up. */
 export interface FFReferralHistoryEntry {

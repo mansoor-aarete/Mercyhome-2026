@@ -21,11 +21,11 @@ import {
   type FFReferralStatus,
 } from "./mockFriendsFirstData";
 import { formatMdy } from "../lib/dateFormat";
+import { CONSTITUENTS, type Constituent } from "./mockConstituents";
 import { localStamp, normalizeMentee } from "./ffMenteeIntake";
 import {
   HISTORY_KEYS,
   STAFF_KEYS,
-  calcAge,
   fieldLabel,
   legacyFields,
   validateReferral,
@@ -59,6 +59,10 @@ interface Persisted {
   referrals: Record<string, FFReferralRecord>;
   /** By match id. Absent in records saved before US 20040 follow-up. */
   matchClosures: Record<string, FFMatchClosure>;
+  /** Constituent records created when a referral is submitted (US 20002),
+   *  by constituent id. Kept in this state so the mentee, the referral and
+   *  the constituent commit in one write. Absent in older saved data. */
+  constituents: Record<string, Constituent>;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
@@ -84,6 +88,7 @@ const emptySaved = (): Persisted => ({
   mentees: {},
   referrals: {},
   matchClosures: {},
+  constituents: {},
 });
 
 type SavedRead =
@@ -116,7 +121,9 @@ function readSaved(): SavedRead {
       for (const rec of Object.values(v))
         if (
           k !== "matchClosures" &&
-          (!isObj(rec) || typeof rec.id !== "string")
+          (!isObj(rec) ||
+            typeof rec.id !==
+              (k === "constituents" ? "number" : "string"))
         )
           throw new Error(`bad ${k} record`);
       return v;
@@ -129,6 +136,9 @@ function readSaved(): SavedRead {
         matchClosures: part(
           "matchClosures",
         ) as Persisted["matchClosures"],
+        constituents: part(
+          "constituents",
+        ) as Persisted["constituents"],
       },
     };
   } catch {
@@ -172,6 +182,7 @@ const state: Persisted = emptySaved();
     state.mentees = first.data.mentees;
     state.referrals = first.data.referrals;
     state.matchClosures = first.data.matchClosures;
+    state.constituents = first.data.constituents;
     applyDataset(prepared);
   } else {
     // Saved data exists but can't be used: seed only, and saving stays
@@ -181,6 +192,78 @@ const state: Persisted = emptySaved();
     if (seedOnly) applyDataset(seedOnly);
   }
 }
+
+// ─── Constituents created from submitted referrals (US 20002) ────────────────
+//
+// Same approach as the mentor constituents in ffMentorApplicationStore: the
+// saved records are mirrored into the shared CONSTITUENTS array (what the
+// Constituents list and profile route read) on load and after every write.
+
+const MENTEE_ROLE: Constituent["role"] = "Friends First Mentee";
+
+/** True for a record this workflow created and still owns. */
+function isMenteeConstituent(c: Constituent): boolean {
+  return (
+    !!c.ffMenteeId &&
+    c.type === "Individual" &&
+    c.role === MENTEE_ROLE
+  );
+}
+
+/**
+ * Makes CONSTITUENTS match the saved mentee constituents: adds missing ones,
+ * refreshes owned ones in place and removes owned entries no longer saved.
+ * Records this workflow does not own are never touched.
+ */
+function syncMenteeConstituents(): void {
+  const savedIds = new Set<number>();
+  for (const c of Object.values(state.constituents)) {
+    if (!c || typeof c.id !== "number" || !isMenteeConstituent(c))
+      continue;
+    savedIds.add(c.id);
+    const live = CONSTITUENTS.find((x) => x.id === c.id);
+    if (!live) CONSTITUENTS.unshift({ ...c });
+    else if (isMenteeConstituent(live)) Object.assign(live, c);
+  }
+  for (let i = CONSTITUENTS.length - 1; i >= 0; i--)
+    if (
+      isMenteeConstituent(CONSTITUENTS[i]) &&
+      !savedIds.has(CONSTITUENTS[i].id)
+    )
+      CONSTITUENTS.splice(i, 1);
+}
+syncMenteeConstituents();
+
+/** Constituent ids saved by Mentor Applications, even when that store has
+ *  not loaded in this session, so a new id never collides with them. */
+function savedMentorConstituentIds(): number[] {
+  try {
+    const raw = localStorage.getItem("mh.ffMentorApplications.v1");
+    const saved = raw ? JSON.parse(raw)?.constituents : null;
+    return isObj(saved)
+      ? Object.values(saved)
+          .map((c) => (isObj(c) ? c.id : undefined))
+          .filter((id): id is number => typeof id === "number")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Next constituent id: above every seeded, in-memory and saved id. */
+function nextConstituentId(): number {
+  return (
+    Math.max(
+      0,
+      ...CONSTITUENTS.map((c) => c.id),
+      ...Object.values(state.constituents).map((c) => c.id),
+      ...savedMentorConstituentIds(),
+    ) + 1
+  );
+}
+
+const localIsoDate = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /** Saved data exists but is corrupt; saving is disabled until fixed. */
 export function isFFStoreUnreadable() {
@@ -443,10 +526,12 @@ function writeState(next: Persisted): FFReferralFailure | null {
   state.mentees = next.mentees;
   state.referrals = next.referrals;
   state.matchClosures = next.matchClosures;
+  state.constituents = next.constituents;
   return null;
 }
 
 function notify() {
+  syncMenteeConstituents();
   refreshReferralWork();
   snapshot = [...MOCK_FF_MENTEES];
   listeners.forEach((l) => l());
@@ -526,18 +611,23 @@ function nextReferral(
   };
 }
 
+/** What a save does: keep as Pending, submit, or close (US 20002). */
+type SaveMode = "draft" | "submit" | "close";
+
 function saveReferral(
   input: FFReferralInput,
   actor: FFReferralActor,
   now: Date,
-  submit: boolean,
+  mode: SaveMode,
 ): FFReferralResult {
+  const submit = mode === "submit";
   if (unreadable) return { ok: false, reason: "unreadable" };
   const existing = input.id
     ? getSavedFFReferral(input.id)
     : undefined;
   if (input.id && !existing)
     return { ok: false, reason: "not-found" };
+  // Only a Pending referral is editable; Closed stays locked until reopened.
   if (existing && existing.status !== "draft")
     return { ok: false, reason: "locked" };
   if (submit) {
@@ -558,6 +648,8 @@ function saveReferral(
       submittedAt: now.toISOString(),
       submittedDate: formatMdy(now),
     };
+  if (mode === "close")
+    referral = { ...referral, status: "closed" };
   const fail = writeState({
     ...state,
     referrals: { ...state.referrals, [id]: referral },
@@ -573,20 +665,57 @@ export function saveFFReferralDraft(
   actor: FFReferralActor,
   now: Date = new Date(),
 ): FFReferralResult {
-  return saveReferral(input, actor, now, false);
+  return saveReferral(input, actor, now, "draft");
 }
 
 /**
  * Validates and submits. Re-checks validation and the draft status here so
  * a bypassed UI cannot submit an invalid or already-submitted referral.
- * Submission never creates a mentee.
+ * Submission itself never creates a mentee; the page then calls
+ * promoteFFReferral in the same action.
  */
 export function submitFFReferral(
   input: FFReferralInput,
   actor: FFReferralActor,
   now: Date = new Date(),
 ): FFReferralResult {
-  return saveReferral(input, actor, now, true);
+  return saveReferral(input, actor, now, "submit");
+}
+
+/**
+ * Close Referral: saves the current values (no validation) with status
+ * Closed. A Closed referral is read-only until reopened.
+ */
+export function closeFFReferral(
+  input: FFReferralInput,
+  actor: FFReferralActor,
+  now: Date = new Date(),
+): FFReferralResult {
+  return saveReferral(input, actor, now, "close");
+}
+
+/** Reopen Referral: a Closed referral goes back to Pending (draft). */
+export function reopenFFReferral(
+  id: string,
+  now: Date = new Date(),
+): FFReferralResult {
+  if (unreadable) return { ok: false, reason: "unreadable" };
+  const existing = getSavedFFReferral(id);
+  if (!existing) return { ok: false, reason: "not-found" };
+  if (existing.status !== "closed")
+    return { ok: false, reason: "locked" };
+  const reopened: FFReferralRecord = {
+    ...existing,
+    status: "draft",
+    updatedAt: now.toISOString(),
+  };
+  const fail = writeState({
+    ...state,
+    referrals: { ...state.referrals, [id]: reopened },
+  });
+  if (fail) return { ok: false, reason: fail };
+  notify();
+  return { ok: true, referral: normalizeReferral(reopened) };
 }
 
 function initialsOf(name: string) {
@@ -600,25 +729,23 @@ function initialsOf(name: string) {
 }
 
 /**
- * Whether a submitted referral carries the candidate identity a mentee
- * needs. Only Community-Based referrals capture it (General tab); WB/SB
- * identity capture is not yet defined, and dormant CB answers left after a
- * program change are never used.
+ * Whether a submitted referral carries what a mentee needs: a selected
+ * program and the Mentee Name (General tab, every program). Birthdate is
+ * optional.
  */
 export function referralHasCandidateIdentity(
   r: FFReferralRecord,
 ) {
   const a = r.answers ?? {};
   return (
-    r.recommendedProgram === "Community-Based" &&
-    !!(a.candidateName ?? "").trim() &&
-    calcAge(a.candidateDob ?? "") !== null
+    !!r.recommendedProgram && !!(a.candidateName ?? "").trim()
   );
 }
 
 /**
- * Promote to Pipeline: creates the mentee from the saved, submitted
- * referral and links them, in one write. Repeating returns the existing
+ * Creates the mentee — and the mentee's Constituent record (role Friends
+ * First Mentee) — from the saved, submitted referral and links them, in one
+ * write. Repeating returns the existing
  * mentee. The coordinator is left unassigned — the app has no
  * current-user/assignment source yet.
  */
@@ -634,10 +761,14 @@ export function promoteFFReferral(
     if (mentee)
       return { ok: true, referral, mentee, existing: true };
   }
-  if (referral.status === "draft")
+  if (referral.status === "draft" || referral.status === "closed")
     return { ok: false, reason: "locked" };
-  if (!referralHasCandidateIdentity(referral))
+  if (
+    !referralHasCandidateIdentity(referral) ||
+    !referral.recommendedProgram
+  )
     return { ok: false, reason: "identity" };
+  const programme = referral.recommendedProgram;
   const a = referral.answers ?? {};
   let menteeId = `MT-${now.getTime()}`;
   while (state.mentees[menteeId] || getFFMentee(menteeId))
@@ -646,13 +777,13 @@ export function promoteFFReferral(
     id: menteeId,
     name: a.candidateName.trim(),
     initials: initialsOf(a.candidateName),
-    dob: a.candidateDob,
+    dob: a.candidateDob ?? "",
     gender: a.candidateGender ?? "",
-    programme: "Community-Based",
+    programme,
     stage: "Referral Received",
     promotionDate: null,
     referralId: referral.id,
-    referralSource: a.referrerRole || "Unknown",
+    referralSource: a.referralSource || "Unknown",
     // Public Transportation free text is not converted into an
     // arrangement; staff choose it on the mentee record.
     transportation: "",
@@ -669,10 +800,26 @@ export function promoteFFReferral(
     promotedAt: now.toISOString(),
     updatedAt: now.toISOString(),
   };
+  // The mentee's Constituent record (US 20002). Only what the referral
+  // captured is mapped; the record's further details are a separate story.
+  const constituent: Constituent = {
+    id: nextConstituentId(),
+    name: mentee.name,
+    type: "Individual",
+    role: MENTEE_ROLE,
+    status: "Active",
+    program: "Friends First",
+    lastUpdated: localIsoDate(now),
+    ffMenteeId: menteeId,
+  };
   const fail = writeState({
     ...state,
     mentees: { ...state.mentees, [menteeId]: mentee },
     referrals: { ...state.referrals, [referral.id]: promoted },
+    constituents: {
+      ...state.constituents,
+      [String(constituent.id)]: constituent,
+    },
   });
   if (fail) return { ok: false, reason: fail };
   writeBack(mentee);
@@ -717,8 +864,9 @@ export function addFFMenteeFromReferral(
 
 /**
  * Submitted and promoted referrals — seeded plus saved, one row per id with
- * the saved version taking precedence. Drafts are excluded, so a mentee's
- * Referral Source can only link to a submitted referral.
+ * the saved version taking precedence. Pending (draft) and Closed referrals
+ * are excluded, so a mentee's Referral Source can only link to a submitted
+ * referral.
  */
 export function listFFReferrals(): FFReferralRecord[] {
   const saved = Object.values(state.referrals).map(
@@ -730,7 +878,7 @@ export function listFFReferrals(): FFReferralRecord[] {
       normalizeReferral,
     ),
     ...saved,
-  ].filter((r) => r.status !== "draft");
+  ].filter((r) => r.status !== "draft" && r.status !== "closed");
 }
 
 export function getFFReferral(
@@ -774,6 +922,7 @@ export function refreshFFStoreFromStorage(): boolean {
   state.mentees = read.data.mentees;
   state.referrals = read.data.referrals;
   state.matchClosures = read.data.matchClosures;
+  state.constituents = read.data.constituents;
   applyDataset(prepared);
   notify();
   return true;
@@ -788,6 +937,7 @@ export function __reloadFFStoreForTest() {
   state.mentees = {};
   state.referrals = {};
   state.matchClosures = {};
+  state.constituents = {};
   const seedOnly = prepareDataset(emptySaved());
   if (seedOnly) applyDataset(seedOnly);
   unreadable = true;

@@ -65,6 +65,9 @@ import {
   LEGACY_MENTOR_STAFF,
 } from "./ffLegacyMentorApplications";
 import { localStamp } from "./ffMenteeIntake";
+// Loads the mentee store first so constituents created from Mentee Referrals
+// are in CONSTITUENTS before a new mentor constituent id is chosen.
+import "./ffMenteeStore";
 import {
   evaluateFFMentorReadiness,
   type FFMentorReadiness,

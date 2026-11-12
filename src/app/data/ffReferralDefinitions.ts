@@ -2,6 +2,12 @@
 // predicates, age calculation and validation. Pure module (no storage, no
 // React), so the page renders and the store validates from the same rules.
 //
+// Every field is optional unless marked `required`. Groups list the programs
+// they apply to; fields inside a group can narrow that further with `when`.
+// Keys are stable: renamed questions keep their original key so saved
+// referrals still load. Answers saved under keys no longer on the form stay
+// in the data; they are just not rendered.
+//
 // Kept separate from the US 20040 guardian/youth intake definitions in
 // ffMenteeIntake.ts; only small generic helpers are shared.
 
@@ -10,20 +16,18 @@ import type {
   FFReferralRecord,
   FFSubProgramme,
 } from "./mockFriendsFirstData";
-import {
-  isAffirmative,
-  parseCalendarDate,
-} from "./ffMenteeIntake";
+import { parseCalendarDate } from "./ffMenteeIntake";
 
 export type RefFieldType =
   | "short"
   | "long"
   | "date"
+  | "time"
   | "phone"
   | "extension"
   | "email"
-  | "yesno"
-  | "role"
+  /** Single choice: Low / Medium / High (mentor support level). */
+  | "level"
   | "age";
 
 export type RefTab = "general" | "questions";
@@ -40,15 +44,18 @@ export interface RefField {
   key: string;
   label: string;
   type: RefFieldType;
-  /** Mandatory on submit when visible. Defaults to true. */
+  /** Mandatory on submit when visible. Defaults to false (optional). */
   required?: boolean | ((ctx: RefCtx) => boolean);
   /** Shown (and validated) only when this returns true. */
   when?: (ctx: RefCtx) => boolean;
+  /** Help text shown under the field. */
+  help?: string;
 }
 
 export interface RefGridColumn {
   key: string;
   label: string;
+  type?: "date";
 }
 
 export interface RefGrid {
@@ -65,36 +72,32 @@ export interface RefGroup {
   id: string;
   title: string;
   tab: RefTab;
-  program: FFSubProgramme;
-  /** Staff Observations: rendered and validated only for authorized staff. */
+  /** Programs the group applies to. */
+  programs: FFSubProgramme[];
+  /** Staff Observations: rendered only for authorized staff. */
   staffOnly?: boolean;
   items: RefItem[];
 }
 
+export const SUPPORT_LEVELS = ["Low", "Medium", "High"] as const;
+
 // ─── Predicates ──────────────────────────────────────────────────────────────
 
-/** "Parent / Guardian", "parent/guardian", "Parent/ Guardian" … */
-export function isParentGuardianRole(role: string | undefined) {
-  return (
-    (role ?? "").replace(/\s+/g, "").toLowerCase() ===
-    "parent/guardian"
-  );
-}
+const CB = "Community-Based" as const;
+const WB = "Work-Based" as const;
+const SB = "School-Based" as const;
+const ALL: FFSubProgramme[] = [CB, WB, SB];
 
-export const isParentReferral = (ctx: RefCtx) =>
-  isParentGuardianRole(ctx.values.referrerRole);
+/** True when the selected program is one of `programs`. */
+const only =
+  (...programs: FFSubProgramme[]) =>
+  (ctx: RefCtx) =>
+    (programs as string[]).includes(ctx.program);
 
-/** Story Yes/No picklist answers are stored as exactly "Yes" / "No". */
-const isYes = (v: string | undefined) => v === "Yes";
-
-/**
- * Free-text "Was the youth referred to other resources?" counts as yes only
- * for a clear affirmative ("Yes", "Yes, …") — shared with the US 20040
- * questionnaire. Ambiguous text does not make Resource Details mandatory
- * (interpretation pending BA confirmation).
- */
-export const referredToOtherResources = (ctx: RefCtx) =>
-  isAffirmative(ctx.values.so_referredOther);
+/** Staff Recommendation applies to Work-Based and School-Based only. */
+export const showsStaffRecommendation = (
+  program: FFSubProgramme | "",
+) => program === WB || program === SB;
 
 // ─── Definitions ─────────────────────────────────────────────────────────────
 
@@ -105,7 +108,7 @@ const f = (
   opts: Partial<RefField> = {},
 ): RefField => ({ kind: "field", key, label, type, ...opts });
 
-/** Above the tabs; apply to every program. */
+/** Above the tabs. */
 export const GLOBAL_FIELDS = {
   program: "recommendedProgram",
   staffRecommendation: "staffRecommendation",
@@ -117,8 +120,12 @@ export const AUTH_RELEASE_GRID: RefGrid = {
   label: "Authorization for Release of Information",
   addLabel: "Add authorization",
   columns: [
-    { key: "dateSent", label: "Date Sent" },
-    { key: "dateReceived", label: "Date Received" },
+    { key: "dateSent", label: "Date Sent", type: "date" },
+    {
+      key: "dateReceived",
+      label: "Date Received",
+      type: "date",
+    },
     {
       key: "consentWith",
       label: "Consent to speak with whom?",
@@ -126,61 +133,79 @@ export const AUTH_RELEASE_GRID: RefGrid = {
   ],
 };
 
-const CB = "Community-Based" as const;
+/** Keys of the Contact Details group (labels get a "Contact" prefix). */
+const CONTACT_KEYS = [
+  "contactDate",
+  "contactTime",
+  "contactType",
+  "contactResult",
+  "contactOrganization",
+  "contactDetails",
+];
 
 export const REFERRAL_GROUPS: RefGroup[] = [
-  // ── General (CB only) ──
+  // ── General ──
   {
-    id: "cb-referral",
+    id: "referral",
     title: "Referral Information",
     tab: "general",
-    program: CB,
+    programs: ALL,
     items: [
-      f("referralDate", "Referral Date", "date"),
-      f("callerName", "Caller Name"),
-      f("referrerRole", "Referrer Role / Relationship", "role"),
+      f("referralDate", "Referral Date", "date", {
+        required: true,
+      }),
+      ...[
+        f("callerName", "Caller Name", "short", {
+          required: true,
+        }),
+        f("language", "Language"),
+        f("phone", "Phone", "phone"),
+        f("extension", "Extension", "extension"),
+        f("email", "Email", "email"),
+        f("state", "State"),
+        f("zipcode", "Zipcode"),
+        f("referralSource", "Referral Source", "short", {
+          help: "Complete if the caller is not the parent/guardian of the mentee.",
+        }),
+        f(
+          "communityReferralOrg",
+          "Community Referral Organization",
+        ),
+      ].map((x) => ({ ...x, when: only(CB) })),
+    ],
+  },
+  {
+    id: "mentee",
+    title: "Mentee Information",
+    tab: "general",
+    programs: ALL,
+    items: [
+      f("candidateName", "Mentee Name", "short", {
+        required: true,
+      }),
+      f("candidateDob", "Mentee Birthdate", "date"),
+      f("candidateAge", "Mentee Age", "age"),
+      f("candidateGender", "Mentee Sex"),
+      f("candidateGrade", "Mentee Grade", "short", {
+        required: true,
+        when: only(WB, SB),
+      }),
       f(
         "callerRelationship",
-        "Caller Relationship to Candidate",
-      ),
-      f("language", "Language"),
-      f("phone", "Phone", "phone"),
-      f("extension", "Extension", "extension"),
-      f("email", "Email", "email"),
-      f("state", "State"),
-      f("zipcode", "Zipcode"),
-      f("referralSource", "Referral Source", "short", {
-        when: (ctx) => !isParentReferral(ctx),
-      }),
-      f(
-        "communityReferralOrg",
-        "Community Referral Organization",
+        "Caller Relationship to Mentee",
+        "short",
+        { when: only(CB) },
       ),
     ],
   },
   {
-    id: "cb-candidate",
-    title: "Candidate Information",
-    tab: "general",
-    program: CB,
-    items: [
-      f("candidateName", "Candidate Name"),
-      f("candidateDob", "Candidate Birthdate", "date"),
-      f("candidateAge", "Candidate Age", "age", {
-        required: false,
-      }),
-      f("candidateGender", "Candidate Sex"),
-      f("followUp", "Follow Up"),
-    ],
-  },
-  {
-    id: "cb-contact",
+    id: "contact",
     title: "Contact Details",
     tab: "general",
-    program: CB,
+    programs: [CB],
     items: [
-      f("contactDate", "Date"),
-      f("contactTime", "Time"),
+      f("contactDate", "Date", "date"),
+      f("contactTime", "Time", "time"),
       f("contactType", "Type"),
       f("contactResult", "Result"),
       f(
@@ -188,17 +213,23 @@ export const REFERRAL_GROUPS: RefGroup[] = [
         "Community Referral Organization",
       ),
       f("contactDetails", "Details"),
+      f("followUp", "Follow Up"),
     ],
   },
 
-  // ── Referral Questions (CB) ──
+  // ── Referral Questions ──
   {
-    id: "cb-demographics",
+    id: "demographics",
     title: "Basic Client Demographics",
     tab: "questions",
-    program: CB,
+    programs: ALL,
     items: [
-      f("bd_guardianName", "Parent/Guardian Name"),
+      f("bd_guardianName", "Parent/Guardian Name", "short", {
+        required: only(WB, SB),
+      }),
+      f("bd_guardianPhone", "Parent/Guardian Phone", "phone", {
+        required: true,
+      }),
       f("bd_addressType", "Address Type"),
       f("bd_address", "Address"),
       f("bd_city", "City"),
@@ -209,162 +240,128 @@ export const REFERRAL_GROUPS: RefGroup[] = [
     ],
   },
   {
-    id: "cb-behavioral",
-    title: "Behavioral and Safety History",
-    tab: "questions",
-    program: CB,
-    items: [
-      f(
-        "bs_runaway",
-        "Does the child have any history of running away?",
-      ),
-      f(
-        "bs_selfHarm",
-        "Does the child have any history of self-harm behaviors or hospitalizations?",
-      ),
-      f(
-        "bs_hospitalized",
-        "Has the child ever been hospitalized for behavioral or mental health reasons?",
-      ),
-      f(
-        "bs_aggressive",
-        "Has the child ever been physically aggressive with adults such as teachers, parents, or authority figures?",
-      ),
-    ],
-  },
-  {
-    id: "cb-reasons",
+    id: "reasons",
     title: "Reasons for Referral",
     tab: "questions",
-    program: CB,
+    programs: [CB],
     items: [
       f(
         "rr_heardAbout",
         "If the Parent/Guardian was the referral source, how did they hear about Friends First?",
-        "short",
-        { when: isParentReferral },
       ),
       f(
         "rr_motivated",
-        "Is the child interested and motivated to participate in the program?",
+        "Is the youth interested/motivated to be in the program?",
       ),
+      f(
+        "rr_supportLevel",
+        "What level of mentor support does this mentee need?",
+        "level",
+      ),
+      f("rr_supportExplain", "Explain (optional)", "long"),
       AUTH_RELEASE_GRID,
       f(
         "rr_infoReceived",
         "Please specify information received from the individual(s) above to help make your determination.",
       ),
       f(
+        "whyMentor",
+        "How are you hoping a mentor will help the child/youth?",
+      ),
+      f(
         "familySituation",
-        "What is the family situation? (Parents, siblings, family issues, foster care involvement, etc.)",
+        "Tell me about the family dynamics. (Parent/guardianship, Family Issues; Is the child in Foster Care? If so, any plan for adoption or reunification?)",
         "long",
       ),
       f(
-        "rr_otherSupport",
-        "Is the youth/family receiving support from another organization or agency? If yes, which organizations are involved and why?",
+        "bs_runaway",
+        "Does the child have any history of running away? (comment if YES)",
         "long",
       ),
-      f("whyMentor", "Why is a mentor being requested?"),
+      f(
+        "bs_selfHarm",
+        "Does the child have any history of self-harm behaviors? (comment if YES)",
+        "long",
+      ),
+      f(
+        "bs_hospitalized",
+        "Has the child ever been hospitalized for behavioral or mental health reasons? (comment if YES)",
+        "long",
+      ),
+      f(
+        "bs_aggressive",
+        "Has the child ever been physically aggressive with adults such as teachers, parents, or other authority figures? (comment if YES)",
+        "long",
+      ),
+      // Listed twice in the ticket; rendered once.
       f(
         "specialEducation",
         "Is the child receiving special education accommodations (IEP/504 Plan)?",
       ),
-      f("rr_grades", "Discuss grades and behavior in school."),
       f(
-        "rr_legal",
-        "Has the child had any involvement with the legal system? If yes, explain?",
+        "rr_otherSupport",
+        "Is the youth/family receiving any supports from another organization or agency? If so, which ones and why?",
         "long",
       ),
-    ],
-  },
-  {
-    id: "cb-medication",
-    title: "Medication Information",
-    tab: "questions",
-    program: CB,
-    items: [
+      f(
+        "rr_grades",
+        "How is the youth doing in school, academically, socially, and behaviorally?",
+        "long",
+      ),
+      f(
+        "rr_legal",
+        "Has your child had any involvement with the legal system?",
+        "long",
+      ),
+      f("rr_legalExplain", "If Yes, Explain", "long"),
       f(
         "med_taking",
         "Is the child currently taking any medications?",
-        "yesno",
+        "long",
       ),
-      ...(
-        [
-          ["med_name", "Medication Name"],
-          ["med_reason", "Reason for Medication"],
-          ["med_provider", "Prescribing Provider"],
-          ["med_length", "Length of Time on Medication"],
-          [
-            "med_compliant",
-            "Is the youth compliant with taking medication?",
-          ],
-          ["med_notes", "Medication Notes"],
-        ] as const
-      ).map(([k, l]) =>
-        f(k, l, "short", {
-          when: (ctx) => isYes(ctx.values.med_taking),
-        }),
-      ),
-    ],
-  },
-  {
-    id: "cb-therapy",
-    title: "Therapy and Counseling",
-    tab: "questions",
-    program: CB,
-    items: [
       f(
-        "th_receiving",
-        "Is the child currently receiving therapy or counseling?",
-        "yesno",
+        "med_details",
+        "If yes, note what, why, who prescribed the medication? How long the youth has been on medication? Explain whether or not s/he is typically compliant with taking the medication:",
+        "long",
       ),
-      ...(
-        [
-          ["th_location", "Therapy/Counseling Location"],
-          ["th_reason", "Reason for Therapy/Counseling"],
-          ["th_duration", "Duration of Services"],
-          ["th_observations", "Additional Observations"],
-        ] as const
-      ).map(([k, l]) =>
-        f(k, l, "short", {
-          when: (ctx) => isYes(ctx.values.th_receiving),
-        }),
-      ),
-    ],
-  },
-  {
-    id: "cb-assessment",
-    title: "Youth Assessment",
-    tab: "questions",
-    program: CB,
-    items: [
+      f("th_receiving", "Any therapy or counseling?", "long"),
       f(
-        "ya_strengths",
-        "Child's Strengths and Challenges",
+        "th_details",
+        "If so, please explain where, why and how long. Please note any other observations regarding the situation:",
         "long",
       ),
       f(
         "ya_personality",
-        "Child's Personality and Interests",
+        "Tell me about the mentee's personality and interests:",
         "long",
       ),
-      f("ya_availability", "Family/Child Availability"),
-      f("ya_scheduling", "Scheduling Flexibility"),
+      f(
+        "ya_strengths",
+        "What is the mentee good at? What do they have difficulty with?",
+        "long",
+      ),
+      f(
+        "ya_availability",
+        "What is the family/child's availability? (Weekend/weeknight schedule, time regularly spent with other family members, flexibility of schedule)",
+        "long",
+      ),
       f(
         "ya_publicTransport",
-        "Open to Mentor Using Public Transportation",
+        "Are you open to a mentor who does not have access to a vehicle and would be transporting your child via public transit and or ride sharing.",
+        "long",
       ),
     ],
   },
   {
-    id: "cb-staff",
+    id: "staff",
     title: "Staff Observations",
     tab: "questions",
-    program: CB,
+    programs: ALL,
     staffOnly: true,
     items: [
       f(
         "so_impressions",
-        "Friends First Staff Overall Impressions",
+        "Friends First Staff Overall Impressions, extra notations, etc.",
       ),
       f(
         "so_recommended",
@@ -377,27 +374,23 @@ export const REFERRAL_GROUPS: RefGroup[] = [
       f(
         "so_referredOther",
         "Was the youth referred to other resources?",
+        "short",
+        { when: only(CB) },
       ),
       f("so_resourceDetails", "Resource Details", "short", {
-        required: referredToOtherResources,
+        when: only(CB),
       }),
     ],
   },
-
-  // ── Referral Questions (WB) ──
   {
-    id: "wb-malachy",
+    id: "malachy",
     title: "St. Malachy Program Questions",
     tab: "questions",
-    program: "Work-Based",
+    programs: [WB],
     items: [
       f(
-        "wb_enrolled",
-        "Are you currently enrolled in St. Malachy's After-School Program?",
-      ),
-      f(
         "wb_thursdays",
-        "Are you available to participate on Thursdays from 3:30 PM to 6:00 PM?",
+        "Is your child available to participate on Thursdays from 3:15 pm to 6:00 pm?",
       ),
       f(
         "wb_pickup",
@@ -405,17 +398,15 @@ export const REFERRAL_GROUPS: RefGroup[] = [
       ),
       f(
         "wb_extracurricular",
-        "Do you anticipate extracurricular activities conflicting with participation on Thursdays?",
+        "Do you anticipate your child being involved in extra-curricular activities this school year that might conflict with activities on Thursdays after school?",
       ),
     ],
   },
-
-  // ── Referral Questions (SB) ──
   {
-    id: "sb-rowe",
+    id: "rowe",
     title: "Rowe Program Questions",
     tab: "questions",
-    program: "School-Based",
+    programs: [SB],
     items: [
       f(
         "sb_enrolled",
@@ -426,8 +417,12 @@ export const REFERRAL_GROUPS: RefGroup[] = [
         "Is the youth available to participate on Tuesdays from 3:30 PM to 5:00 PM?",
       ),
       f(
+        "sb_pickup",
+        "Do you have any scheduling concerns that might conflict with the 6 pm pick up time?",
+      ),
+      f(
         "sb_extracurricular",
-        "Do you anticipate your child being involved in extra-curricular activities this school year that might conflict with activities on Tuesdays?",
+        "Do you anticipate your child being involved in extra-curricular activities this school year that might conflict with activities on Tuesdays.",
       ),
     ],
   },
@@ -455,7 +450,7 @@ export function fieldLabel(key: string): string {
   for (const g of REFERRAL_GROUPS)
     for (const i of g.items)
       if (i.key === key)
-        return g.id === "cb-contact"
+        return CONTACT_KEYS.includes(key)
           ? `Contact ${i.label}`
           : i.label;
   return key;
@@ -470,7 +465,7 @@ export function visibleRefGroups(
 ): RefGroup[] {
   return REFERRAL_GROUPS.filter(
     (g) =>
-      g.program === ctx.program &&
+      (g.programs as string[]).includes(ctx.program) &&
       (!tab || g.tab === tab) &&
       (!g.staffOnly || ctx.canStaff),
   );
@@ -483,7 +478,7 @@ export const visibleRefItems = (g: RefGroup, ctx: RefCtx) =>
 
 export function isRefRequired(field: RefField, ctx: RefCtx) {
   if (field.type === "age") return false;
-  const r = field.required ?? true;
+  const r = field.required ?? false;
   return typeof r === "function" ? r(ctx) : r;
 }
 
@@ -499,15 +494,6 @@ export const refGridAddId = (gridKey: string) =>
   `rf-${gridKey}-add`;
 
 const blank = (v: string | undefined) => !(v ?? "").trim();
-
-/** Grid rows with at least one entered cell. */
-export const enteredRefRows = (
-  rows: FFGridRow[],
-  grid: RefGrid,
-) =>
-  rows.filter((r) =>
-    grid.columns.some((c) => !blank(r[c.key])),
-  );
 
 /**
  * Completed calendar years at `today` (local), or null for an incomplete,
@@ -565,10 +551,6 @@ function formatError(
       return DIGITS_RE.test(v)
         ? null
         : "Enter the extension using digits only.";
-    case "yesno":
-      return v === "Yes" || v === "No"
-        ? null
-        : "Select Yes or No.";
     default:
       return null;
   }
@@ -589,11 +571,11 @@ export interface RefError {
 }
 
 /**
- * Submission validation: the global program and Staff Recommendation, then
- * every visible mandatory field of the selected program (both tabs), the
- * authorization grid and — for authorized users only — Staff Observations.
- * Hidden branches (other programs, Yes/No follow-ups answered No) are
- * skipped. Errors are returned in display order.
+ * Submission validation: the Recommended Program Type (the fields depend on
+ * it), then every visible mandatory field of the selected program (both
+ * tabs) and the format checks on any entered value. Hidden branches (other
+ * programs, Staff Observations for unauthorized users) are skipped. The
+ * authorization grid is optional. Errors are returned in display order.
  */
 export function validateReferral(
   input: RefInput,
@@ -601,58 +583,29 @@ export function validateReferral(
   today: Date = new Date(),
 ): RefError[] {
   const errors: RefError[] = [];
-  const { values, grids, program } = input;
-  if (!program)
+  const { values, program } = input;
+  if (!program) {
     errors.push({
       id: refFieldId(GLOBAL_FIELDS.program),
       label: "Recommended Program Type",
       message: "Select a recommended program type.",
       tab: null,
     });
-  if (blank(values.staffRecommendation))
-    errors.push({
-      id: refFieldId(GLOBAL_FIELDS.staffRecommendation),
-      label: "Staff Recommendation",
-      message: "Enter the staff recommendation.",
-      tab: null,
-    });
-  if (!program) return errors;
+    return errors;
+  }
 
   const ctx: RefCtx = { program, values, canStaff };
   for (const tab of ["general", "questions"] as const)
     for (const g of visibleRefGroups(ctx, tab))
       for (const item of visibleRefItems(g, ctx)) {
-        if (item.kind === "grid") {
-          const rows = enteredRefRows(
-            grids[item.key] ?? [],
-            item,
-          );
-          if (!rows.length)
-            errors.push({
-              id: refGridAddId(item.key),
-              label: item.label,
-              message:
-                "Add at least one complete authorization.",
-              tab,
-            });
-          for (const r of rows)
-            for (const c of item.columns)
-              if (blank(r[c.key]))
-                errors.push({
-                  id: refCellId(item.key, r.id, c.key),
-                  label: `${item.label}: ${c.label}`,
-                  message: `Enter ${c.label}.`,
-                  tab,
-                });
-          continue;
-        }
+        if (item.kind === "grid") continue;
         const v = values[item.key] ?? "";
         if (isRefRequired(item, ctx) && blank(v)) {
           errors.push({
             id: refFieldId(item.key),
             label: fieldLabel(item.key),
             message:
-              item.type === "yesno" || item.type === "role"
+              item.type === "level"
                 ? "Select an option."
                 : "This field is required.",
             tab,
@@ -720,11 +673,4 @@ export function legacyFields(values: Record<string, string>) {
   > = {};
   for (const k of LEGACY_KEYS) out[k] = values[k] ?? "";
   return out as Record<(typeof LEGACY_KEYS)[number], string>;
-}
-
-/** Human label for resume lists; never blank or "undefined". */
-export function referralDisplayName(r: FFReferralRecord) {
-  const name = (r.candidateName ?? "").trim();
-  const prog = r.recommendedProgram || "No program selected";
-  return name ? `${name} · ${prog}` : `${r.id} · ${prog}`;
 }

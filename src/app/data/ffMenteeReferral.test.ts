@@ -58,6 +58,7 @@ const CB_VALUES: Record<string, string> = {
   contactOrganization: "Rowe",
   contactDetails: "Spoke with counselor",
   bd_guardianName: "Rosa Diaz",
+  bd_guardianPhone: "312 555 0101",
   bd_addressType: "Home",
   bd_address: "1 Main St",
   bd_city: "Chicago",
@@ -122,14 +123,25 @@ describe("candidate age", () => {
 });
 
 describe("referral validation", () => {
-  it("requires an explicit program and the staff recommendation", () => {
+  it("requires an explicit program on submit", () => {
     expect(ids({ program: "", values: {}, grids: {} })).toEqual(
-      ["rf-recommendedProgram", "rf-staffRecommendation"],
+      ["rf-recommendedProgram"],
     );
   });
 
   it("accepts a complete CB referral", () => {
     expect(ids(cb())).toEqual([]);
+  });
+
+  it("requires only the mandatory CB fields", () => {
+    expect(
+      ids({ program: "Community-Based", values: {}, grids: {} }),
+    ).toEqual([
+      "rf-referralDate",
+      "rf-callerName",
+      "rf-candidateName",
+      "rf-bd_guardianPhone",
+    ]);
   });
 
   it("treats whitespace as unanswered", () => {
@@ -138,28 +150,22 @@ describe("referral validation", () => {
     ]);
   });
 
-  it("swaps Referral Source for the hearing-about question for Parent/Guardian", () => {
-    const parent = cb({
-      referrerRole: "parent/guardian",
-      referralSource: "",
-    });
-    expect(ids(parent)).toEqual(["rf-rr_heardAbout"]);
-    expect(ids(cb({ referralSource: "" }))).toEqual([
-      "rf-referralSource",
-    ]);
-  });
-
-  it("requires medication and therapy follow-ups only after Yes", () => {
-    const yes = ids(
-      cb({ med_taking: "Yes", th_receiving: "Yes" }),
-    );
-    expect(yes).toHaveLength(10);
-    expect(ids(cb({ med_taking: "No", med_name: "" }))).toEqual(
-      [],
-    );
-    expect(ids(cb({ med_taking: "" }))).toEqual([
-      "rf-med_taking",
-    ]);
+  it("keeps every other question optional, Staff Observations included", () => {
+    expect(
+      ids(
+        cb({
+          staffRecommendation: "",
+          referralSource: "",
+          rr_heardAbout: "",
+          med_taking: "",
+          th_receiving: "",
+          bd_guardianName: "",
+          so_impressions: "",
+          so_referredOther: "Yes, YMCA",
+          so_resourceDetails: "",
+        }),
+      ),
+    ).toEqual([]);
   });
 
   it("validates contact identifiers, email and birthdate", () => {
@@ -180,70 +186,46 @@ describe("referral validation", () => {
     ]);
   });
 
-  it("requires one complete authorization row and rejects partial rows", () => {
-    expect(ids({ ...cb(), grids: {} })).toEqual([
-      "rf-authRelease-add",
-    ]);
-    const partial = {
-      ...cb(),
-      grids: {
-        authRelease: [
-          ...AUTH.authRelease,
-          {
-            id: "row-2",
-            dateSent: "x",
-            dateReceived: "",
-            consentWith: "",
-          },
-          {
-            id: "row-3",
-            dateSent: "",
-            dateReceived: "",
-            consentWith: "",
-          },
-        ],
-      },
-    };
-    expect(ids(partial)).toEqual([
-      "rf-authRelease-row-2-dateReceived",
-      "rf-authRelease-row-2-consentWith",
-    ]);
-  });
-
-  it("makes Resource Details mandatory only for an affirmative answer", () => {
-    expect(ids(cb({ so_referredOther: "Yes, YMCA" }))).toEqual([
-      "rf-so_resourceDetails",
-    ]);
+  it("does not require or validate the authorization grid", () => {
+    expect(ids({ ...cb(), grids: {} })).toEqual([]);
     expect(
-      ids(cb({ so_referredOther: "Maybe later" })),
+      ids({
+        ...cb(),
+        grids: {
+          authRelease: [
+            {
+              id: "row-2",
+              dateSent: "x",
+              dateReceived: "",
+              consentWith: "",
+            },
+          ],
+        },
+      }),
     ).toEqual([]);
   });
 
-  it("skips Staff Observations for unauthorized users", () => {
-    expect(ids(cb({ so_impressions: "" }), false)).toEqual([]);
-    expect(ids(cb({ so_impressions: "" }), true)).toEqual([
-      "rf-so_impressions",
-    ]);
-  });
-
-  it("validates WB/SB question sets without CB-only fields", () => {
+  it("requires Grade and Parent/Guardian Name for WB/SB, without CB-only fields", () => {
     const wb: RefInput = {
       program: "Work-Based",
-      values: { staffRecommendation: "x", wb_enrolled: "Yes" },
+      values: {},
       grids: {},
     };
     expect(ids(wb)).toEqual([
-      "rf-wb_thursdays",
-      "rf-wb_pickup",
-      "rf-wb_extracurricular",
+      "rf-referralDate",
+      "rf-candidateName",
+      "rf-candidateGrade",
+      "rf-bd_guardianName",
+      "rf-bd_guardianPhone",
     ]);
     const sb: RefInput = {
       program: "School-Based",
       values: {
-        staffRecommendation: "x",
-        sb_enrolled: "a",
-        sb_tuesdays: "b",
-        sb_extracurricular: "c",
+        referralDate: "10/01/2026",
+        candidateName: "Leo Park",
+        candidateGrade: "7",
+        bd_guardianName: "Ann Park",
+        bd_guardianPhone: "312 555 0102",
       },
       grids: {},
     };
@@ -414,6 +396,8 @@ describe("referral persistence", () => {
     expect(p.ok).toBe(true);
     if (!p.ok) return;
     expect(p.mentee.name).toBe("Ava Diaz");
+    expect(p.mentee.programme).toBe("Community-Based");
+    expect(p.mentee.referralSource).toBe("School");
     expect(p.mentee.referralId).toBe(sub.referral.id);
     expect(p.mentee.coordinator).toBe("");
     const again = s.promoteFFReferral(sub.referral.id, NOW);
@@ -429,17 +413,54 @@ describe("referral persistence", () => {
     );
   });
 
-  it("refuses WB promotion without an identity source, ignoring dormant CB answers", async () => {
+  it("creates the mentee's Constituent record once, in the same write", async () => {
+    const s = await freshStore();
+    const { CONSTITUENTS } = await import("./mockConstituents");
+    const before = CONSTITUENTS.length;
+    const sub = s.submitFFReferral(cb(), STAFF, NOW);
+    if (!sub.ok) throw new Error();
+    failWrites = true;
+    expect(s.promoteFFReferral(sub.referral.id, NOW).ok).toBe(false);
+    expect(CONSTITUENTS.length).toBe(before);
+    failWrites = false;
+    const p = s.promoteFFReferral(sub.referral.id, NOW);
+    if (!p.ok) throw new Error();
+    const mine = () =>
+      CONSTITUENTS.filter((c) => c.ffMenteeId === p.mentee.id);
+    expect(mine()).toHaveLength(1);
+    expect(mine()[0]).toMatchObject({
+      name: "Ava Diaz",
+      type: "Individual",
+      role: "Friends First Mentee",
+      status: "Active",
+      program: "Friends First",
+      lastUpdated: "2026-10-21",
+    });
+    expect(
+      CONSTITUENTS.filter((c) => c.id === mine()[0].id),
+    ).toHaveLength(1);
+    s.promoteFFReferral(sub.referral.id, NOW);
+    expect(mine()).toHaveLength(1);
+    await freshStore();
+    const { CONSTITUENTS: reloaded } = await import(
+      "./mockConstituents"
+    );
+    expect(
+      reloaded.filter((c) => c.ffMenteeId === p.mentee.id),
+    ).toHaveLength(1);
+  });
+
+  it("promotes a WB referral with its program and no birthdate", async () => {
     const s = await freshStore();
     const sub = s.submitFFReferral(
       {
         program: "Work-Based",
         values: {
-          ...CB_VALUES,
-          wb_enrolled: "a",
-          wb_thursdays: "b",
-          wb_pickup: "c",
-          wb_extracurricular: "d",
+          referralDate: "10/01/2026",
+          candidateName: "Leo Park",
+          candidateGrade: "7",
+          bd_guardianName: "Ann Park",
+          bd_guardianPhone: "312 555 0102",
         },
         grids: {},
       },
@@ -447,9 +468,42 @@ describe("referral persistence", () => {
       NOW,
     );
     if (!sub.ok) throw new Error(JSON.stringify(sub));
-    expect(s.promoteFFReferral(sub.referral.id, NOW)).toEqual({
+    const p = s.promoteFFReferral(sub.referral.id, NOW);
+    expect(p.ok).toBe(true);
+    if (!p.ok) return;
+    expect(p.mentee.programme).toBe("Work-Based");
+    expect(p.mentee.dob).toBe("");
+    expect(p.mentee.referralSource).toBe("Unknown");
+  });
+
+  it("closes without validation, locks until reopened, then returns to Pending", async () => {
+    const s = await freshStore();
+    const c = s.closeFFReferral(
+      { program: "", values: { callerName: "M" }, grids: {} },
+      STAFF,
+      NOW,
+    );
+    expect(c.ok).toBe(true);
+    if (!c.ok) return;
+    expect(c.referral.status).toBe("closed");
+    expect(s.getFFReferral(c.referral.id)).toBeUndefined();
+    expect(
+      s.saveFFReferralDraft(
+        { id: c.referral.id, program: "", values: {}, grids: {} },
+        STAFF,
+        NOW,
+      ),
+    ).toEqual({ ok: false, reason: "locked" });
+    expect(s.promoteFFReferral(c.referral.id, NOW)).toEqual({
       ok: false,
-      reason: "identity",
+      reason: "locked",
+    });
+    const r = s.reopenFFReferral(c.referral.id, NOW);
+    expect(r.ok && r.referral.status).toBe("draft");
+    expect(r.ok && r.referral.answers?.callerName).toBe("M");
+    expect(s.reopenFFReferral(c.referral.id, NOW)).toEqual({
+      ok: false,
+      reason: "locked",
     });
   });
 
