@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react"
 import { OverflowList } from "../ui/overflow-list"
+import { useCommunityCareTableFilters } from "../pages/useCommunityCareConnectionFilters"
 import { useNavigate } from "react-router-dom"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
@@ -169,6 +170,14 @@ export function TreatmentPlanningSupplementalSection({
   }
   const isStudyTimePlan = planForm.planType === STUDY_TIME_PLAN
   const isStudyTimeInvalid = isStudyTimePlan && !isStudyTimePlanValid(planForm)
+  // Community Care (showMemberColumn): Filters toggle + bar, same as the My
+  // Members Connections tab, including a Members multi-select.
+  const planFilters = useCommunityCareTableFilters<any>(supplementalPlans ?? [], "cc-plans", [
+    { kind: "dateRange", key: "start", fromLabel: "Start Date", toLabel: "End Date", get: (p) => p.startDate || "" },
+    { kind: "select", key: "planType", label: "Plan Type", get: (p) => p.planType || "" },
+    { kind: "members", key: "member", label: "Members", get: (p) => String(p.member ?? "") },
+  ])
+  const shownPlans: any[] = showMemberColumn ? planFilters.visible : supplementalPlans
   return (
     <>
       {activeSubSection === "supplementalPlans" &&
@@ -6587,17 +6596,29 @@ export function TreatmentPlanningSupplementalSection({
                   className="flex items-center justify-between gap-2"
                 >
                   <CardTitle size="sm">Plans</CardTitle>
-                  <Button size="sm" onClick={() => setIsAddPlanModalOpen(true)}>
-                    <Plus aria-hidden="true" />
-                    Add Plan
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button size="sm" onClick={() => setIsAddPlanModalOpen(true)}>
+                      <Plus aria-hidden="true" />
+                      Add Plan
+                    </Button>
+                    {showMemberColumn && planFilters.filtersButton}
+                  </div>
                 </CardHeader>
+                {showMemberColumn && planFilters.panel}
                 {supplementalPlans.length === 0 ? (
                   <div className="p-4">
                     <EmptyState
                       icon={FileText}
                       title="No plans yet"
                       description="Use Add Plan to create one."
+                      className="py-6"
+                    />
+                  </div>
+                ) : shownPlans.length === 0 ? (
+                  <div className="p-4">
+                    <EmptyState
+                      icon={FileText}
+                      title="No plans match your filters"
                       className="py-6"
                     />
                   </div>
@@ -6668,7 +6689,7 @@ export function TreatmentPlanningSupplementalSection({
                       </TableHeader>
                       {/* All body cells use the design-system secondary text color. */}
                       <TableBody className="text-[var(--slds-g-color-text-weak)]">
-                        {supplementalPlans.map((plan: any) => (
+                        {shownPlans.map((plan: any) => (
                           <TableRow key={plan.id}>
                             <TableCell className="px-4 whitespace-nowrap">
                               {isoToMdy(plan.startDate) || plan.startDate}

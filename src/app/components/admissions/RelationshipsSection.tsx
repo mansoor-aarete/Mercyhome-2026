@@ -18,6 +18,7 @@ import { Checkbox } from "../ui/checkbox";
 import { cn } from "../../lib/utils";
 import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
+import { useCommunityCareTableFilters } from "../pages/useCommunityCareConnectionFilters";
 
 interface Relationship {
     id: string;
@@ -25,6 +26,9 @@ interface Relationship {
     /** Display name for a relationship added via Add Constituent. */
     relatedToName?: string;
     relationship: string;
+    /** Community Care (memberOptions) only: My Members, stored "A, B" like
+     *  the Plans tab's Members value. */
+    members?: string;
     startDate: string;
     endDate: string;
     involvementLevel: string;
@@ -267,7 +271,12 @@ export function RelationshipsSection({
             emergencyContactSortOrder: 2,
             emergencyContactIsPrimary: false
         }
-    ]);
+    ].map((r) =>
+        // Community Care sample rows: the My Member with the same relationship.
+        memberOptions
+            ? { ...r, members: memberOptions.find((o) => o.endsWith(`(${r.relationship})`)) ?? "" }
+            : r,
+    ));
     const [isRelationshipDialogOpen, setIsRelationshipDialogOpen] = useState(false);
     const [editingRelationship, setEditingRelationship] = useState<Relationship | null>(null);
     const [relationshipFormData, setRelationshipFormData] = useState<Partial<Relationship>>({});
@@ -403,6 +412,8 @@ export function RelationshipsSection({
 
     const handleSaveRelationship = () => {
         const errors: Record<string, string> = {};
+        // Community Care: Members is required, as on the Plans tab.
+        if (memberOptions && !relationshipFormData.members) errors.members = "Select at least one member.";
         if (!relationshipFormData.relatedTo) errors.relatedTo = "Select who this relationship is with.";
         if (!relationshipFormData.relationship) errors.relationship = "Select a relationship.";
         if (!relationshipFormData.startDate) errors.startDate = "Enter a start date.";
@@ -433,6 +444,7 @@ export function RelationshipsSection({
                 id: Date.now().toString(),
                 relatedTo: relationshipFormData.relatedTo || "",
                 relationship: relationshipFormData.relationship || "",
+                ...(memberOptions ? { members: relationshipFormData.members || "" } : {}),
                 startDate: relationshipFormData.startDate || "",
                 endDate: relationshipFormData.endDate || "",
                 involvementLevel: relationshipFormData.involvementLevel || "",
@@ -813,6 +825,16 @@ export function RelationshipsSection({
         );
     });
 
+    // Community Care (memberOptions): Filters toggle + bar, same as the My
+    // Members Connections tab, including a Members multi-select.
+    const relFilters = useCommunityCareTableFilters(filteredRelationships, "cc-relationships", [
+        { kind: "dateRange", key: "start", fromLabel: "Start Date", toLabel: "End Date", get: (r) => r.startDate },
+        { kind: "select", key: "relationship", label: "Relationship", get: (r) => r.relationship },
+        { kind: "select", key: "involvement", label: "Involvement", get: (r) => r.involvementLevel },
+        { kind: "members", key: "members", label: "Members", get: (r) => r.members ?? "" },
+    ]);
+    const shownRelationships = memberOptions ? relFilters.visible : filteredRelationships;
+
 
 
     return (
@@ -841,23 +863,34 @@ export function RelationshipsSection({
                             <Plus aria-hidden="true" />
                             Add Relationship
                         </Button>
+                        {memberOptions && relFilters.filtersButton}
                     </div>
                 </CardHeader>
-                {filteredRelationships.length === 0 ? (
+                {memberOptions && relFilters.panel}
+                {shownRelationships.length === 0 ? (
                     <div className="p-4">
                         <EmptyState
                             icon={Search}
-                            title={relationshipsSearchTerm ? "No relationships match your search" : "No relationships recorded yet"}
+                            title={
+                                memberOptions && relFilters.active
+                                    ? "No relationships match your search or filters"
+                                    : relationshipsSearchTerm
+                                        ? "No relationships match your search"
+                                        : "No relationships recorded yet"
+                            }
                             className="py-6"
                         />
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
-                        <Table style={{ minWidth: "820px" }}>
+                        <Table style={{ minWidth: memberOptions ? "960px" : "820px" }}>
                             <TableHeader>
                                 <TableRow>
                                     <TableHead variant="slds" size="md" className={ccHead}>RELATED TO</TableHead>
                                     <TableHead variant="slds" size="md" className={ccHead}>{relationshipColumnLabel}</TableHead>
+                                    {memberOptions && (
+                                        <TableHead variant="slds" size="md" className={ccHead}>MEMBERS</TableHead>
+                                    )}
                                     <TableHead variant="slds" size="md" className={`${ccHead} whitespace-normal`}>START DATE</TableHead>
                                     <TableHead variant="slds" size="md" className={`${ccHead} whitespace-normal`}>END DATE</TableHead>
                                     <TableHead variant="slds" size="md" className={ccHead}>INVOLVEMENT</TableHead>
@@ -868,7 +901,7 @@ export function RelationshipsSection({
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {filteredRelationships.map((relationship) => {
+                                {shownRelationships.map((relationship) => {
                                     const relatedConstituent = mockRelatedConstituents.find(c => c.id === relationship.relatedTo);
                                     const name = relatedConstituent?.name || relationship.relatedToName || "\u2014";
                                     const flag = (checked: boolean, label: string) => (
@@ -894,6 +927,15 @@ export function RelationshipsSection({
                                                         : relationship.relationship
                                                     : "\u2014"}
                                             </TableCell>
+                                            {memberOptions && (
+                                                <TableCell className="px-4">
+                                                    <OverflowList
+                                                        maxVisible={1}
+                                                        label="Members"
+                                                        items={String(relationship.members ?? "").split(", ").filter(Boolean)}
+                                                    />
+                                                </TableCell>
+                                            )}
                                             <TableCell className="px-4 whitespace-nowrap">{isoToMdy(relationship.startDate) || relationship.startDate || "\u2014"}</TableCell>
                                             <TableCell className="px-4 whitespace-nowrap">{relationship.endDate ? (isoToMdy(relationship.endDate) || relationship.endDate) : "\u2014"}</TableCell>
                                             <TableCell className="px-4 whitespace-normal">{relationship.involvementLevel || "\u2014"}</TableCell>
@@ -1018,6 +1060,27 @@ export function RelationshipsSection({
                         </DialogDescription>
                     </DialogHeader>
                     <DialogBody className="space-y-5 max-h-[65vh] overflow-y-auto">
+                        {/* Community Care: Members multi-select, same as the Plans tab
+                            (stored as "A, B"). */}
+                        {memberOptions && (
+                            <div className="space-y-1.5">
+                                <FieldLabel required htmlFor="ar-members" error={!!relationshipErrors.members}>Members</FieldLabel>
+                                <MultiSelect
+                                    id="ar-members"
+                                    value={
+                                        relationshipFormData.members
+                                            ? memberOptions.filter((o) =>
+                                                  String(relationshipFormData.members).split(", ").includes(o),
+                                              )
+                                            : []
+                                    }
+                                    onValueChange={(v) => setRelationshipField("members", v.join(", "))}
+                                    options={memberOptions}
+                                    placeholder="Please Select"
+                                />
+                                {relationshipErrors.members && <FieldError>{relationshipErrors.members}</FieldError>}
+                            </div>
+                        )}
                         <div className="space-y-1.5">
                             <FieldLabel required htmlFor="ar-related" error={!!relationshipErrors.relatedTo}>Related to</FieldLabel>
                             <SearchableSelect

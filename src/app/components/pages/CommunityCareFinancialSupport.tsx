@@ -40,6 +40,7 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { MultiSelect } from "../ui/multi-select";
+import { useCommunityCareTableFilters } from "./useCommunityCareConnectionFilters";
 
 const CATEGORIES = [
   ["rentPaymentsLoans", "Rent payments/loans"],
@@ -133,7 +134,7 @@ export function CommunityCareFinancialSupport({
     () => [...records].sort((a, b) => toTime(b.date) - toTime(a.date)),
     [records],
   );
-  const filtered = useMemo(() => {
+  const rangeFiltered = useMemo(() => {
     if (range === "all") return sorted;
     const now = new Date();
     const from =
@@ -142,6 +143,14 @@ export function CommunityCareFinancialSupport({
         : now.getTime() - Number(range) * 24 * 3600e3;
     return sorted.filter((r) => toTime(r.date) >= from);
   }, [sorted, range]);
+  // Community Care My Members (memberOptions): Filters toggle + bar, same as
+  // the Connections tab, including a Members multi-select. Applied on top
+  // of the date-range quick filter.
+  const fsFilters = useCommunityCareTableFilters(rangeFiltered, "cc-financial", [
+    { kind: "dateRange", key: "date", fromLabel: "Start Date", toLabel: "End Date", get: (r) => r.date },
+    { kind: "members", key: "member", label: "Members", get: (r) => r.member ?? "" },
+  ]);
+  const filtered = memberOptions ? fsFilters.visible : rangeFiltered;
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -246,15 +255,29 @@ export function CommunityCareFinancialSupport({
                 <SelectItem value="year">This year</SelectItem>
               </SelectContent>
             </Select>
+            {memberOptions && fsFilters.filtersButton}
           </div>
         </div>
+        {memberOptions && fsFilters.panel}
 
         {filtered.length === 0 ? (
           <div className="p-4">
             <EmptyState
               icon={Wallet}
-              title={records.length === 0 ? "No financial support recorded yet" : "No support in this date range"}
-              description={records.length === 0 ? "Use Record Support to add the first entry." : "Choose another date range."}
+              title={
+                records.length === 0
+                  ? "No financial support recorded yet"
+                  : memberOptions && fsFilters.active && rangeFiltered.length > 0
+                    ? "No support matches your filters"
+                    : "No support in this date range"
+              }
+              description={
+                records.length === 0
+                  ? "Use Record Support to add the first entry."
+                  : memberOptions && fsFilters.active && rangeFiltered.length > 0
+                    ? "Change or clear the filters."
+                    : "Choose another date range."
+              }
               className="py-6"
             />
           </div>

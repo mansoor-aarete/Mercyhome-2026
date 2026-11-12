@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import { useGoalsProgress } from "../goals/useGoalsProgress";
 import { DateInput } from "../ui/date-input";
 import { YouthAlertIcons } from "../youth/YouthAlertIcons";
 import { useNavigate, useLocation } from "react-router";
@@ -1305,10 +1306,9 @@ function ProgramDetailView({
   ) => void;
   onNavigate?: (page: string) => void;
 }) {
-  // Youth-specific goals data structure
-  const [youthGoalsData, setYouthGoalsData] = useState<
-    Record<number, any[]>
-  >({
+  // Youth-specific goals data structure — state + handlers live in the
+  // shared useGoalsProgress hook (Community care 001).
+  const youthGoalsProgress = useGoalsProgress<(typeof YOUTH_STATUS)[0]>({
     1: [
       // Fozzie Bear
       {
@@ -1571,76 +1571,6 @@ NOTES: Care Planning Meeting scheduled for 7:30 PM with Fozzie.`);
     useState(0);
   const [expandedShiftId, setExpandedShiftId] =
     useState<number>(1); // Track which shift accordion is expanded (default to current shift)
-
-  // Goals state management
-  const [viewingYouthGoals, setViewingYouthGoals] = useState<
-    (typeof YOUTH_STATUS)[0] | null
-  >(null);
-  const [viewGoalsDialogOpen, setViewGoalsDialogOpen] =
-    useState(false);
-  const [goals, setGoals] = useState<any[]>([]);
-  const [showAddGoal, setShowAddGoal] = useState<
-    "top" | "child" | null
-  >(null);
-  const [expandedGoals, setExpandedGoals] = useState<number[]>(
-    [],
-  );
-  const [newGoal, setNewGoal] = useState({
-    goal: "",
-    goalText: "",
-    relatedPTPStatement: "",
-    reasonForGoal: "",
-    pointPersonName: "",
-    outcomeDomain: "",
-    startDate: "",
-    targetDuration: "",
-    targetEndDate: "",
-    endDate: "",
-    goalPercentage: "",
-    targetDate: "",
-    category: "",
-    parentId: null as number | null,
-    progress: 0,
-    description: "",
-    enrollee: "",
-    youthNotes: "",
-    enrolleeCount: 0,
-  });
-  const [editingGoalId, setEditingGoalId] = useState<
-    number | null
-  >(null);
-  const [editGoalData, setEditGoalData] = useState({
-    goal: "",
-    goalText: "",
-    relatedPTPStatement: "",
-    reasonForGoal: "",
-    pointPersonName: "",
-    outcomeDomain: "",
-    startDate: "",
-    targetDuration: "",
-    targetEndDate: "",
-    endDate: "",
-    targetDate: "",
-    category: "",
-    progress: 0,
-    description: "",
-    enrollee: "",
-    youthNotes: "",
-    parentId: null as number | null,
-  });
-  const [showCommentForm, setShowCommentForm] = useState<
-    number | null
-  >(null);
-  const [newComment, setNewComment] = useState("");
-
-  // Load youth-specific goals when dialog opens
-  useEffect(() => {
-    if (viewingYouthGoals) {
-      const youthGoals =
-        youthGoalsData[viewingYouthGoals.id] || [];
-      setGoals(youthGoals);
-    }
-  }, [viewingYouthGoals]);
 
   // Incident Report state management
   const [incidentDialogOpen, setIncidentDialogOpen] =
@@ -2913,232 +2843,6 @@ NOTES: Care Planning Meeting scheduled for 7:30 PM with Fozzie.`);
     return `${hours}:${minutes}`;
   };
 
-  // Goal handler functions
-  const calculateOverallProgress = () => {
-    const parentGoals = goals.filter(
-      (g) => g.parentId === null,
-    );
-    if (parentGoals.length === 0) return 0;
-    const totalProgress = parentGoals.reduce(
-      (sum, goal) => sum + goal.progress,
-      0,
-    );
-    return Math.round(totalProgress / parentGoals.length);
-  };
-
-  const handleDeleteGoal = (id: number) => {
-    if (!viewingYouthGoals) return;
-    const goal = goals.find((g) => g.id === id);
-    const updatedGoals =
-      goal && goal.parentId === null
-        ? goals.filter((g) => g.id !== id && g.parentId !== id)
-        : goals.filter((g) => g.id !== id);
-
-    setGoals(updatedGoals);
-    setYouthGoalsData({
-      ...youthGoalsData,
-      [viewingYouthGoals.id]: updatedGoals,
-    });
-  };
-
-  const handleEditGoal = (id: number) => {
-    const goal = goals.find((g) => g.id === id);
-    if (goal) {
-      setEditingGoalId(id);
-      setEditGoalData({
-        goal: goal.goal,
-        goalText: goal.goalText || "",
-        relatedPTPStatement: goal.relatedPTPStatement || "",
-        reasonForGoal: goal.reasonForGoal || "",
-        pointPersonName: goal.pointPersonName || "",
-        outcomeDomain: goal.outcomeDomain || "",
-        startDate: goal.startDate || "",
-        targetDuration: goal.targetDuration || "",
-        targetEndDate: goal.targetEndDate || "",
-        endDate: goal.endDate || "",
-        targetDate: goal.targetDate,
-        category: goal.category,
-        progress: goal.progress,
-        description: goal.description || "",
-        enrollee: goal.enrollee || "",
-        youthNotes: goal.youthNotes || "",
-        parentId: goal.parentId,
-      });
-    }
-  };
-
-  const handleSaveGoal = () => {
-    if (
-      !editGoalData.goal ||
-      !editGoalData.targetDate ||
-      !viewingYouthGoals
-    )
-      return;
-
-    const updatedGoals = goals.map((g) => {
-      if (g.id === editingGoalId) {
-        return {
-          ...g,
-          goal: editGoalData.goal,
-          goalText: editGoalData.goalText,
-          relatedPTPStatement: editGoalData.relatedPTPStatement,
-          reasonForGoal: editGoalData.reasonForGoal,
-          pointPersonName: editGoalData.pointPersonName,
-          outcomeDomain: editGoalData.outcomeDomain,
-          startDate: editGoalData.startDate,
-          targetDuration: editGoalData.targetDuration,
-          targetEndDate: editGoalData.targetEndDate,
-          endDate: editGoalData.endDate,
-          targetDate: editGoalData.targetDate,
-          category: editGoalData.category,
-          progress: editGoalData.progress,
-          description: editGoalData.description,
-          enrollee: editGoalData.enrollee,
-          youthNotes: editGoalData.youthNotes,
-          status: "Active",
-        };
-      }
-      return g;
-    });
-
-    setGoals(updatedGoals);
-    setYouthGoalsData({
-      ...youthGoalsData,
-      [viewingYouthGoals.id]: updatedGoals,
-    });
-    setEditingGoalId(null);
-    setEditGoalData({
-      goal: "",
-      goalText: "",
-      relatedPTPStatement: "",
-      reasonForGoal: "",
-      pointPersonName: "",
-      outcomeDomain: "",
-      startDate: "",
-      targetDuration: "",
-      targetEndDate: "",
-      endDate: "",
-      targetDate: "",
-      category: "",
-      progress: 0,
-      description: "",
-      enrollee: "",
-      youthNotes: "",
-      parentId: null,
-    });
-  };
-
-  const handleCancelEditGoal = () => {
-    setEditingGoalId(null);
-    setEditGoalData({
-      goal: "",
-      goalText: "",
-      relatedPTPStatement: "",
-      reasonForGoal: "",
-      pointPersonName: "",
-      outcomeDomain: "",
-      startDate: "",
-      targetDuration: "",
-      targetEndDate: "",
-      endDate: "",
-      targetDate: "",
-      category: "",
-      progress: 0,
-      description: "",
-      enrollee: "",
-      youthNotes: "",
-      parentId: null,
-    });
-  };
-
-  const handleAddGoal = () => {
-    if (
-      !newGoal.goal ||
-      !newGoal.targetDate ||
-      !viewingYouthGoals
-    )
-      return;
-
-    // Generate new ID across all youth goals
-    const allGoalIds = Object.values(youthGoalsData)
-      .flat()
-      .map((g) => g.id);
-    const newId =
-      allGoalIds.length > 0 ? Math.max(...allGoalIds) + 1 : 1;
-
-    const goalToAdd = {
-      ...newGoal,
-      id: newId,
-      status: "Active",
-      comments: [],
-    };
-
-    const updatedGoals = [...goals, goalToAdd];
-    setGoals(updatedGoals);
-    setYouthGoalsData({
-      ...youthGoalsData,
-      [viewingYouthGoals.id]: updatedGoals,
-    });
-    setNewGoal({
-      goal: "",
-      goalText: "",
-      relatedPTPStatement: "",
-      reasonForGoal: "",
-      pointPersonName: "",
-      outcomeDomain: "",
-      startDate: "",
-      targetDuration: "",
-      targetEndDate: "",
-      endDate: "",
-      goalPercentage: "",
-      targetDate: "",
-      category: "",
-      parentId: null,
-      progress: 0,
-      description: "",
-      enrollee: viewingYouthGoals?.name || "",
-      youthNotes: "",
-      enrolleeCount: 0,
-    });
-    setShowAddGoal(null);
-  };
-
-  const handleAddComment = (goalId: number) => {
-    if (!newComment.trim() || !viewingYouthGoals) return;
-
-    const updatedGoals = goals.map((g) => {
-      if (g.id === goalId) {
-        const comments = g.comments || [];
-        return {
-          ...g,
-          comments: [
-            ...comments,
-            {
-              id: comments.length + 1,
-              author: "Staff User",
-              date: formatMdy(new Date()),
-              time: new Date().toLocaleTimeString("en-US", {
-                hour: "numeric",
-                minute: "2-digit",
-                hour12: true,
-              }),
-              text: newComment,
-            },
-          ],
-        };
-      }
-      return g;
-    });
-
-    setGoals(updatedGoals);
-    setYouthGoalsData({
-      ...youthGoalsData,
-      [viewingYouthGoals.id]: updatedGoals,
-    });
-    setNewComment("");
-    setShowCommentForm(null);
-  };
-
   // US 20221/20222/20223 — rows projected from committed sources for THIS
   // Program: Staff Member Status + manual entries (durable), generated
   // Location/Incident events and saved handovers (session).
@@ -3478,10 +3182,7 @@ NOTES: Care Planning Meeting scheduled for 7:30 PM with Fozzie.`;
     setViewHandoverDialogOpen(true);
   };
 
-  const handleViewGoals = (youth: (typeof YOUTH_STATUS)[0]) => {
-    setViewingYouthGoals(youth);
-    setViewGoalsDialogOpen(true);
-  };
+  const handleViewGoals = youthGoalsProgress.openGoals;
 
   const handleNewHandover = () => {
     setEditingHandoverId(null);
@@ -9142,35 +8843,7 @@ All youth accounted for and safe. No behavioral incidents reported.`);
           setHandoverCriticalCount,
           expandedShiftId,
           setExpandedShiftId,
-          viewingYouthGoals,
-          setViewingYouthGoals,
-          viewGoalsDialogOpen,
-          setViewGoalsDialogOpen,
-          goals,
-          setGoals,
-          showAddGoal,
-          setShowAddGoal,
-          expandedGoals,
-          setExpandedGoals,
-          newGoal,
-          setNewGoal,
-          editingGoalId,
-          setEditingGoalId,
-          editGoalData,
-          setEditGoalData,
-          showCommentForm,
-          setShowCommentForm,
-          newComment,
-          setNewComment,
-          youthGoalsData,
-          setYouthGoalsData,
-          calculateOverallProgress,
-          handleDeleteGoal,
-          handleEditGoal,
-          handleSaveGoal,
-          handleCancelEditGoal,
-          handleAddGoal,
-          handleAddComment,
+          youthGoalsProgress,
           incidentDialogOpen,
           setIncidentDialogOpen,
           incidentYouth,

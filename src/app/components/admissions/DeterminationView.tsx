@@ -47,6 +47,7 @@ import {
   TableRow,
 } from "../ui/table"
 import { EmptyState } from "../ui/empty-state"
+import { useCommunityCareTableFilters } from "../pages/useCommunityCareConnectionFilters"
 import { DatePicker } from "../ui/date-picker"
 import {
   isoToMdy,
@@ -273,6 +274,17 @@ export function DeterminationView({
     (memberOptions
       ? memberOptions[Number(r.id) % memberOptions.length] ?? ""
       : "")
+
+  // Community Care (memberOptions): Filters toggle + bar, same as the My
+  // Members Connections tab, including a Members multi-select.
+  const referralFilters = useCommunityCareTableFilters(sortedReferrals, "cc-referrals", [
+    { kind: "dateRange", key: "date", fromLabel: "Start Date", toLabel: "End Date", get: (r) => r.date },
+    { kind: "select", key: "staffName", label: "Staff Name", get: (r) => r.staffName },
+    { kind: "select", key: "agency", label: "Agency", get: (r) => r.referredOutTo },
+    { kind: "select", key: "referred", label: "Referred", get: (r) => r.referred },
+    { kind: "members", key: "member", label: "Members", get: referralMemberFor },
+  ])
+  const shownReferrals = memberOptions ? referralFilters.visible : sortedReferrals
 
   const handleSaveReferral = () => {
     // Validation
@@ -1101,6 +1113,7 @@ export function DeterminationView({
                     className="flex items-center justify-between gap-2"
                   >
                     <CardTitle size="sm">Referrals</CardTitle>
+                    <div className="flex flex-wrap items-center gap-2">
                     {(!readOnly || allowAdd) && (
                     <Button
                       size="sm"
@@ -1110,13 +1123,24 @@ export function DeterminationView({
                       Add
                     </Button>
                     )}
+                    {memberOptions && referralFilters.filtersButton}
+                    </div>
                   </CardHeader>
+                  {memberOptions && referralFilters.panel}
                   {sortedReferrals.length === 0 ? (
                     <div className="p-4">
                       <EmptyState
                         icon={FileText}
                         title="No referrals yet"
                         description="Use Add to add one."
+                        className="py-6"
+                      />
+                    </div>
+                  ) : shownReferrals.length === 0 ? (
+                    <div className="p-4">
+                      <EmptyState
+                        icon={FileText}
+                        title="No referrals match your filters"
                         className="py-6"
                       />
                     </div>
@@ -1268,7 +1292,7 @@ export function DeterminationView({
                           </TableRow>
                         </TableHeader>
                         <TableBody>
-                          {sortedReferrals.map((referral) => (
+                          {shownReferrals.map((referral) => (
                             <TableRow key={referral.id}>
                               <TableCell className="px-4 whitespace-nowrap">
                                 {referral.date}

@@ -151,204 +151,24 @@ import {
 import { ChecklistIndicator } from "../shift-handover/ChecklistResults";
 
 import { MEMBER_ROWS } from "./CommunityCareMemberPage";
+import {
+  PL_STAFF,
+  PL_TODAY,
+  PL_TOMORROW,
+  PL_USER,
+  useCommunityCareTasks,
+  type PlHistEntry,
+  type PlTask,
+  type PlTaskStatus,
+} from "../../data/communityCareTaskStore";
+import { CommunityCareNewTaskDialog } from "./CommunityCareNewTaskDialog";
 
 export function CommunityCareMyTasks() {
   // ── Program Log My Tasks (table-based) ─────────────────────────────
-  const PL_USER = "Sohan Jadhavrao";
-  const PL_TODAY = "06/29/2026";
-  const PL_TOMORROW = "06/30/2026";
-  const PL_STAFF = [
-    "Sohan Jadhavrao",
-    "Maria Santos",
-    "James Carter",
-    "Linda Okafor",
-    "David Reyes",
-    "Priya Nair",
-  ];
   // Community Care: Related To = My Members, shown as "Name (Role)".
   const PL_CONSTITUENTS = MEMBER_ROWS.map(
     (r) => `${r.name} (${r.relationship})`,
   );
-
-  type PlTaskStatus =
-    | "Open"
-    | "In Progress"
-    | "Completed"
-    | "On Hold"
-    | "Cancelled";
-  type PlHistEntry = {
-    id: number;
-    type: "log" | "comment";
-    timestamp: string;
-    author: string;
-    field?: string;
-    oldValue?: string;
-    newValue?: string;
-    comment?: string;
-  };
-  type PlTask = {
-    id: number;
-    subject: string;
-    dueDate: string;
-    assignedTo: string;
-    relatedTo: string;
-    createDate: string;
-    modifiedDate: string;
-    status: PlTaskStatus;
-    createdBy: string;
-    isSystem?: boolean;
-    history: PlHistEntry[];
-  };
-
-  const mkL2 = (
-    id: number,
-    f: string,
-    o: string,
-    n: string,
-    a = PL_USER,
-  ): PlHistEntry => ({
-    id,
-    type: "log",
-    timestamp: "06/29/2026 09:00 AM",
-    author: a,
-    field: f,
-    oldValue: o,
-    newValue: n,
-  });
-  const mkC2 = (
-    id: number,
-    c: string,
-    a = PL_USER,
-  ): PlHistEntry => ({
-    id,
-    type: "comment",
-    timestamp: "06/29/2026 09:30 AM",
-    author: a,
-    comment: c,
-  });
-
-  const PL_INIT_TASKS: PlTask[] = [
-    {
-      id: 201,
-      subject: "Complete intake assessment",
-      dueDate: PL_TODAY,
-      assignedTo: PL_USER,
-      relatedTo: PL_CONSTITUENTS[0],
-      createDate: "06/20/2026",
-      modifiedDate: "06/28/2026",
-      status: "Open",
-      createdBy: PL_USER,
-      history: [
-        mkL2(1, "Status", "", "Open"),
-        mkC2(
-          2,
-          "Working on sections 2 and 3. Need supervisor sign-off.",
-        ),
-      ],
-    },
-    {
-      id: 202,
-      subject: "Schedule care plan review",
-      dueDate: PL_TOMORROW,
-      assignedTo: PL_USER,
-      relatedTo: PL_CONSTITUENTS[1],
-      createDate: "06/22/2026",
-      modifiedDate: "06/27/2026",
-      status: "Open",
-      createdBy: PL_USER,
-      history: [mkL2(1, "Status", "", "Open")],
-    },
-    {
-      id: 203,
-      subject: "Follow up on employment referral",
-      dueDate: "07/02/2026",
-      assignedTo: PL_USER,
-      relatedTo: PL_CONSTITUENTS[2],
-      createDate: "06/18/2026",
-      modifiedDate: "06/25/2026",
-      status: "In Progress",
-      createdBy: "Maria Santos",
-      history: [
-        mkL2(1, "Status", "", "In Progress", "Maria Santos"),
-      ],
-    },
-    {
-      id: 204,
-      subject: "Upload signed consent form",
-      dueDate: PL_TOMORROW,
-      assignedTo: PL_USER,
-      relatedTo: PL_CONSTITUENTS[3],
-      createDate: "06/24/2026",
-      modifiedDate: "06/28/2026",
-      status: "Open",
-      createdBy: PL_USER,
-      history: [mkL2(1, "Status", "", "Open")],
-    },
-    {
-      id: 205,
-      subject: "Monthly check-in call",
-      dueDate: "06/30/2026",
-      assignedTo: PL_USER,
-      relatedTo: PL_CONSTITUENTS[0],
-      createDate: "06/23/2026",
-      modifiedDate: "06/28/2026",
-      status: "Open",
-      createdBy: PL_USER,
-      history: [mkL2(1, "Status", "", "Open")],
-    },
-    {
-      id: 206,
-      subject: "ITP Review — Maya Patel (Annual)",
-      dueDate: "07/10/2026",
-      assignedTo: PL_USER,
-      relatedTo: PL_CONSTITUENTS[0],
-      createDate: "06/01/2026",
-      modifiedDate: "06/01/2026",
-      status: "Open",
-      createdBy: "System",
-      isSystem: true,
-      history: [mkL2(1, "Status", "", "Open", "System")],
-    },
-    {
-      id: 207,
-      subject: "Call Back Follow-Up — Dr. Samuel Brooks",
-      dueDate: PL_TODAY,
-      assignedTo: PL_USER,
-      relatedTo: PL_CONSTITUENTS[1],
-      createDate: "06/28/2026",
-      modifiedDate: "06/28/2026",
-      status: "Open",
-      createdBy: "System",
-      isSystem: true,
-      history: [mkL2(1, "Status", "", "Open", "System")],
-    },
-    {
-      id: 208,
-      subject: "Medication Error Review — Rachel Nguyen",
-      dueDate: PL_TODAY,
-      assignedTo: PL_USER,
-      relatedTo: PL_CONSTITUENTS[3],
-      createDate: "06/29/2026",
-      modifiedDate: "06/29/2026",
-      status: "Open",
-      createdBy: "System",
-      isSystem: true,
-      history: [mkL2(1, "Status", "", "Open", "System")],
-    },
-    {
-      id: 209,
-      subject: "CPI Approval Required — Carlos Mendoza",
-      dueDate: PL_TOMORROW,
-      assignedTo: PL_USER,
-      relatedTo: PL_CONSTITUENTS[4],
-      createDate: "06/27/2026",
-      modifiedDate: "06/27/2026",
-      status: "Open",
-      createdBy: "System",
-      isSystem: true,
-      history: [mkL2(1, "Status", "", "Open", "System")],
-    },
-  ];
 
   const PL_CONNECTIONS = [
     {
@@ -408,8 +228,9 @@ export function CommunityCareMyTasks() {
     return new Date(y, m - 1, d);
   }
 
-  const [plTasks, setPlTasks] =
-    useState<PlTask[]>(PL_INIT_TASKS);
+  // Task list lives in the shared Community Care task store, so tasks
+  // created elsewhere (Compliance & Auditing) show here immediately.
+  const [plTasks, setPlTasks] = useCommunityCareTasks();
   const [plHiddenIds, setPlHiddenIds] = useState<Set<number>>(
     new Set(),
   );
@@ -429,57 +250,12 @@ export function CommunityCareMyTasks() {
     { key: "transferred", label: "Transferred Tasks" },
   ];
   const [plQuick, setPlQuick] = useState<PlQuick>("all");
-  // New Task dialog
+  // Master tabs: Assigned to me / Assigned by me (Community care 001).
+  const [plScope, setPlScope] = useState<"to-me" | "by-me">("to-me");
+  // New Task dialog (shared CommunityCareNewTaskDialog)
   const [newTaskOpen, setNewTaskOpen] = useState(false);
-  const [ntSubject, setNtSubject] = useState("");
-  const [ntDue, setNtDue] = useState("");
-  const [ntRelated, setNtRelated] = useState("");
-  const [ntAssigned, setNtAssigned] = useState(PL_USER);
-  const [ntRelatedType, setNtRelatedType] = useState("Account");
-  const NT_RELATED_TYPES = [
-    "Account",
-    "Account Account Relationship",
-    "Accreditation",
-    "Action Plan Template Assignment",
-    "Activity History",
-    "Admission",
-    "Applicant",
-    "Applicant-Applicant Relation",
-    "Application Decision",
-    "Application Form",
-    "Application Form Evaluation",
-  ];
-  const [ntSubmitted, setNtSubmitted] = useState(false);
   function openNewTask() {
-    setNtSubject("");
-    setNtDue("");
-    setNtRelated("");
-    setNtAssigned(PL_USER);
-    setNtRelatedType("Account");
-    setNtSubmitted(false);
     setNewTaskOpen(true);
-  }
-  function saveNewTask() {
-    setNtSubmitted(true);
-    if (!ntSubject.trim() || !ntAssigned) return;
-    if (ntDue && !/^\d{2}\/\d{2}\/\d{4}$/.test(ntDue)) return;
-    setPlTasks((ts) => [
-      {
-        id: Date.now(),
-        subject: ntSubject.trim(),
-        dueDate: ntDue,
-        assignedTo: ntAssigned,
-        relatedTo: ntRelated,
-        createDate: PL_TODAY,
-        modifiedDate: PL_TODAY,
-        status: "Open",
-        createdBy: PL_USER,
-        history: [],
-      },
-      ...ts,
-    ]);
-    setNewTaskOpen(false);
-    toast.success("Task created.");
   }
   const [plSortCol, setPlSortCol] = useState<
     | "subject"
@@ -500,6 +276,8 @@ export function CommunityCareMyTasks() {
   const [plDD, setPlDD] = useState("");
   const [plDA, setPlDA] = useState("");
   const [plDR, setPlDR] = useState("");
+  // Description (Community care 001), editable in the task detail.
+  const [plDDesc, setPlDDesc] = useState("");
   const [plDSt, setPlDSt] = useState<PlTaskStatus>("Open");
   const [plComment, setPlComment] = useState("");
 
@@ -509,6 +287,7 @@ export function CommunityCareMyTasks() {
     setPlDD(t.dueDate);
     setPlDA(t.assignedTo);
     setPlDR(t.relatedTo);
+    setPlDDesc(t.description ?? "");
     setPlDSt(t.status);
     setPlComment("");
   }
@@ -530,6 +309,7 @@ export function CommunityCareMyTasks() {
         ["Due Date", plDetailTask.dueDate, plDD],
         ["Assigned To", plDetailTask.assignedTo, plDA],
         ["Related To", plDetailTask.relatedTo, plDR],
+        ["Description", plDetailTask.description ?? "", plDDesc],
         ["Status", plDetailTask.status, plDSt],
       ] as [string, string, string][]
     ).forEach(([f, o, n]) => {
@@ -550,6 +330,7 @@ export function CommunityCareMyTasks() {
       dueDate: plDD,
       assignedTo: plDA,
       relatedTo: plDR,
+      description: plDDesc,
       status: plDSt,
       modifiedDate: PL_TODAY,
       history: [...plDetailTask.history, ...logs],
@@ -686,8 +467,14 @@ export function CommunityCareMyTasks() {
   }
 
   const plFiltered = useMemo(() => {
+    // Master tabs (Community care 001): Assigned to me = tasks assigned to
+    // the current user; Assigned by me = tasks the current user created.
     let ts = plTasks.filter(
-      (t) => !plHiddenIds.has(t.id) && t.assignedTo === PL_USER,
+      (t) =>
+        !plHiddenIds.has(t.id) &&
+        (plScope === "to-me"
+          ? t.assignedTo === PL_USER
+          : t.createdBy === PL_USER),
     );
     if (plSearch.trim()) {
       const q = plSearch.toLowerCase();
@@ -739,6 +526,7 @@ export function CommunityCareMyTasks() {
   }, [
     plTasks,
     plHiddenIds,
+    plScope,
     plSearch,
     plQuick,
     plFAssigned,
@@ -797,7 +585,7 @@ export function CommunityCareMyTasks() {
   const plTotalPages = Math.max(1, Math.ceil(plFiltered.length / PAGE_SIZE_TASKS));
   const plSafePage = Math.min(plPage, plTotalPages);
   const plPageRows = plFiltered.slice((plSafePage - 1) * PAGE_SIZE_TASKS, plSafePage * PAGE_SIZE_TASKS);
-  useEffect(() => setPlPage(1), [plQuick, plSearch, plFAssigned, plFRelated, plFStatus, plFCStart, plFCEnd]);
+  useEffect(() => setPlPage(1), [plScope, plQuick, plSearch, plFAssigned, plFRelated, plFStatus, plFCStart, plFCEnd]);
   const [ccPage, setCcPage] = useState(1);
   const ccTotalPages = Math.max(1, Math.ceil(ccRows.length / PAGE_SIZE_TASKS));
   const ccSafePage = Math.min(ccPage, ccTotalPages);
@@ -863,6 +651,17 @@ export function CommunityCareMyTasks() {
                       backgroundColor: "var(--slds-g-color-background-base)",
                       boxShadow: "var(--slds-g-shadow-1)",
                     }}>
+                    {/* Master tabs — same underline tabs as My Members →
+                        Observations (All / Created by Me). */}
+                    <Tabs
+                      value={plScope}
+                      onValueChange={(v) => setPlScope(v as "to-me" | "by-me")}
+                    >
+                      <TabsList variant="underline" separated aria-label="Task scope">
+                        <TabsTrigger value="to-me" variant="underline" className="flex-1">Assigned to me</TabsTrigger>
+                        <TabsTrigger value="by-me" variant="underline" className="flex-1">Assigned by me</TabsTrigger>
+                      </TabsList>
+                    </Tabs>
                     {/* ── Task Table Toolbar ─────────────────── */}
                     {/* Toolbar — Mercy Home DS: quick-filter buttons
                         left; search, Filters, count and New Task right. */}
@@ -1023,6 +822,10 @@ export function CommunityCareMyTasks() {
                                   col: "subject",
                                   label: "SUBJECT",
                                 },
+                                // Assigned by me: who the task went to.
+                                ...(plScope === "by-me"
+                                  ? [{ col: "assignedTo", label: "ASSIGNED TO" }]
+                                  : []),
                                 {
                                   col: "dueDate",
                                   label: "DUE DATE",
@@ -1108,7 +911,7 @@ export function CommunityCareMyTasks() {
                           {plFiltered.length === 0 ? (
                             <tr>
                               <td
-                                colSpan={6}
+                                colSpan={plScope === "by-me" ? 7 : 6}
                                 className="px-6 py-10 text-center"
                               >
                                 <p
@@ -1176,6 +979,17 @@ export function CommunityCareMyTasks() {
                                       </span>
                                     </div>
                                   </td>
+                                  {plScope === "by-me" && (
+                                    <td
+                                      className="px-3 py-2.5 slds-text-4 whitespace-nowrap"
+                                      style={{
+                                        color:
+                                          "var(--slds-g-color-text-default)",
+                                      }}
+                                    >
+                                      {task.assignedTo}
+                                    </td>
+                                  )}
                                   <td
                                     className="px-3 py-2.5 slds-text-4 whitespace-nowrap"
                                     style={{
@@ -1317,6 +1131,12 @@ export function CommunityCareMyTasks() {
                                         {closed?<div className="h-9 flex items-center px-3 rounded slds-text-4" style={{border:"1px solid var(--slds-g-color-border-base-1)",backgroundColor:"var(--slds-g-color-neutral-95)",color:"var(--slds-g-color-text-weak)"}}>{plDS}</div>:
                                         <input type="text" value={plDS} onChange={e=>setPlDS(e.target.value)} className="h-9 w-full px-3 rounded slds-text-4 focus:outline-none" style={{border:"1px solid var(--slds-g-color-border-base-1)",backgroundColor:"var(--slds-g-color-background-base)",color:"var(--slds-g-color-text-default)"}}/>}
                                     </div>
+                                    {/* Description (Community care 001) — same read-only / editable treatment as Subject. */}
+                                    <div className="col-span-2 space-y-1.5">
+                                        <label htmlFor="pl-detail-description" className="slds-form-label" style={{color:"var(--slds-g-color-text-weak)"}}>DESCRIPTION</label>
+                                        {closed?<div className="min-h-9 px-3 py-2 rounded slds-text-4 whitespace-pre-wrap" style={{border:"1px solid var(--slds-g-color-border-base-1)",backgroundColor:"var(--slds-g-color-neutral-95)",color:"var(--slds-g-color-text-weak)"}}>{plDDesc||"—"}</div>:
+                                        <textarea id="pl-detail-description" rows={3} value={plDDesc} onChange={e=>setPlDDesc(e.target.value)} placeholder="Enter task details..." className="w-full px-3 py-2 rounded slds-text-4 resize-none focus:outline-none" style={{border:"1px solid var(--slds-g-color-border-base-1)",backgroundColor:"var(--slds-g-color-background-base)",color:"var(--slds-g-color-text-default)"}}/>}
+                                    </div>
                                     {fld("DUE DATE",plDD,<DateInput value={plDD} onChange={setPlDD} style={{borderColor:"var(--slds-g-color-border-base-1)"}}/>)}
                                     {fld("STATUS",plDSt,
                                         <Select value={plDSt} onValueChange={v=>setPlDSt(v as PlTaskStatus)}>
@@ -1333,7 +1153,7 @@ export function CommunityCareMyTasks() {
                                     {fld("RELATED TO",plDR,
                                         <Select value={plDR||"__none__"} onValueChange={v=>setPlDR(v==="__none__"?"":v)}>
                                             <SelectTrigger surface="base" className="h-9 slds-text-4" style={{borderColor:"var(--slds-g-color-border-base-1)"}}><SelectValue placeholder="None"/></SelectTrigger>
-                                            <SelectContent><SelectItem value="__none__" className="slds-text-4">None</SelectItem>{PL_CONSTITUENTS.map(c=><SelectItem key={c} value={c} className="slds-text-4">{c}</SelectItem>)}</SelectContent>
+                                            <SelectContent><SelectItem value="__none__" className="slds-text-4">None</SelectItem>{/* A Related To set elsewhere (e.g. "CN-1, CN-3" from Compliance & Auditing) stays selectable so it displays. */}{plDetailTask.relatedTo&&!PL_CONSTITUENTS.includes(plDetailTask.relatedTo)&&<SelectItem value={plDetailTask.relatedTo} className="slds-text-4">{plDetailTask.relatedTo}</SelectItem>}{PL_CONSTITUENTS.map(c=><SelectItem key={c} value={c} className="slds-text-4">{c}</SelectItem>)}</SelectContent>
                                         </Select>
                                     )}
                                     <div className="col-span-2 flex items-center gap-6">
@@ -1399,80 +1219,8 @@ export function CommunityCareMyTasks() {
                     </div>
                 );
             })()}
-      {/* New Task — Mercy Home DS (Dialog, FieldLabel, Input, DateInput,
-          Select, SearchableSelect, Button). */}
-      <Dialog open={newTaskOpen} onOpenChange={setNewTaskOpen}>
-        <DialogContent size="md">
-          <DialogHeader>
-            <DialogTitle>New Task</DialogTitle>
-            <DialogDescription className="sr-only">Create a new task.</DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-4">
-            <div className="space-y-1.5">
-              <FieldLabel required htmlFor="nt-subject" error={ntSubmitted && !ntSubject.trim()}>
-                Subject
-              </FieldLabel>
-              <Input
-                id="nt-subject"
-                surface="base"
-                placeholder="Enter task subject..."
-                value={ntSubject}
-                onChange={(e) => setNtSubject(e.target.value)}
-                aria-invalid={(ntSubmitted && !ntSubject.trim()) || undefined}
-              />
-              {ntSubmitted && !ntSubject.trim() && <FieldError>Enter a subject.</FieldError>}
-            </div>
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="nt-due">Due Date</FieldLabel>
-              <DateInput id="nt-due" value={ntDue} onChange={setNtDue} />
-            </div>
-            <div className="space-y-1.5">
-              <FieldLabel required htmlFor="nt-assigned" error={ntSubmitted && !ntAssigned}>
-                Assigned To
-              </FieldLabel>
-              <Select value={ntAssigned || undefined} onValueChange={setNtAssigned}>
-                <SelectTrigger id="nt-assigned" surface="base" aria-invalid={(ntSubmitted && !ntAssigned) || undefined}>
-                  <SelectValue placeholder="Please Select" />
-                </SelectTrigger>
-                <SelectContent className="max-h-[260px]">
-                  {PL_STAFF.map((n) => (
-                    <SelectItem key={n} value={n}>{n}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {ntSubmitted && !ntAssigned && <FieldError>Select who the task is assigned to.</FieldError>}
-            </div>
-            <div className="space-y-1.5">
-              <FieldLabel htmlFor="nt-related">Related To</FieldLabel>
-              <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
-                <Select value={ntRelatedType} onValueChange={(v) => { setNtRelatedType(v); setNtRelated(""); }}>
-                  <SelectTrigger aria-label="Related to type" surface="base">
-                    <SelectValue placeholder="Please Select" />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-[260px]">
-                    {NT_RELATED_TYPES.map((t) => (
-                      <SelectItem key={t} value={t}>{t}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <SearchableSelect
-                  id="nt-related"
-                  value={ntRelated}
-                  onValueChange={setNtRelated}
-                  options={PL_CONSTITUENTS.map((c) => ({ value: c, label: c }))}
-                  placeholder="Search..."
-                  searchPlaceholder="Search..."
-                  emptyMessage="No records found."
-                />
-              </div>
-            </div>
-          </DialogBody>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setNewTaskOpen(false)}>Cancel</Button>
-            <Button onClick={saveNewTask}>Create Task</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* New Task — shared dialog (same fields, validation and toast). */}
+      <CommunityCareNewTaskDialog open={newTaskOpen} onOpenChange={setNewTaskOpen} />
     </>
   );
 }

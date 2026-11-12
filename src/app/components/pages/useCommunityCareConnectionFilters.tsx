@@ -2,6 +2,12 @@
 // Admissions > Connections: search box, Filters toggle, filter bar applied
 // with Submit, Clear, "Filters active"). Shared by the Community Care
 // directory and the member page.
+//
+// Community care 001: the Filters toggle + bar is generalized as
+// useCommunityCareTableFilters, so every My Members table with a Members
+// column (Connections, Relationships, Plans, Assessments, Referral,
+// Financial Support) uses the same filter UI, including a Members
+// multi-select.
 
 import { useState } from "react";
 import { ChevronDown, ChevronUp, Search, SlidersHorizontal } from "@/app/lib/lucide-icons";
@@ -11,6 +17,7 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { DateInput } from "../ui/date-input";
 import { FieldLabel } from "../ui/field";
+import { MultiSelect } from "../ui/multi-select";
 import {
   Select,
   SelectContent,
@@ -20,77 +27,84 @@ import {
 } from "../ui/select";
 
 const ANY = "__any__";
-const EMPTY = { start: "", end: "", type: ANY, status: ANY, member: ANY, location: ANY };
-type Filters = typeof EMPTY;
 
 export const connectionMember = (c: Connection) =>
   (c as { memberName?: string }).memberName || c.participants || "";
 const typeLabel = (t: string) =>
   t === "Community Care File Request" ? "File Request" : t;
-const mdyToTime = (v: string) => {
-  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v || "");
-  return m ? new Date(+m[3], +m[1] - 1, +m[2]).getTime() : NaN;
+/** MM/DD/YYYY or YYYY-MM-DD (tables store either) → local midnight ms. */
+const dateToTime = (v: string) => {
+  const mdy = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v || "");
+  if (mdy) return new Date(+mdy[3], +mdy[1] - 1, +mdy[2]).getTime();
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || "");
+  return iso ? new Date(+iso[1], +iso[2] - 1, +iso[3]).getTime() : NaN;
 };
 const uniq = (xs: string[]) => Array.from(new Set(xs.filter(Boolean))).sort();
+const splitMembers = (v: string) => v.split(", ").filter(Boolean);
 
-export function useCommunityCareConnectionFilters(rows: Connection[], idPrefix: string) {
-  const [search, setSearch] = useState("");
+/** One filter in the bar. */
+export type TableFilterField<R> =
+  /** "Start Date" / "End Date" pair: rows whose date is within the range. */
+  | { kind: "dateRange"; key: string; fromLabel: string; toLabel: string; get: (r: R) => string }
+  /** Single-choice Select ("All" + the values present in the rows). */
+  | { kind: "select"; key: string; label: string; get: (r: R) => string; format?: (v: string) => string }
+  /** Multi-select of names; a row matches if it has any selected name.
+   *  `get` returns the row's names as "A, B". */
+  | { kind: "members"; key: string; label: string; get: (r: R) => string };
+
+type Values = Record<string, string | string[]>;
+
+/** Filters toggle + collapsible filter bar (Submit / Clear / "Filters
+ *  active") for any table; same markup as the Connections tab. */
+export function useCommunityCareTableFilters<R>(
+  rows: R[],
+  idPrefix: string,
+  fields: TableFilterField<R>[],
+) {
+  const empty = (): Values =>
+    Object.fromEntries(
+      fields.flatMap((f): [string, string | string[]][] =>
+        f.kind === "dateRange"
+          ? [[`${f.key}From`, ""], [`${f.key}To`, ""]]
+          : f.kind === "members"
+            ? [[f.key, []]]
+            : [[f.key, ANY]],
+      ),
+    );
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState<Filters>(EMPTY);
-  const [applied, setApplied] = useState<Filters | null>(null);
+  const [draft, setDraft] = useState<Values>(empty);
+  const [applied, setApplied] = useState<Values | null>(null);
+  const set = (key: string, value: string | string[]) =>
+    setDraft((d) => ({ ...d, [key]: value }));
 
-  const options = {
-    type: uniq(rows.map((c) => c.type)),
-    status: uniq(rows.map((c) => c.status || "")),
-    member: uniq(rows.flatMap((c) => connectionMember(c).split(", "))),
-    location: uniq(rows.map((c) => c.location || "")),
-  };
-
-  const visible = rows.filter((c) => {
-    const q = search.trim().toLowerCase();
-    if (
-      q &&
-      ![typeLabel(c.type), connectionMember(c), c.status || "", c.location || "", c.startDate, c.endDate]
-        .join(" ")
-        .toLowerCase()
-        .includes(q)
-    )
-      return false;
+  const matches = (r: R) => {
     const f = applied;
-    if (f) {
-      const t = mdyToTime(c.startDate);
-      if (f.start && !(t >= mdyToTime(f.start))) return false;
-      if (f.end && !(t <= mdyToTime(f.end))) return false;
-      if (f.type !== ANY && c.type !== f.type) return false;
-      if (f.status !== ANY && (c.status || "") !== f.status) return false;
-      if (f.location !== ANY && (c.location || "") !== f.location) return false;
-      if (f.member !== ANY && !connectionMember(c).split(", ").includes(f.member)) return false;
-    }
-    return true;
-  });
+    if (!f) return true;
+    return fields.every((field) => {
+      if (field.kind === "dateRange") {
+        const from = f[`${field.key}From`] as string;
+        const to = f[`${field.key}To`] as string;
+        const t = dateToTime(field.get(r));
+        if (from && !(t >= dateToTime(from))) return false;
+        if (to && !(t <= dateToTime(to))) return false;
+        return true;
+      }
+      if (field.kind === "members") {
+        const picked = f[field.key] as string[];
+        return (
+          picked.length === 0 ||
+          splitMembers(field.get(r)).some((m) => picked.includes(m))
+        );
+      }
+      const v = f[field.key] as string;
+      return v === ANY || field.get(r) === v;
+    });
+  };
+  const visible = rows.filter(matches);
 
-  const panelId = `${idPrefix}-connection-filters`;
+  const panelId = `${idPrefix}-filters`;
 
-  /** Search box (place before Add Connection). */
-  const searchBox = (
-    <div className="relative w-full sm:w-56">
-      <Search
-        aria-hidden="true"
-        className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 z-10"
-        style={{ color: "var(--slds-g-color-text-weak)" }}
-      />
-      <Input
-        aria-label="Search connections"
-        placeholder="Search connections..."
-        surface="base"
-        className="pl-9 h-8 w-full text-[13px]"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-      />
-    </div>
-  );
-
-  /** Filters toggle + "Filters active" (place after Add Connection). */
+  /** Filters toggle + "Filters active" (place at the right of the header). */
   const filtersButton = (
     <>
       <Button
@@ -118,39 +132,59 @@ export function useCommunityCareConnectionFilters(rows: Connection[], idPrefix: 
         backgroundColor: "var(--slds-g-color-background-alt)",
       }}
     >
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor={`${idPrefix}-start`}>Start Date</FieldLabel>
-        <DateInput id={`${idPrefix}-start`} value={draft.start} onChange={(v) => setDraft((d) => ({ ...d, start: v }))} />
-      </div>
-      <div className="space-y-1.5">
-        <FieldLabel htmlFor={`${idPrefix}-end`}>End Date</FieldLabel>
-        <DateInput id={`${idPrefix}-end`} value={draft.end} onChange={(v) => setDraft((d) => ({ ...d, end: v }))} />
-      </div>
-      {([
-        ["type", "Type"],
-        ["status", "Status"],
-        ["member", "Member"],
-        ["location", "Location"],
-      ] as const).map(([key, label]) => (
-        <div key={key} className="space-y-1.5">
-          <FieldLabel htmlFor={`${idPrefix}-${key}`}>{label}</FieldLabel>
-          <Select value={draft[key]} onValueChange={(v) => setDraft((d) => ({ ...d, [key]: v }))}>
-            <SelectTrigger id={`${idPrefix}-${key}`} surface="base"><SelectValue /></SelectTrigger>
-            <SelectContent className="max-h-[260px]">
-              <SelectItem value={ANY}>All</SelectItem>
-              {options[key].map((o) => (
-                <SelectItem key={o} value={o}>{key === "type" ? typeLabel(o) : o}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      ))}
+      {fields.map((field) => {
+        if (field.kind === "dateRange")
+          return (["From", "To"] as const).map((end) => {
+            const key = `${field.key}${end}`;
+            return (
+              <div key={key} className="space-y-1.5">
+                <FieldLabel htmlFor={`${idPrefix}-${key}`}>
+                  {end === "From" ? field.fromLabel : field.toLabel}
+                </FieldLabel>
+                <DateInput
+                  id={`${idPrefix}-${key}`}
+                  value={draft[key] as string}
+                  onChange={(v) => set(key, v)}
+                />
+              </div>
+            );
+          });
+        if (field.kind === "members")
+          return (
+            <div key={field.key} className="space-y-1.5">
+              <FieldLabel htmlFor={`${idPrefix}-${field.key}`}>{field.label}</FieldLabel>
+              <MultiSelect
+                id={`${idPrefix}-${field.key}`}
+                aria-label={field.label}
+                options={uniq(rows.flatMap((r) => splitMembers(field.get(r))))}
+                value={draft[field.key] as string[]}
+                onValueChange={(v) => set(field.key, v)}
+                placeholder="All"
+                display="inline"
+              />
+            </div>
+          );
+        return (
+          <div key={field.key} className="space-y-1.5">
+            <FieldLabel htmlFor={`${idPrefix}-${field.key}`}>{field.label}</FieldLabel>
+            <Select value={draft[field.key] as string} onValueChange={(v) => set(field.key, v)}>
+              <SelectTrigger id={`${idPrefix}-${field.key}`} surface="base"><SelectValue /></SelectTrigger>
+              <SelectContent className="max-h-[260px]">
+                <SelectItem value={ANY}>All</SelectItem>
+                {uniq(rows.map(field.get)).map((o) => (
+                  <SelectItem key={o} value={o}>{field.format ? field.format(o) : o}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        );
+      })}
       <div className="sm:col-span-3 flex justify-end gap-2">
         <Button
           variant="outline"
           size="sm"
           onClick={() => {
-            setDraft(EMPTY);
+            setDraft(empty());
             setApplied(null);
           }}
         >
@@ -162,6 +196,54 @@ export function useCommunityCareConnectionFilters(rows: Connection[], idPrefix: 
       </div>
     </div>
   ) : null;
+
+  return { visible, filtersButton, panel, active: applied !== null };
+}
+
+export function useCommunityCareConnectionFilters(rows: Connection[], idPrefix: string) {
+  const [search, setSearch] = useState("");
+
+  const searched = rows.filter((c) => {
+    const q = search.trim().toLowerCase();
+    return (
+      !q ||
+      [typeLabel(c.type), connectionMember(c), c.status || "", c.location || "", c.startDate, c.endDate]
+        .join(" ")
+        .toLowerCase()
+        .includes(q)
+    );
+  });
+  // Same filters as before; Member is now the Members multi-select.
+  const { visible, filtersButton, panel } = useCommunityCareTableFilters(
+    searched,
+    `${idPrefix}-connection`,
+    [
+      { kind: "dateRange", key: "start", fromLabel: "Start Date", toLabel: "End Date", get: (c) => c.startDate },
+      { kind: "select", key: "type", label: "Type", get: (c) => c.type, format: typeLabel },
+      { kind: "select", key: "status", label: "Status", get: (c) => c.status || "" },
+      { kind: "members", key: "member", label: "Members", get: connectionMember },
+      { kind: "select", key: "location", label: "Location", get: (c) => c.location || "" },
+    ],
+  );
+
+  /** Search box (place before Add Connection). */
+  const searchBox = (
+    <div className="relative w-full sm:w-56">
+      <Search
+        aria-hidden="true"
+        className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 z-10"
+        style={{ color: "var(--slds-g-color-text-weak)" }}
+      />
+      <Input
+        aria-label="Search connections"
+        placeholder="Search connections..."
+        surface="base"
+        className="pl-9 h-8 w-full text-[13px]"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+      />
+    </div>
+  );
 
   return { visible, searchBox, filtersButton, panel };
 }

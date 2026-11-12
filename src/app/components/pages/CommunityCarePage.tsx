@@ -5,8 +5,10 @@
 // inferred from Community Needs, and nothing here creates or edits records.
 // Data comes from the same sources the Constituents page reads
 // (CONSTITUENTS, communityNeedsStore); names open /constituents/:id.
+// Add Connection (Community care 001) opens the My Members connection
+// dialog with the table's filtered members as participants.
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { BookUser, ListChecks, RefreshCw } from "@/app/lib/lucide-icons"
 import {
@@ -22,13 +24,25 @@ import {
   FileText,
   Plus,
   Search,
+  ShieldCheck,
   Users,
   X,
 } from "lucide-react"
 import { Tabs, TabsContent } from "../ui/tabs"
 import { TableToolbar } from "../ui/table-toolbar"
-import { CommunityCareMemberPage } from "./CommunityCareMemberPage"
+import {
+  COMMUNITY_CARE_CONNECTION_TYPES,
+  CommunityCareMemberPage,
+  getMemberConnections,
+  MY_MEMBERS_PAGE_MEMBER_ID,
+  saveMemberConnections,
+} from "./CommunityCareMemberPage"
+import {
+  ConnectionFormDialog,
+  type Connection,
+} from "../admissions/ConnectionFormDialog"
 import { CommunityCareMyTasks } from "./CommunityCareMyTasks"
+import { CommunityCareCompliance } from "./CommunityCareCompliance"
 import { Button } from "../ui/button"
 import { Badge } from "../ui/badge"
 import { Input } from "../ui/input"
@@ -58,6 +72,9 @@ import {
 } from "../../data/communityNeedsStore"
 
 const PAGE_SIZE = 12
+// The page member whose My Members view this page embeds; Add Connection
+// saves into the same connection list.
+const MY_MEMBERS_PAGE_ID = MY_MEMBERS_PAGE_MEMBER_ID
 
 // Mock: members with no active relationship AND no finalized Connection in
 // the last 180 days (Imani Scott, Nia Washington) — shown as Engaged: No.
@@ -116,12 +133,28 @@ function qualifiesForCommunityCare(id: number): boolean {
     TODAY.getTime() - lastFinalizedConnectionFor(id).getTime() <= 180 * DAY_MS
   )
 }
+// DOB column (Community care 001), MM/DD/YYYY as in My Members. Uses the
+// record's own DOB when it has one (mentor-created records); otherwise a
+// stable mock derived from the id, like the other mocks on this page.
+function dobFor(c: { id: number; mentorDetails?: { dob: string } }): string {
+  if (c.mentorDetails?.dob) return c.mentorDetails.dob
+  const pad = (n: number) => String(n).padStart(2, "0")
+  const month = ((c.id * 7) % 12) + 1
+  const day = ((c.id * 13) % 28) + 1
+  const year = 1970 + ((c.id * 17) % 30)
+  return `${pad(month)}/${pad(day)}/${year}`
+}
+
 // Data Table cell spec from the Mercy Home design system.
 const dsCell = "px-4 py-2.5 text-[13px]"
 const dsMeta: React.CSSProperties = { color: "var(--slds-g-color-text-weak)" }
 const COMMUNITY_CARE_MEMBER_ROLE = "Community Care Member"
 
-export type CommunityCareView = "community-care" | "my-members" | "my-tasks"
+export type CommunityCareView =
+  | "community-care"
+  | "my-members"
+  | "compliance"
+  | "my-tasks"
 
 export function CommunityCarePage({
   view = "community-care",
@@ -144,6 +177,36 @@ export function CommunityCarePage({
     const record = communityCare[String(id)]
     return record ? distinctNeeds(record) : []
   }
+
+  // Add Connection (Community care 001): the same dialog as My Members' Add
+  // Connection, with no member picker; every member matching the current
+  // filters + search (all pages) is added as a participant. Saved into My
+  // Members' connection list.
+  const [addConnectionOpen, setAddConnectionOpen] = useState(false)
+  const [connectionMembers, setConnectionMembers] = useState<string[]>([])
+  const [connections, setConnectionsState] = useState<Connection[]>([])
+  const [editingConnection, setEditingConnection] =
+    useState<Connection | null>(null)
+  const nextParticipantId = useRef(1000)
+  const getNextParticipantId = () => nextParticipantId.current++
+  // Same tagging as My Members: a new connection's memberName is its
+  // participants, so it lists under My Members → Connections.
+  const setConnections: React.Dispatch<React.SetStateAction<Connection[]>> = (
+    update,
+  ) =>
+    setConnectionsState((prev) => {
+      const next = typeof update === "function" ? update(prev) : update
+      const tagged = next.map((c) =>
+        prev.some((p) => p.id === c.id)
+          ? c
+          : ({
+              ...c,
+              memberName: c.participants ?? "",
+            } as Connection & { memberName: string }),
+      )
+      saveMemberConnections(MY_MEMBERS_PAGE_ID, tagged)
+      return tagged
+    })
 
   // Read on every render (and the page remounts on each visit), so a member
   // created through the Constituents flow shows according to that source.
@@ -190,9 +253,17 @@ export function CommunityCarePage({
       ? "My Members"
       : view === "my-tasks"
         ? "My Tasks"
-        : "Community Care"
+        : view === "compliance"
+          ? "Compliance & Auditing"
+          : "Community Care"
   const HeaderIcon =
-    view === "my-tasks" ? ListChecks : view === "my-members" ? BookUser : Users
+    view === "my-tasks"
+      ? ListChecks
+      : view === "my-members"
+        ? BookUser
+        : view === "compliance"
+          ? ShieldCheck
+          : Users
 
   return (
     <div
@@ -263,7 +334,10 @@ export function CommunityCarePage({
         >
           <TabsContent value="my-members" className="mt-0 h-full">
             {/* Same working sections, dialogs and filters as the member page. */}
-            <CommunityCareMemberPage embedded memberId={9301} />
+            <CommunityCareMemberPage embedded memberId={MY_MEMBERS_PAGE_ID} />
+          </TabsContent>
+          <TabsContent value="compliance" className="mt-0">
+            <CommunityCareCompliance />
           </TabsContent>
           <TabsContent value="my-tasks" className="mt-0">
             <CommunityCareMyTasks />
@@ -380,6 +454,18 @@ export function CommunityCarePage({
                     </button>
                   )}
                 </div>
+                {/* Same button as My Members' Add Connection. */}
+                <Button
+                  onClick={() => {
+                    setConnectionsState(getMemberConnections(MY_MEMBERS_PAGE_ID))
+                    setEditingConnection(null)
+                    setConnectionMembers(results.map((c) => c.name))
+                    setAddConnectionOpen(true)
+                  }}
+                >
+                  <Plus aria-hidden="true" />
+                  Add Connection
+                </Button>
               </TableToolbar>
 
               {results.length === 0 ? (
@@ -420,17 +506,18 @@ export function CommunityCarePage({
                       slds header (11px uppercase), 13px cells with
                       10px/16px padding, link cell #005EA2/500, meta cells
                       text-weak, bordered status badges. */}
-                  <Table className="table-fixed" style={{ minWidth: "900px" }}>
+                  <Table className="table-fixed" style={{ minWidth: "980px" }}>
                     <TableHeader>
                       <TableRow hoverable={false}>
                         {([
-                          ["Name", "w-[15%]"],
-                          ["Role", "w-[17%]"],
-                          ["Title", "w-[15%]"],
-                          ["Active Relationship", "w-[23%]"],
+                          ["Name", "w-[14%]"],
+                          ["Role", "w-[15%]"],
+                          ["Title", "w-[14%]"],
+                          ["Active Relationship", "w-[21%]"],
                           ["Status", "w-[8%]"],
-                          ["Engaged", "w-[10%]"],
-                          ["Last Updated", "w-[12%]"],
+                          ["Engaged", "w-[8%]"],
+                          ["DOB", "w-[9%]"],
+                          ["Last Updated", "w-[11%]"],
                         ] as const).map(([h, w]) => (
                           <TableHead key={h} variant="slds" className={w}>
                             {h}
@@ -531,6 +618,9 @@ export function CommunityCarePage({
                               </Badge>
                             </TableCell>
                             <TableCell className={dsCell} style={dsMeta}>
+                              {dobFor(c)}
+                            </TableCell>
+                            <TableCell className={dsCell} style={dsMeta}>
                               {formatMdy(new Date(c.lastUpdated))}
                             </TableCell>
                           </TableRow>
@@ -580,6 +670,28 @@ export function CommunityCarePage({
           </TabsContent>
         </Tabs>
       </div>
+      <ConnectionFormDialog
+        isOpen={addConnectionOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAddConnectionOpen(false)
+            setEditingConnection(null)
+          }
+        }}
+        editingConnection={editingConnection}
+        setEditingConnection={setEditingConnection}
+        connections={connections}
+        setConnections={setConnections}
+        getNextParticipantId={getNextParticipantId}
+        communityCareMemberContext
+        typeOptionsOverride={COMMUNITY_CARE_CONNECTION_TYPES}
+        newConnectionTitle="New Connection"
+        typeOptionLabels={{ "Community Care File Request": "File Request" }}
+        // The filtered table rows are the participants; no picker shown.
+        memberOptions={connectionMembers}
+        initialMembers={connectionMembers}
+        hideMemberPicker
+      />
     </div>
   )
 }

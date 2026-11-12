@@ -1012,6 +1012,11 @@ export interface ConnectionFormDialogProps {
   initialMembers?: string[];
   /** Optional label for that multi-select (default "Participants List"). */
   memberFieldLabel?: string;
+  /** Optional, additive: keep memberOptions / initialMembers behavior (the
+   *  names are added as Community Care Member participants and saved) but
+   *  don't render the multi-select. Used by the Community Care page's Add
+   *  Connection, which adds the table's filtered members automatically. */
+  hideMemberPicker?: boolean;
   /** View mode: shows an Edit button (bottom right) that calls this. */
   onEditFromView?: () => void;
   /** The youth this Connection belongs to (id + display name). Drives the
@@ -1053,6 +1058,7 @@ export function ConnectionFormDialog({
   memberOptions,
   initialMembers,
   memberFieldLabel = "Participants List",
+  hideMemberPicker = false,
   onEditFromView,
   onSaveGeneratedTutorSession,
 }: ConnectionFormDialogProps) {
@@ -4339,7 +4345,7 @@ export function ConnectionFormDialog({
                     className="border-0 p-0 m-0 min-w-0"
                   >
                     <div className="space-y-6">
-                          {memberOptions && !readOnly && (
+                          {memberOptions && !readOnly && !hideMemberPicker && (
                             <div className="space-y-1.5 w-full">
                               <FieldLabel
                                 htmlFor="connection-members"

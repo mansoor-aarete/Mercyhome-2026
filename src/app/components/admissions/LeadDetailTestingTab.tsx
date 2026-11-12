@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { OverflowList } from "../ui/overflow-list";
+import { useCommunityCareTableFilters } from "../pages/useCommunityCareConnectionFilters";
 import { YouthAlertIcons } from "../youth/YouthAlertIcons";
 import {
   ChevronRight,
@@ -180,6 +181,15 @@ export function LeadDetailTestingTab({
   const showMembers = !!(lead as any)?.communityCareMemberOptions;
   // Community Care pages: design-system card + table.
   const ccMode = !!(lead as any)?.communityCareSsmOnly;
+  // Community Care My Members (showMembers): Filters toggle + bar, same as
+  // the Connections tab, including a Members multi-select.
+  const testFilters = useCommunityCareTableFilters<any>(sortedTestingAssessments ?? [], "cc-assessments", [
+    { kind: "dateRange", key: "date", fromLabel: "Start Date", toLabel: "End Date", get: (t) => t.date || "" },
+    { kind: "select", key: "test", label: "Test", get: (t) => t.test || "" },
+    { kind: "members", key: "members", label: "Members", get: (t) => ((t.members ?? []) as string[]).join(", ") },
+  ]);
+  const shownAssessments: typeof sortedTestingAssessments =
+    ccMode && showMembers ? testFilters.visible : sortedTestingAssessments;
   return (
     <>
       {activeTab === "testing" && (
@@ -197,18 +207,26 @@ export function LeadDetailTestingTab({
             <Card variant="section">
               <CardHeader size="sm" separated className="flex items-center justify-between gap-2">
                 <CardTitle size="sm">Assessments</CardTitle>
-                <Button
-                  size="sm"
-                  onClick={handleCreateNewTest}
-                  disabled={lead.status !== "Active" && lead.status !== "Referral"}
-                >
-                  <Plus aria-hidden="true" />
-                  New
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    onClick={handleCreateNewTest}
+                    disabled={lead.status !== "Active" && lead.status !== "Referral"}
+                  >
+                    <Plus aria-hidden="true" />
+                    New
+                  </Button>
+                  {showMembers && testFilters.filtersButton}
+                </div>
               </CardHeader>
+              {showMembers && testFilters.panel}
               {sortedTestingAssessments.length === 0 ? (
                 <div className="p-4">
                   <EmptyState icon={FileText} title="No assessments yet" description="Use New to add one." className="py-6" />
+                </div>
+              ) : shownAssessments.length === 0 ? (
+                <div className="p-4">
+                  <EmptyState icon={FileText} title="No assessments match your filters" className="py-6" />
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -242,7 +260,7 @@ export function LeadDetailTestingTab({
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {sortedTestingAssessments.map((test) => (
+                      {shownAssessments.map((test) => (
                         <TableRow key={test.id}>
                           <TableCell className="px-4 whitespace-nowrap">
                             {formatMdy(new Date(test.date + "T00:00:00Z"))}

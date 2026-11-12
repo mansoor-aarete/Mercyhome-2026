@@ -65,6 +65,14 @@ const NAV_ITEMS = [
     hasDropdown: false,
   },
   {
+    label: "Compliance & Auditing",
+    id: "CC Compliance",
+    active: false,
+    disabled: false,
+    module: "community-care",
+    hasDropdown: false,
+  },
+  {
     label: "My Tasks",
     id: "CC My Tasks",
     active: false,

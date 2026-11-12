@@ -4,7 +4,10 @@
 // "My Members" table. PROTOTYPE: summary counts and the member rows are
 // placeholder values, not computed from any store.
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { GoalsProgressDialog } from "../goals/GoalsProgressDialog"
+import { CommunityCareMemberGoals } from "./CommunityCareMemberGoals"
+import { useGoalsProgress } from "../goals/useGoalsProgress"
 import { OverflowList } from "../ui/overflow-list"
 import { useNavigate, useParams } from "react-router"
 import {
@@ -29,6 +32,9 @@ import {
   User,
   Users,
 } from "@/app/lib/lucide-icons"
+// Not in the generated @/app/lib/lucide-icons barrel; imported directly,
+// as CommunityCarePage does for its other icons.
+import { Cake } from "lucide-react"
 import { toast } from "sonner@2.0.3"
 import { Button } from "../ui/button"
 import { Checkbox } from "../ui/checkbox"
@@ -89,6 +95,8 @@ import { CommunityCareFinancialSupport } from "./CommunityCareFinancialSupport"
 const SECTIONS = [
   "My Members",
   "Observations",
+  // Member goals dashboard (Community care 001).
+  "Goals",
   "Connections",
   "Relationships",
   "Plans",
@@ -119,45 +127,84 @@ const STATS = [
     bg: "#fef3c7",
     fg: "#d97706",
   },
+  // Community care 001: birthdays in the next 30 days; clickable filter.
+  {
+    label: "UPCOMING BIRTHDAYS",
+    value: 0,
+    icon: Cake,
+    bg: "#fce7f3",
+    fg: "#db2777",
+  },
 ]
+
+const pad2 = (n: number) => String(n).padStart(2, "0")
+const isLeapYear = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0
+
+/** Demo DOB (MM/DD/YYYY) whose birthday falls `days` from today, so the
+ *  Upcoming Birthdays card can be demoed on any day (Community care 001). */
+function demoDob(days: number, birthYear: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + days)
+  const month = d.getMonth() + 1
+  const day = month === 2 && d.getDate() === 29 && !isLeapYear(birthYear) ? 28 : d.getDate()
+  return `${pad2(month)}/${pad2(day)}/${birthYear}`
+}
+
+/** True when the birthday (month/day of a MM/DD/YYYY DOB) falls from today
+ *  through today + `days`, inclusive. Handles the year wrap (Dec → Jan) and
+ *  treats Feb 29 as Feb 28 in non-leap years. */
+function hasUpcomingBirthday(dob: string, today: Date, days = 30): boolean {
+  const m = dob.match(/^(\d{2})\/(\d{2})\/\d{4}$/)
+  if (!m) return false
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  const end = new Date(start)
+  end.setDate(end.getDate() + days)
+  for (const year of [start.getFullYear(), start.getFullYear() + 1]) {
+    const month = Number(m[1]) - 1
+    const day = month === 1 && Number(m[2]) === 29 && !isLeapYear(year) ? 28 : Number(m[2])
+    const birthday = new Date(year, month, day)
+    if (birthday >= start && birthday <= end) return true
+  }
+  return false
+}
 
 // My Members: the Community Care Staff working with Community Care
 // members, with their relationship role. Names are plain text (no profile
 // link) for now.
 export const MEMBER_ROWS = [
-  { id: 1, name: "Maya Patel", relationship: "Housing Coordinator", program: "Self-Awareness", lastContact: "11/05/2026" },
-  { id: 2, name: "Dr. Samuel Brooks", relationship: "Therapist", program: "Residential Treatment", lastContact: "11/02/2026" },
-  { id: 3, name: "Jordan Ellis", relationship: "Vocation Coach", program: "Day Treatment", lastContact: "10/30/2026" },
-  { id: 4, name: "Rachel Nguyen", relationship: "Care Manager", program: "Family Support Services", lastContact: "10/27/2026" },
-  { id: 5, name: "Carlos Mendoza", relationship: "Vocation Coach", program: "Bernardin", lastContact: "10/24/2026" },
-  { id: 6, name: "Aisha Robinson", relationship: "Care Manager", program: "Seton", lastContact: "10/21/2026" },
-  { id: 7, name: "Kevin O'Brien", relationship: "Housing Coordinator", program: "Couderc", lastContact: "10/18/2026" },
-  { id: 8, name: "Dr. Lena Fischer", relationship: "Therapist", program: "Self-Awareness", lastContact: "10/15/2026" },
-  { id: 9, name: "Tasha Coleman", relationship: "Vocation Coach", program: "Residential Treatment", lastContact: "10/12/2026" },
-  { id: 10, name: "Brian Okafor", relationship: "Housing Coordinator", program: "Day Treatment", lastContact: "10/09/2026" },
-  { id: 11, name: "Megan Walsh", relationship: "Vocation Coach", program: "Family Support Services", lastContact: "10/06/2026" },
-  { id: 12, name: "Dr. Arjun Mehta", relationship: "Therapist", program: "Bernardin", lastContact: "10/03/2026" },
-  { id: 13, name: "Lauren Diaz", relationship: "Housing Coordinator", program: "Seton", lastContact: "09/30/2026" },
-  { id: 14, name: "Marcus Webb", relationship: "Vocation Coach", program: "Couderc", lastContact: "09/27/2026" },
-  { id: 15, name: "Hannah Lindqvist", relationship: "Care Manager", program: "Self-Awareness", lastContact: "09/24/2026" },
-  { id: 16, name: "Dr. Olivia Grant", relationship: "Therapist", program: "Residential Treatment", lastContact: "09/21/2026" },
-  { id: 17, name: "Darnell Price", relationship: "Care Manager", program: "Day Treatment", lastContact: "09/18/2026" },
-  { id: 18, name: "Sofia Castillo", relationship: "Vocation Coach", program: "Family Support Services", lastContact: "09/15/2026" },
-  { id: 19, name: "Ryan Gallagher", relationship: "Housing Coordinator", program: "Bernardin", lastContact: "09/12/2026" },
-  { id: 20, name: "Dr. Nadia Rahman", relationship: "Therapist", program: "Seton", lastContact: "09/09/2026" },
-  { id: 21, name: "Erin McCarthy", relationship: "Care Manager", program: "Couderc", lastContact: "11/05/2026" },
-  { id: 22, name: "Victor Alvarez", relationship: "Housing Coordinator", program: "Self-Awareness", lastContact: "11/02/2026" },
-  { id: 23, name: "Jasmine Holt", relationship: "Vocation Coach", program: "Residential Treatment", lastContact: "10/30/2026" },
-  { id: 24, name: "Dr. Peter Novak", relationship: "Therapist", program: "Day Treatment", lastContact: "10/27/2026" },
-  { id: 25, name: "Monica Reyes", relationship: "Housing Coordinator", program: "Family Support Services", lastContact: "10/24/2026" },
-  { id: 26, name: "Trevor Banks", relationship: "Care Manager", program: "Bernardin", lastContact: "10/21/2026" },
-  { id: 27, name: "Alicia Romero", relationship: "Vocation Coach", program: "Seton", lastContact: "10/18/2026" },
-  { id: 28, name: "Dr. Grace Chen", relationship: "Therapist", program: "Couderc", lastContact: "10/15/2026" },
-  { id: 29, name: "Isaac Turner", relationship: "Vocation Coach", program: "Self-Awareness", lastContact: "10/12/2026" },
-  { id: 30, name: "Bianca Morales", relationship: "Care Manager", program: "Residential Treatment", lastContact: "10/09/2026" },
-  { id: 31, name: "Owen Fitzgerald", relationship: "Housing Coordinator", program: "Day Treatment", lastContact: "10/06/2026" },
-  { id: 32, name: "Dr. Keisha Barnes", relationship: "Therapist", program: "Family Support Services", lastContact: "10/03/2026" },
-  { id: 33, name: "Natalie Brooks", relationship: "Care Manager", program: "Bernardin", lastContact: "09/30/2026" },
+  { id: 1, name: "Maya Patel", relationship: "Housing Coordinator", program: "Self-Awareness", lastContact: "11/05/2026", dob: "03/14/1990" },
+  { id: 2, name: "Dr. Samuel Brooks", relationship: "Therapist", program: "Residential Treatment", lastContact: "11/02/2026", dob: "07/22/1978" },
+  { id: 3, name: "Jordan Ellis", relationship: "Vocation Coach", program: "Day Treatment", lastContact: "10/30/2026", dob: "01/09/1995" },
+  { id: 4, name: "Rachel Nguyen", relationship: "Care Manager", program: "Family Support Services", lastContact: "10/27/2026", dob: demoDob(0, 1987) },
+  { id: 5, name: "Carlos Mendoza", relationship: "Vocation Coach", program: "Bernardin", lastContact: "10/24/2026", dob: "05/30/1983" },
+  { id: 6, name: "Aisha Robinson", relationship: "Care Manager", program: "Seton", lastContact: "10/21/2026", dob: "09/18/1991" },
+  { id: 7, name: "Kevin O'Brien", relationship: "Housing Coordinator", program: "Couderc", lastContact: "10/18/2026", dob: "04/02/1976" },
+  { id: 8, name: "Dr. Lena Fischer", relationship: "Therapist", program: "Self-Awareness", lastContact: "10/15/2026", dob: "06/11/1981" },
+  { id: 9, name: "Tasha Coleman", relationship: "Vocation Coach", program: "Residential Treatment", lastContact: "10/12/2026", dob: demoDob(3, 1993) },
+  { id: 10, name: "Brian Okafor", relationship: "Housing Coordinator", program: "Day Treatment", lastContact: "10/09/2026", dob: "08/25/1985" },
+  { id: 11, name: "Megan Walsh", relationship: "Vocation Coach", program: "Family Support Services", lastContact: "10/06/2026", dob: "02/14/1992" },
+  { id: 12, name: "Dr. Arjun Mehta", relationship: "Therapist", program: "Bernardin", lastContact: "10/03/2026", dob: "02/29/1988" },
+  { id: 13, name: "Lauren Diaz", relationship: "Housing Coordinator", program: "Seton", lastContact: "09/30/2026", dob: "10/05/1989" },
+  { id: 14, name: "Marcus Webb", relationship: "Vocation Coach", program: "Couderc", lastContact: "09/27/2026", dob: "12/27/1980" },
+  { id: 15, name: "Hannah Lindqvist", relationship: "Care Manager", program: "Self-Awareness", lastContact: "09/24/2026", dob: demoDob(9, 1979) },
+  { id: 16, name: "Dr. Olivia Grant", relationship: "Therapist", program: "Residential Treatment", lastContact: "09/21/2026", dob: "03/03/1974" },
+  { id: 17, name: "Darnell Price", relationship: "Care Manager", program: "Day Treatment", lastContact: "09/18/2026", dob: "07/07/1986" },
+  { id: 18, name: "Sofia Castillo", relationship: "Vocation Coach", program: "Family Support Services", lastContact: "09/15/2026", dob: "01/21/1997" },
+  { id: 19, name: "Ryan Gallagher", relationship: "Housing Coordinator", program: "Bernardin", lastContact: "09/12/2026", dob: "05/16/1984" },
+  { id: 20, name: "Dr. Nadia Rahman", relationship: "Therapist", program: "Seton", lastContact: "09/09/2026", dob: "09/29/1982" },
+  { id: 21, name: "Erin McCarthy", relationship: "Care Manager", program: "Couderc", lastContact: "11/05/2026", dob: "04/19/1994" },
+  { id: 22, name: "Victor Alvarez", relationship: "Housing Coordinator", program: "Self-Awareness", lastContact: "11/02/2026", dob: demoDob(17, 1988) },
+  { id: 23, name: "Jasmine Holt", relationship: "Vocation Coach", program: "Residential Treatment", lastContact: "10/30/2026", dob: "06/30/1996" },
+  { id: 24, name: "Dr. Peter Novak", relationship: "Therapist", program: "Day Treatment", lastContact: "10/27/2026", dob: "10/26/1971" },
+  { id: 25, name: "Monica Reyes", relationship: "Housing Coordinator", program: "Family Support Services", lastContact: "10/24/2026", dob: "08/08/1990" },
+  { id: 26, name: "Trevor Banks", relationship: "Care Manager", program: "Bernardin", lastContact: "10/21/2026", dob: "12/19/1987" },
+  { id: 27, name: "Alicia Romero", relationship: "Vocation Coach", program: "Seton", lastContact: "10/18/2026", dob: "03/25/1993" },
+  { id: 28, name: "Dr. Grace Chen", relationship: "Therapist", program: "Couderc", lastContact: "10/15/2026", dob: "11/02/1977" },
+  { id: 29, name: "Isaac Turner", relationship: "Vocation Coach", program: "Self-Awareness", lastContact: "10/12/2026", dob: "01/31/1999" },
+  { id: 30, name: "Bianca Morales", relationship: "Care Manager", program: "Residential Treatment", lastContact: "10/09/2026", dob: demoDob(28, 1985) },
+  { id: 31, name: "Owen Fitzgerald", relationship: "Housing Coordinator", program: "Day Treatment", lastContact: "10/06/2026", dob: "07/14/1980" },
+  { id: 32, name: "Dr. Keisha Barnes", relationship: "Therapist", program: "Family Support Services", lastContact: "10/03/2026", dob: "05/05/1975" },
+  { id: 33, name: "Natalie Brooks", relationship: "Care Manager", program: "Bernardin", lastContact: "09/30/2026", dob: "10/12/1991" },
 ].map((r) => ({ ...r, roles: ["Community Care Staff"] as string[], assigned: "You" }))
 const PAGE_SIZE = 12
 
@@ -413,10 +460,64 @@ export const COMMUNITY_CARE_CONNECTION_TYPES = [
   "Community Care Group Therapy Session",
 ]
 
-const card = {
+export const card = {
   border: "1px solid var(--slds-g-color-border-base-1)",
   borderRadius: "var(--slds-c-card-radius-border)",
   backgroundColor: "var(--slds-g-color-background-base)",
+}
+
+/** KPI card classes + inner markup (label, value, round icon), shared by
+ *  My Members' STATS cards and Compliance & Auditing (Community care 001). */
+export const STAT_CARD_CLASS =
+  "p-4 flex items-start gap-6 shadow-sm justify-between min-w-0"
+export function StatCardContent({
+  label,
+  value,
+  icon: Icon,
+  bg,
+  fg,
+  subtext,
+}: {
+  label: string
+  value: number
+  icon: React.ElementType
+  bg: string
+  fg: string
+  /** Optional line under the value (Goals dashboard); omitted elsewhere. */
+  subtext?: string
+}) {
+  return (
+    <>
+      <div>
+        <div
+          className="text-[12px] tracking-wide"
+          style={{ color: "var(--slds-g-color-text-weak)" }}
+        >
+          {label}
+        </div>
+        <div
+          className="text-[24px] font-semibold mt-1"
+          style={{ color: "var(--slds-g-color-text-default)" }}
+        >
+          {value}
+        </div>
+        {subtext && (
+          <div
+            className="text-[12px] mt-0.5"
+            style={{ color: "var(--slds-g-color-text-weak)" }}
+          >
+            {subtext}
+          </div>
+        )}
+      </div>
+      <span
+        className="h-10 w-10 rounded-full flex items-center justify-center"
+        style={{ backgroundColor: bg, color: fg }}
+      >
+        <Icon className="h-5 w-5" aria-hidden="true" />
+      </span>
+    </>
+  )
 }
 
 /** "A, B" → "A (Role), B (Role)" using each My Members relationship. */
@@ -435,8 +536,297 @@ function withRelationships(names: string): string {
 // Session-only store (prototype): page member id → connections.
 const connectionCache = new Map<string, Connection[]>()
 
+/** A page member's connections (cache, else the same mock list the page
+ *  starts with). Shared with the Community Care page's Add Connection, so
+ *  connections saved there show in My Members (Community care 001). */
+export function getMemberConnections(memberId: number): Connection[] {
+  const id = String(memberId)
+  const name =
+    CONSTITUENTS.find(
+      (c) =>
+        String(c.id) === id &&
+        c.type === "Individual" &&
+        hasRole(c, "Community Care Member"),
+    )?.name ?? ""
+  return connectionCache.get(id) ?? mockConnections(name)
+}
+
+export function saveMemberConnections(
+  memberId: number,
+  connections: Connection[],
+): void {
+  connectionCache.set(String(memberId), connections)
+}
+
+/** Page member whose My Members view the Community Care page embeds. */
+export const MY_MEMBERS_PAGE_MEMBER_ID = 9301
+
+/** Sortable key for a connection's start: MM/DD/YYYY + "h:mm AM/PM". */
+function connectionStartKey(c: Connection): string {
+  const d = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(c.startDate || "")
+  const t = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(c.startTime || "")
+  const h = t ? (Number(t[1]) % 12) + (t[3].toUpperCase() === "PM" ? 12 : 0) : 0
+  return d
+    ? `${d[3]}${d[1]}${d[2]}${String(h).padStart(2, "0")}${t ? t[2] : "00"}`
+    : ""
+}
+
+/** Compliance & Auditing (Community care 001): Community Care connections
+ *  across all members — My Members' list plus any member page opened this
+ *  session, de-duplicated by id — whose status is not Submitted/Finalized or
+ *  Cancelled and that aren't finalized. Oldest Started first. Same "get…"
+ *  pattern as mockYouthProgramData. */
+export function getUnfinalizedCommunityCareConnections(): Connection[] {
+  const byId = new Map<string, Connection>()
+  const lists = [
+    getMemberConnections(MY_MEMBERS_PAGE_MEMBER_ID),
+    ...connectionCache.values(),
+  ]
+  for (const list of lists)
+    for (const c of list) if (!byId.has(String(c.id))) byId.set(String(c.id), c)
+  return [...byId.values()]
+    .filter(
+      (c) =>
+        c.status !== "Submitted/Finalized" &&
+        c.status !== "Cancelled" &&
+        !c.finalized,
+    )
+    .sort((a, b) => connectionStartKey(a).localeCompare(connectionStartKey(b)))
+}
+
 // Session-only store (prototype): page member id → observations.
 const observationCache = new Map<string, FeedObservation[]>()
+
+/** YYYY-MM-DD `days` from today (keeps overdue mock goals overdue). */
+function isoDaysFromToday(days: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + days)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+}
+
+// Member Goals & Progress (Community care 001): seed goals for a few My
+// Members rows, keyed by MEMBER_ROWS id. Same goal shape as the Program Log
+// youth goals; kept separate from them. Other members start empty.
+const MEMBER_GOALS_SEED: Record<number, any[]> = {
+  1: [
+    // Maya Patel
+    {
+      id: 1,
+      goal: "Secure Stable Long-Term Housing",
+      targetDate: "2027-02-28",
+      progress: 60,
+      status: "On Track",
+      category: "Housing",
+      parentId: null,
+      goalText:
+        "Move from transitional housing into a stable long-term lease with a manageable monthly rent.",
+      enrollee: "Maya Patel",
+      comments: [
+        {
+          id: 1,
+          author: "Staff User",
+          date: "10/28/2026",
+          time: "2:10 PM",
+          text: "Housing application submitted; waiting on landlord reference check.",
+        },
+      ],
+    },
+    {
+      id: 2,
+      goal: "Build a Monthly Budget",
+      targetDate: "2026-12-15",
+      progress: 30,
+      status: "In Progress",
+      category: "Financial",
+      parentId: null,
+      goalText:
+        "Create and follow a monthly budget that covers rent, utilities and savings.",
+      enrollee: "Maya Patel",
+      comments: [],
+    },
+  ],
+  2: [
+    // Dr. Samuel Brooks
+    {
+      id: 3,
+      goal: "Complete Job Readiness Program",
+      targetDate: "2027-01-31",
+      progress: 100,
+      status: "Achieved",
+      category: "Employment",
+      parentId: null,
+      goalText:
+        "Finish all job readiness sessions, including resume writing and interview practice.",
+      enrollee: "Dr. Samuel Brooks",
+      comments: [
+        {
+          id: 1,
+          author: "Staff User",
+          date: "11/02/2026",
+          time: "10:45 AM",
+          text: "Completed the final mock interview session.",
+        },
+      ],
+    },
+  ],
+  3: [
+    // Jordan Ellis
+    {
+      id: 4,
+      goal: "Attend Weekly Support Group",
+      targetDate: "2027-03-31",
+      progress: 45,
+      status: "In Progress",
+      category: "Wellness",
+      parentId: null,
+      goalText:
+        "Attend the weekly community support group for at least three months.",
+      enrollee: "Jordan Ellis",
+      comments: [],
+    },
+    // Overdue (target date before today) — shows under "At risk".
+    {
+      id: 5,
+      goal: "Complete Resume Workshop",
+      targetDate: isoDaysFromToday(-20),
+      progress: 10,
+      status: "In Progress",
+      category: "Employment",
+      parentId: null,
+      goalText: "Finish the four-session resume workshop and submit a final resume.",
+      enrollee: "Jordan Ellis",
+      comments: [],
+    },
+  ],
+  5: [
+    // Carlos Mendoza
+    {
+      id: 6,
+      goal: "Finish GED",
+      targetDate: isoDaysFromToday(40),
+      progress: 85,
+      status: "On Track",
+      category: "Education",
+      parentId: null,
+      goalText: "Pass the remaining GED subject tests.",
+      enrollee: "Carlos Mendoza",
+      comments: [
+        {
+          id: 1,
+          author: "Staff User",
+          date: "11/03/2026",
+          time: "1:15 PM",
+          text: "Passed the math section; science test scheduled.",
+        },
+      ],
+    },
+    {
+      id: 7,
+      goal: "Build a Monthly Budget",
+      targetDate: isoDaysFromToday(-40),
+      progress: 100,
+      status: "Achieved",
+      category: "Financial",
+      parentId: null,
+      goalText: "Create a budget covering rent, utilities and savings.",
+      enrollee: "Carlos Mendoza",
+      comments: [],
+    },
+    // Overdue (target date before today) — shows under "At risk".
+    {
+      id: 8,
+      goal: "Apply to 5 Jobs",
+      targetDate: isoDaysFromToday(-10),
+      progress: 20,
+      status: "In Progress",
+      category: "Employment",
+      parentId: null,
+      goalText: "Submit applications to five entry-level positions.",
+      enrollee: "Carlos Mendoza",
+      comments: [
+        {
+          id: 1,
+          author: "Staff User",
+          date: "10/28/2026",
+          time: "3:40 PM",
+          text: "One application submitted; follow-up planned.",
+        },
+      ],
+    },
+  ],
+  7: [
+    // Kevin O'Brien
+    {
+      id: 9,
+      goal: "Secure a Housing Voucher",
+      targetDate: isoDaysFromToday(75),
+      progress: 30,
+      status: "In Progress",
+      category: "Housing",
+      parentId: null,
+      goalText: "Complete the voucher application and attend the intake interview.",
+      enrollee: "Kevin O'Brien",
+      comments: [],
+    },
+  ],
+  4: [
+    // Rachel Nguyen
+    {
+      id: 10,
+      goal: "Enroll in Parenting Class",
+      targetDate: isoDaysFromToday(60),
+      progress: 0,
+      status: "Active",
+      category: "Family",
+      parentId: null,
+      goalText: "Register for and start the community parenting class.",
+      enrollee: "Rachel Nguyen",
+      comments: [],
+    },
+    {
+      id: 11,
+      goal: "Schedule a Health Check-up",
+      targetDate: isoDaysFromToday(20),
+      progress: 50,
+      status: "On Track",
+      category: "Wellness",
+      parentId: null,
+      goalText: "Book and attend an annual check-up with a primary care provider.",
+      enrollee: "Rachel Nguyen",
+      comments: [],
+    },
+  ],
+  9: [
+    // Tasha Coleman
+    {
+      id: 12,
+      goal: "Earn Food Handler Certificate",
+      targetDate: isoDaysFromToday(-15),
+      progress: 100,
+      status: "Achieved",
+      category: "Employment",
+      parentId: null,
+      goalText: "Complete the food handler course and pass the exam.",
+      enrollee: "Tasha Coleman",
+      comments: [],
+    },
+    {
+      id: 13,
+      goal: "Open a Savings Account",
+      targetDate: isoDaysFromToday(30),
+      progress: 90,
+      status: "On Track",
+      category: "Financial",
+      parentId: null,
+      goalText: "Open a savings account and set up an automatic deposit.",
+      enrollee: "Tasha Coleman",
+      comments: [],
+    },
+  ],
+}
+
+// Session-only store (prototype): member goals survive tab/page switches.
+let memberGoalsCache: Record<number, any[]> | null = null
 
 export function CommunityCareMemberPage({
   embedded = false,
@@ -475,7 +865,7 @@ export function CommunityCareMemberPage({
   const [program, setProgram] = useState("all")
   const [query, setQuery] = useState("")
   const [page, setPage] = useState(1)
-  type SortKey = "name" | "role" | "program" | "lastContact"
+  type SortKey = "name" | "role" | "program" | "dob" | "lastContact"
   const [sortKey, setSortKey] = useState<SortKey | null>(null)
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc")
   const handleSort = (key: SortKey) => {
@@ -620,7 +1010,15 @@ export function CommunityCareMemberPage({
     </span>
   )
   const memberActions = (r: MemberRow) => (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
+      <Button
+        variant="outline"
+        size="sm"
+        className="rounded-full border-[#145F33] text-[#145F33]"
+        onClick={() => memberGoals.openGoals({ id: r.id, name: r.name })}
+      >
+        Goals
+      </Button>
       <Button
         variant="outline"
         size="sm"
@@ -694,12 +1092,22 @@ export function CommunityCareMemberPage({
   const eventCount = connections.filter(
     (c) => c.type === "Community Care Event",
   ).length
+  // Upcoming Birthdays (Community care 001): all My Members (not the
+  // filtered rows) whose birthday falls today through today + 30 days.
+  const upcomingBirthdayIds = new Set(
+    MEMBER_ROWS.filter((r) => hasUpcomingBirthday(r.dob, new Date())).map(
+      (r) => r.id,
+    ),
+  )
+  const [birthdaysOnly, setBirthdaysOnly] = useState(false)
   const statValue = (label: string, fallback: number) =>
     label === "UPCOMING EVENTS"
       ? eventCount
       : label === "UPCOMING CONNECTION"
         ? connections.length - eventCount
-        : fallback
+        : label === "UPCOMING BIRTHDAYS"
+          ? upcomingBirthdayIds.size
+          : fallback
   const connFilters = useCommunityCareConnectionFilters(connections, "ccm")
   // A ref, not state: the dialog asks for many ids in one pass and each
   // must be unique (they are the participant rows' keys).
@@ -726,10 +1134,22 @@ export function CommunityCareMemberPage({
   const profileIdFor = (name: string) =>
     CONSTITUENTS.find((c) => c.name === name)?.id ?? findYouthIdByName(name)
 
+  // Member Goals & Progress (Community care 001): the shared Goals modal,
+  // with its own goals keyed by member id (never the youth goals).
+  const memberGoals = useGoalsProgress<{ id: number; name: string }>(
+    memberGoalsCache ?? MEMBER_GOALS_SEED,
+  )
+  useEffect(() => {
+    memberGoalsCache = memberGoals.goalsData
+  }, [memberGoals.goalsData])
+  // Goals dashboard "+ New Goal": the modal first asks for the member.
+  const [goalsPickingMember, setGoalsPickingMember] = useState(false)
+
   const rows = MEMBER_ROWS.filter(
     (r) =>
       (role === "all" || r.relationship === role) &&
       (program === "all" || r.program === program) &&
+      (!birthdaysOnly || upcomingBirthdayIds.has(r.id)) &&
       r.name.toLowerCase().includes(query.trim().toLowerCase()),
   )
   const sortedRows = sortKey
@@ -742,7 +1162,10 @@ export function CommunityCareMemberPage({
               : sortKey === "program"
                 ? r.program
                 : // MM/DD/YYYY -> YYYYMMDD so it compares chronologically
-                  r.lastContact.replace(/(\d{2})\/(\d{2})\/(\d{4})/, "$3$1$2")
+                  (sortKey === "dob" ? r.dob : r.lastContact).replace(
+                    /(\d{2})\/(\d{2})\/(\d{4})/,
+                    "$3$1$2",
+                  )
         const c = v(a).localeCompare(v(b), undefined, { sensitivity: "base" })
         return sortDir === "asc" ? c : -c
       })
@@ -952,6 +1375,18 @@ export function CommunityCareMemberPage({
               relationshipOptions={["Housing Coordinator", "Vocation Coach", "Care Manager", "Therapist"]}
               relationshipColumnLabel="RELATIONSHIP"
               memberOptions={MEMBER_ROWS.map((r) => `${r.name} (${r.relationship})`)}
+            />
+          ) : SECTIONS[section] === "Goals" ? (
+            // Member goals dashboard: same goals data + modal as the
+            // My Members Goals button.
+            <CommunityCareMemberGoals
+              memberGoals={memberGoals}
+              memberRows={MEMBER_ROWS}
+              onNewGoal={() => {
+                memberGoals.setViewingPerson(null)
+                setGoalsPickingMember(true)
+                memberGoals.setOpen(true)
+              }}
             />
           ) : SECTIONS[section] === "Observations" ? (
             <div className="space-y-3">
@@ -1167,35 +1602,56 @@ export function CommunityCareMemberPage({
             </section>
           ) : (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {STATS.map((s, i) => (
-                  <div
-                    key={i}
-                    className="p-4 flex items-start gap-6 shadow-sm justify-between min-w-0"
-                    style={card}
-                  >
-                    <div>
-                      <div
-                        className="text-[12px] tracking-wide"
-                        style={{ color: "var(--slds-g-color-text-weak)" }}
-                      >
-                        {s.label}
-                      </div>
-                      <div
-                        className="text-[24px] font-semibold mt-1"
-                        style={{ color: "var(--slds-g-color-text-default)" }}
-                      >
-                        {statValue(s.label, s.value)}
-                      </div>
-                    </div>
-                    <span
-                      className="h-10 w-10 rounded-full flex items-center justify-center"
-                      style={{ backgroundColor: s.bg, color: s.fg }}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {STATS.map((s, i) => {
+                  const content = (
+                    <StatCardContent
+                      label={s.label}
+                      value={statValue(s.label, s.value)}
+                      icon={s.icon}
+                      bg={s.bg}
+                      fg={s.fg}
+                    />
+                  )
+                  // Only Upcoming Birthdays is clickable: it toggles the
+                  // My Members filter (Community care 001).
+                  return s.label === "UPCOMING BIRTHDAYS" ? (
+                    <button
+                      key={i}
+                      type="button"
+                      aria-pressed={birthdaysOnly}
+                      title={
+                        birthdaysOnly
+                          ? "Show all members"
+                          : "Show members with a birthday in the next 30 days"
+                      }
+                      onClick={() => {
+                        setBirthdaysOnly((on) => !on)
+                        setPage(1)
+                      }}
+                      className="p-4 flex items-start gap-6 shadow-sm justify-between min-w-0 text-left w-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                      style={
+                        birthdaysOnly
+                          ? {
+                              ...card,
+                              border: "1px solid #145F33",
+                              boxShadow: "inset 0 0 0 1px #145F33",
+                            }
+                          : card
+                      }
                     >
-                      <s.icon className="h-5 w-5" aria-hidden="true" />
-                    </span>
-                  </div>
-                ))}
+                      {content}
+                    </button>
+                  ) : (
+                    <div
+                      key={i}
+                      className="p-4 flex items-start gap-6 shadow-sm justify-between min-w-0"
+                      style={card}
+                    >
+                      {content}
+                    </div>
+                  )
+                })}
               </div>
 
               <section
@@ -1357,6 +1813,14 @@ export function CommunityCareMemberPage({
                                   color: "var(--slds-g-color-text-weak)",
                                 }}
                               >
+                                DOB
+                              </dt>
+                              <dd>{r.dob}</dd>
+                              <dt
+                                style={{
+                                  color: "var(--slds-g-color-text-weak)",
+                                }}
+                              >
                                 Last Contact
                               </dt>
                               <dd>{r.lastContact}</dd>
@@ -1375,15 +1839,15 @@ export function CommunityCareMemberPage({
                     >
                       <TableHeader>
                         <TableRow>
-                          {sortHead("name", "NAME", "w-[22%]")}
-                          {sortHead("role", "RELATIONSHIP", "w-[16%]")}
-                          {sortHead("program", "PROGRAM", "w-[16%]")}
-
-                          {sortHead("lastContact", "LAST CONTACT", "w-[16%]")}
+                          {sortHead("name", "NAME", "w-[17%]")}
+                          {sortHead("role", "RELATIONSHIP", "w-[13%]")}
+                          {sortHead("program", "PROGRAM", "w-[13%]")}
+                          {sortHead("dob", "DOB", "w-[10%]")}
+                          {sortHead("lastContact", "LAST CONTACT", "w-[12%]")}
                           <TableHead
                             variant="slds"
                             size="md"
-                            className="w-[30%]"
+                            className="w-[35%]"
                           >
                             ACTIONS
                           </TableHead>
@@ -1393,7 +1857,7 @@ export function CommunityCareMemberPage({
                         {rows.length === 0 ? (
                           <TableRow>
                             <TableCell
-                              colSpan={5}
+                              colSpan={6}
                               className="px-4 py-6 text-center"
                               style={{ color: "var(--slds-g-color-text-weak)" }}
                             >
@@ -1421,6 +1885,14 @@ export function CommunityCareMemberPage({
                                 }}
                               >
                                 {r.program}
+                              </TableCell>
+                              <TableCell
+                                className="px-4"
+                                style={{
+                                  color: "var(--slds-g-color-text-weak)",
+                                }}
+                              >
+                                {r.dob}
                               </TableCell>
                               <TableCell
                                 className="px-4"
@@ -1543,6 +2015,33 @@ export function CommunityCareMemberPage({
               }
             : undefined
         }
+      />
+      {/* Member Goals & Progress — shared modal (Community care 001) */}
+      <GoalsProgressDialog
+        open={memberGoals.open}
+        onOpenChange={(open) => {
+          memberGoals.setOpen(open)
+          if (!open) setGoalsPickingMember(false)
+        }}
+        person={memberGoals.viewingPerson}
+        onClose={() => memberGoals.setViewingPerson(null)}
+        title="Member Goals & Progress"
+        state={memberGoals}
+        // Goals dashboard "+ New Goal": pick the member first (same field
+        // as Add Observation), then Add Goal opens for that member.
+        memberChoices={
+          goalsPickingMember
+            ? MEMBER_ROWS.map((r) => ({
+                id: r.id,
+                name: r.name,
+                label: `${r.name} (${r.relationship})`,
+              }))
+            : undefined
+        }
+        onChooseMember={(p) => {
+          setGoalsPickingMember(false)
+          memberGoals.openGoalsWithAdd(p)
+        }}
       />
       <CommunityCareObservationSheet
         member={observing}
