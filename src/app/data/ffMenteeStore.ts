@@ -22,12 +22,23 @@ import {
 } from "./mockFriendsFirstData";
 import { formatMdy } from "../lib/dateFormat";
 import { CONSTITUENTS, type Constituent } from "./mockConstituents";
-import { localStamp, normalizeMentee } from "./ffMenteeIntake";
+import {
+  applicableDocuments,
+  localStamp,
+  normalizeMentee,
+} from "./ffMenteeIntake";
+import {
+  allocateDocumentId,
+  getOwnerDocuments,
+  updateOwnerDocuments,
+} from "./constituentDocumentStore";
+import type { DocRecord } from "../components/admissions/DocumentsSection";
 import {
   HISTORY_KEYS,
   STAFF_KEYS,
   fieldLabel,
   legacyFields,
+  referralValues,
   validateReferral,
   type RefError,
   type RefInput,
@@ -200,6 +211,10 @@ const state: Persisted = emptySaved();
 // Constituents list and profile route read) on load and after every write.
 
 const MENTEE_ROLE: Constituent["role"] = "Friends First Mentee";
+/** Every mentee constituent also holds this role (US 20040), so the
+ *  existing Community Care Member sections and lists include it. */
+const MENTEE_ADDITIONAL_ROLE: Constituent["role"] =
+  "Community Care Member";
 
 /** True for a record this workflow created and still owns. */
 function isMenteeConstituent(c: Constituent): boolean {
@@ -210,16 +225,171 @@ function isMenteeConstituent(c: Constituent): boolean {
   );
 }
 
+/** The constituent with the Community Care Member role added (no
+ *  duplicate; other additional roles kept). */
+function withMenteeRoles(c: Constituent): Constituent {
+  const roles = c.additionalRoles ?? [];
+  return roles.includes(MENTEE_ADDITIONAL_ROLE)
+    ? c
+    : { ...c, additionalRoles: [...roles, MENTEE_ADDITIONAL_ROLE] };
+}
+
 /**
- * Makes CONSTITUENTS match the saved mentee constituents: adds missing ones,
- * refreshes owned ones in place and removes owned entries no longer saved.
- * Records this workflow does not own are never touched.
+ * The mentee's name, birth date and sex in the constituent's individual
+ * details — the fields the Constituent Details view and the Community Care
+ * DOB column read. Everything the mentee record doesn't hold stays as it
+ * was (blank on a new record).
+ */
+function menteeDetails(
+  m: FFMentee,
+  prev: Constituent["mentorDetails"],
+): NonNullable<Constituent["mentorDetails"]> {
+  const parts = m.name.trim().split(/\s+/);
+  return {
+    middleName: "",
+    ethnicity: "",
+    maritalStatus: "",
+    religion: "",
+    address: { line1: "", city: "", state: "", zip: "" },
+    ...(prev ?? {}),
+    firstName: parts[0] ?? "",
+    lastName: parts.slice(1).join(" "),
+    dob: m.dob ?? "",
+    sex: m.gender ?? "",
+  };
+}
+
+// ─── Constituents of the seeded mentees (US 20040) ──────────────────────────
+// The seeded mentees predate the referral workflow, so they never got the
+// constituent a submitted referral creates. Each one gets the same record
+// here so the mentee record's General views work for every mentee. Ids are
+// reserved (91000 + the mentee number, MT-101 → 91101), far above every
+// seeded id, so ids generated as "highest + 1" never collide with them.
+// A saved record with the same id (after an edit) takes precedence.
+
+const SEED_CONSTITUENT_BASE = 91000;
+
+const isoFromMdy = (mdy: string) => {
+  const m = mdy.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return m ? `${m[3]}-${m[1]}-${m[2]}` : "";
+};
+
+/** The seeded mentee's constituent, from the mentee's current values. Last
+ *  Updated is its referral's submitted date (when the record would have
+ *  been created). */
+function seedConstituentFor(m: FFMentee): Constituent | null {
+  const n = Number(m.id.match(/^MT-(\d+)$/)?.[1]);
+  if (!Number.isInteger(n)) return null;
+  const ref = m.referralId
+    ? MOCK_FF_REFERRALS.find((r) => r.id === m.referralId)
+    : undefined;
+  // Household contact from the guardian intake (the youth lives there).
+  const g = m.guardianIntake;
+  return {
+    id: SEED_CONSTITUENT_BASE + n,
+    name: m.name.trim(),
+    type: "Individual",
+    role: MENTEE_ROLE,
+    additionalRoles: [MENTEE_ADDITIONAL_ROLE],
+    status: "Active",
+    program: "Friends First",
+    lastUpdated: isoFromMdy(ref?.submittedDate ?? ""),
+    startDate: ref?.submittedDate || undefined,
+    phone: g?.phone || undefined,
+    ffMenteeId: m.id,
+    mentorDetails: menteeDetails(m, householdDetails(g?.address)),
+  };
+}
+
+/** Individual details holding only a household address. */
+function householdDetails(
+  a: { street: string; city: string; state: string; zip: string } | undefined,
+): Constituent["mentorDetails"] {
+  if (!a || ![a.street, a.city, a.state, a.zip].some(Boolean))
+    return undefined;
+  return {
+    firstName: "",
+    middleName: "",
+    lastName: "",
+    dob: "",
+    sex: "",
+    ethnicity: "",
+    maritalStatus: "",
+    religion: "",
+    address: {
+      line1: a.street,
+      city: a.city,
+      state: a.state,
+      zip: a.zip,
+    },
+  };
+}
+
+/** Every mentee constituent by id: the seeded mentees' records (built from
+ *  the current mentee values) with saved records laid over them. */
+function menteeConstituents(): Record<string, Constituent> {
+  const out: Record<string, Constituent> = {};
+  for (const seed of SEED_BASELINE) {
+    const current =
+      MOCK_FF_MENTEES.find((m) => m.id === seed.id) ?? seed;
+    const c = seedConstituentFor(current);
+    if (c) out[String(c.id)] = c;
+  }
+  return { ...out, ...state.constituents };
+}
+
+/**
+ * Saved constituents with the mentee's own constituent brought in line with
+ * the mentee (name, birth date, sex), so the header, Mentee Search and the
+ * constituent never disagree. Unchanged when the mentee has no constituent
+ * or nothing differs. A seeded mentee's record is saved once it changes.
+ */
+function constituentsSyncedTo(
+  m: FFMentee,
+  now: Date,
+): Record<string, Constituent> {
+  const entry = Object.entries(menteeConstituents()).find(
+    ([, c]) => c && isMenteeConstituent(c) && c.ffMenteeId === m.id,
+  );
+  if (!entry) return state.constituents;
+  const [key, c] = entry;
+  const details = menteeDetails(m, c.mentorDetails);
+  const name = m.name.trim();
+  if (
+    c.name === name &&
+    JSON.stringify(c.mentorDetails) === JSON.stringify(details)
+  )
+    return state.constituents;
+  return {
+    ...state.constituents,
+    [key]: {
+      ...c,
+      name,
+      mentorDetails: details,
+      lastUpdated: localIsoDate(now),
+    },
+  };
+}
+
+/**
+ * Makes CONSTITUENTS match the mentee constituents (seeded mentees' plus
+ * saved): adds missing ones, refreshes owned ones in place and removes owned
+ * entries no longer present. Records this workflow does not own are never
+ * touched. Saved records from before US 20040 gain the Community Care
+ * Member role here (on load).
  */
 function syncMenteeConstituents(): void {
   const savedIds = new Set<number>();
-  for (const c of Object.values(state.constituents)) {
-    if (!c || typeof c.id !== "number" || !isMenteeConstituent(c))
+  for (const [key, saved] of Object.entries(menteeConstituents())) {
+    if (
+      !saved ||
+      typeof saved.id !== "number" ||
+      !isMenteeConstituent(saved)
+    )
       continue;
+    const c = withMenteeRoles(saved);
+    if (c !== saved && key in state.constituents)
+      state.constituents[key] = c;
     savedIds.add(c.id);
     const live = CONSTITUENTS.find((x) => x.id === c.id);
     if (!live) CONSTITUENTS.unshift({ ...c });
@@ -233,6 +403,53 @@ function syncMenteeConstituents(): void {
       CONSTITUENTS.splice(i, 1);
 }
 syncMenteeConstituents();
+
+/**
+ * General › Documents for the seeded mentees (prototype data): one document
+ * per Document Checklist item marked complete, dated when it was completed,
+ * in the owner-keyed constituent document store the Documents views read.
+ * That store is in memory, so this runs on every load; an owner that already
+ * has documents is left alone.
+ */
+function seedMenteeDocuments(): void {
+  for (const seed of SEED_BASELINE) {
+    const m = MOCK_FF_MENTEES.find((x) => x.id === seed.id) ?? seed;
+    const c = seedConstituentFor(m);
+    if (!c) continue;
+    const owner = String(c.id);
+    if (getOwnerDocuments(owner).length) continue;
+    const docs: DocRecord[] = applicableDocuments(m.programme)
+      .filter((d) => m.documents?.[d.id]?.complete)
+      .map((d) => {
+        const on = isoFromMdy(
+          (m.documents?.[d.id]?.updatedAt ?? "").slice(0, 10),
+        );
+        return {
+          id: allocateDocumentId(),
+          documentName: d.label,
+          documentType: "Other",
+          dateExecuted: on,
+          dateFiledReceived: on,
+          testDate: "",
+          readDate: "",
+          documentDate: "",
+          dateReceived: "",
+          expirationRenewalDate: "",
+          renewalCadence: "",
+          documentUrl: "#",
+          notes: "Marked complete on the mentee's Document Checklist.",
+          restricted: false,
+          fileName: "",
+          createdBy: m.coordinator,
+          createdDate: on,
+          lastModifiedBy: m.coordinator,
+          lastModifiedDate: on,
+        };
+      });
+    if (docs.length) updateOwnerDocuments(owner, () => docs);
+  }
+}
+seedMenteeDocuments();
 
 /** Constituent ids saved by Mentor Applications, even when that store has
  *  not loaded in this session, so a new id never collides with them. */
@@ -307,6 +524,9 @@ export function commitFFMenteeAtomic(
     ...state,
     mentees: { ...state.mentees, [mentee.id]: mentee },
     matchClosures: { ...state.matchClosures, ...closures },
+    // A name / birth date / sex change reaches the mentee's constituent
+    // in the same write (US 20040).
+    constituents: constituentsSyncedTo(mentee, new Date()),
   };
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
@@ -315,6 +535,8 @@ export function commitFFMenteeAtomic(
   }
   state.mentees = next.mentees;
   state.matchClosures = next.matchClosures;
+  state.constituents = next.constituents;
+  syncMenteeConstituents();
   writeBack(mentee);
   snapshot = [...MOCK_FF_MENTEES];
   listeners.forEach((l) => l());
@@ -367,8 +589,9 @@ export type FFStageChangeResult =
   | { ok: false; reason: "missing" | "storage" };
 
 /**
- * Changes the pipeline stage. The first move to Ready for Match stamps
- * today as the Promotion Date (shown on Mentee Search only). A redundant
+ * Changes the pipeline stage. The first move to Referral Accepted stamps
+ * today as the Promotion Date (shown on Mentee Search only; US 20040 — was
+ * Ready for Match). A redundant
  * update to the same stage is ignored, and an existing Promotion Date is
  * kept on later promotions (first-promotion policy — pending confirmation).
  *
@@ -388,7 +611,7 @@ export function setFFMenteeStage(
     ...current,
     stage,
     promotionDate:
-      stage === "Ready for Match" && !current.promotionDate
+      stage === "Referral Accepted" && !current.promotionDate
         ? formatMdy(new Date())
         : current.promotionDate,
   });
@@ -780,8 +1003,10 @@ export function promoteFFReferral(
     dob: a.candidateDob ?? "",
     gender: a.candidateGender ?? "",
     programme,
-    stage: "Referral Received",
-    promotionDate: null,
+    // US 20040: a submitted referral starts at Referral Accepted, which
+    // stamps the Promotion Date.
+    stage: "Referral Accepted",
+    promotionDate: formatMdy(now),
     referralId: referral.id,
     referralSource: a.referralSource || "Unknown",
     // Public Transportation free text is not converted into an
@@ -800,17 +1025,32 @@ export function promoteFFReferral(
     promotedAt: now.toISOString(),
     updatedAt: now.toISOString(),
   };
-  // The mentee's Constituent record (US 20002). Only what the referral
-  // captured is mapped; the record's further details are a separate story.
+  // The mentee's Constituent record (US 20002): role Friends First Mentee
+  // plus Community Care Member (US 20040). Only what the referral captured
+  // is mapped (name, birth date, sex).
   const constituent: Constituent = {
     id: nextConstituentId(),
     name: mentee.name,
     type: "Individual",
     role: MENTEE_ROLE,
+    additionalRoles: [MENTEE_ADDITIONAL_ROLE],
     status: "Active",
     program: "Friends First",
     lastUpdated: localIsoDate(now),
+    startDate: formatMdy(now),
+    // Household contact captured on the referral (Basic Client
+    // Demographics).
+    phone: (a.bd_guardianPhone ?? "").trim() || undefined,
     ffMenteeId: menteeId,
+    mentorDetails: menteeDetails(
+      mentee,
+      householdDetails({
+        street: (a.bd_address ?? "").trim(),
+        city: (a.bd_city ?? "").trim(),
+        state: (a.bd_state ?? "").trim(),
+        zip: (a.bd_zip ?? "").trim(),
+      }),
+    ),
   };
   const fail = writeState({
     ...state,
@@ -830,6 +1070,86 @@ export function promoteFFReferral(
     mentee: getFFMentee(menteeId) ?? mentee,
     existing: false,
   };
+}
+
+/** Referral answers that are also the mentee's own identity fields. */
+const IDENTITY_SYNC = [
+  ["candidateName", "name"],
+  ["candidateDob", "dob"],
+  ["candidateGender", "gender"],
+] as const;
+
+/**
+ * Mentee record › Mentee Referral Save (US 20040): saves the answers and
+ * grids of a submitted or promoted referral WITHOUT changing its status
+ * (saveReferral stays Pending-only). Runs the same mandatory checks as
+ * Submit, keeps recording Details History, and copies a changed Mentee Name
+ * / Birthdate / Sex to the linked mentee and its constituent. Recommended
+ * Program Type is saved on the referral only — it never changes the
+ * mentee's Sub-Program Assignment. Everything commits in one write.
+ */
+export function updateFFReferralAnswers(
+  input: FFReferralInput & { id: string },
+  actor: FFReferralActor,
+  now: Date = new Date(),
+): FFReferralResult {
+  if (unreadable) return { ok: false, reason: "unreadable" };
+  const existing =
+    getSavedFFReferral(input.id) ?? getFFReferral(input.id);
+  if (!existing) return { ok: false, reason: "not-found" };
+  if (existing.status === "draft" || existing.status === "closed")
+    return { ok: false, reason: "locked" };
+  const errors = validateReferral(
+    input,
+    canEditStaffObservations(actor),
+    now,
+  );
+  if (errors.length) return { ok: false, reason: "invalid", errors };
+  // Seeded referrals keep some values in their older top-level fields;
+  // compare against what the form showed so history stays accurate.
+  const before = referralValues(existing);
+  const next = nextReferral(
+    { ...existing, answers: before },
+    input,
+    actor,
+    now,
+    existing.id,
+  );
+  const referral: FFReferralRecord = {
+    ...next,
+    status: existing.status,
+    submittedDate: existing.submittedDate,
+    menteeId: existing.menteeId,
+  };
+  const current = existing.menteeId
+    ? getFFMentee(existing.menteeId)
+    : undefined;
+  let mentee: FFMentee | undefined;
+  if (current) {
+    const after = referral.answers ?? {};
+    const patch: Partial<FFMentee> = {};
+    for (const [ans, field] of IDENTITY_SYNC) {
+      const v = (after[ans] ?? "").trim();
+      if (v !== (before[ans] ?? "").trim()) patch[field] = v;
+    }
+    if (patch.name) patch.initials = initialsOf(patch.name);
+    if (Object.keys(patch).length)
+      mentee = normalizeMentee({ ...current, ...patch });
+  }
+  const fail = writeState({
+    ...state,
+    referrals: { ...state.referrals, [referral.id]: referral },
+    mentees: mentee
+      ? { ...state.mentees, [mentee.id]: mentee }
+      : state.mentees,
+    constituents: mentee
+      ? constituentsSyncedTo(mentee, now)
+      : state.constituents,
+  });
+  if (fail) return { ok: false, reason: fail };
+  if (mentee) writeBack(mentee);
+  notify();
+  return { ok: true, referral: normalizeReferral(referral) };
 }
 
 /**

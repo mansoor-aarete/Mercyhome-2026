@@ -11,13 +11,15 @@
 // Hidden (non-applicable) questions keep their saved/draft answers; they are
 // only skipped by rendering and validation.
 
-import type {
-  FFDocumentStatus,
-  FFGridRow,
-  FFGuardianIntake,
-  FFMentee,
-  FFSubProgramme,
-  FFYouthIntake,
+import {
+  FF_TRANSPORTATION_OPTIONS,
+  migrateMenteeStage,
+  type FFDocumentStatus,
+  type FFGridRow,
+  type FFGuardianIntake,
+  type FFMentee,
+  type FFSubProgramme,
+  type FFYouthIntake,
 } from "./mockFriendsFirstData";
 
 export type FFProg = "CB" | "WB" | "SB";
@@ -116,13 +118,10 @@ const f = (
 export const isAffirmative = (v: string | undefined) =>
   /^\s*(yes|y)\b/i.test(v ?? "");
 
-// "If yes, when and where?" follows the moving question (CB) or the
-// school-transfer question (SB/WB). It is required only after an
-// affirmative answer to whichever of those applies.
-const moveFollowUpRequired = (a: Answers, prog: FFProg) =>
-  prog === "CB"
-    ? isAffirmative(a.g_planMove)
-    : isAffirmative(a.g_transferSchools);
+// "If yes, when and where?" follows the moving question (CB only) and is
+// required only after an affirmative answer to it (US 20040).
+const moveFollowUpRequired = (a: Answers) =>
+  isAffirmative(a.g_planMove);
 
 // ─── Neighborhood Activity ──────────────────────────────────────────────────
 // The ticket makes this CB picklist mandatory but does not list its choices,
@@ -139,17 +138,14 @@ export const GUARDIAN_GROUPS: QGroup[] = [
     title: "Basic Information",
     items: [
       { kind: "guardianContact" },
-      f(
-        "g_transferSchools",
-        "Do you have plans to transfer schools?",
-        { programs: SB_WB },
-      ),
+      // g_transferSchools was removed (US 20040); saved answers are kept.
       f(
         "g_planMove",
         "Do you have plans to move in the near future?",
         { programs: CB },
       ),
       f("g_moveWhenWhere", "If yes, when and where?", {
+        programs: CB,
         required: moveFollowUpRequired,
         hint: "Required when the answer above is yes.",
       }),
@@ -262,6 +258,20 @@ export const GUARDIAN_GROUPS: QGroup[] = [
           }),
         ],
       },
+      {
+        kind: "prompt",
+        label: "Is he/she having any challenges at home?",
+        programs: SB_WB,
+        fields: [
+          f("g_homeChallenges", "Challenges at Home", {
+            programs: SB_WB,
+          }),
+          f("g_homeChallengesNotes", "Notes", {
+            programs: SB_WB,
+            context: "Challenges at home",
+          }),
+        ],
+      },
     ],
   },
   {
@@ -271,27 +281,28 @@ export const GUARDIAN_GROUPS: QGroup[] = [
       f(
         "g_homeResp",
         "Does he/she have regular responsibilities at home?",
+        { programs: CB },
       ),
       f(
         "g_homeRespWell",
         "How well does he/she do in keeping up with those responsibilities?",
+        { programs: CB },
+      ),
+      f(
+        "g_triggers",
+        "Does the youth have any specific triggers? If so, what helps them calm down?",
       ),
       f(
         "g_rulesHome",
         "How does the youth respond to rules or limits at home?",
+        { programs: CB },
       ),
       f(
         "g_rulesSchool",
         "How does the youth respond to rules or limits at school?",
+        { programs: CB },
       ),
-      f(
-        "g_noHome",
-        'How does the youth respond to being told "No" at home?',
-      ),
-      f(
-        "g_noSchool",
-        'How does the youth respond to being told "No" at school?',
-      ),
+      // g_noHome / g_noSchool were removed (US 20040); saved answers kept.
     ],
   },
   {
@@ -331,8 +342,12 @@ export const GUARDIAN_GROUPS: QGroup[] = [
     id: "g-employment",
     title: "Employment History / Insurance",
     items: [
-      f("g_employed", "Are you currently employed?"),
-      f("g_workType", "What type of work do you do?"),
+      f("g_employed", "Are you currently employed?", {
+        programs: CB,
+      }),
+      f("g_workType", "What type of work do you do?", {
+        programs: CB,
+      }),
       f(
         "g_workWeekends",
         "Do you generally work on weekends?",
@@ -358,21 +373,16 @@ export const GUARDIAN_GROUPS: QGroup[] = [
         "Would your work or school schedule need to be taken into consideration when scheduling outings with the mentor?",
         { programs: CB },
       ),
-      {
-        kind: "prompt",
-        label: "Please explain",
-        fields: [
-          f(
-            "g_pickup",
-            "Is there anyone else permitted to pick your child up from school? If so, who?",
-            { programs: SB_WB },
-          ),
-          f(
-            "g_insurance",
-            "Is your child covered by medical insurance?",
-          ),
-        ],
-      },
+      f(
+        "g_pickup",
+        "Is there anyone else permitted to pick your child up from school? If so, who?",
+        { programs: SB_WB },
+      ),
+      f(
+        "g_insurance",
+        "Is your child covered by medical insurance?",
+        { programs: CB },
+      ),
     ],
   },
   {
@@ -400,22 +410,25 @@ export const GUARDIAN_GROUPS: QGroup[] = [
       },
       f(
         "g_mentalHealthDx",
-        "Does he/she have any mental health diagnoses?",
+        "Does he/she have any undiagnosed or diagnosed mental health conditions?",
       ),
       f(
         "g_everCounselor",
-        "Has your child ever seen a counselor/social worker?",
-        { programs: SB_WB },
+        "Has your child ever seen a counselor/social worker/therapist? Currently?",
+        { programs: CB },
       ),
       f(
         "g_currentCounselor",
-        "Is your child currently seeing a counselor/social worker?",
+        "Is your child currently seeing a counselor/social worker/therapist?",
+        { programs: SB_WB },
       ),
       f(
         "g_counselingFocus",
         "What is/was the focus of counseling?",
       ),
-      f("g_likeCounseling", "Does he/she like it?"),
+      f("g_likeCounseling", "Does he/she like it?", {
+        programs: CB,
+      }),
       f(
         "g_counselingBeneficial",
         "Do you think that it is beneficial?",
@@ -456,13 +469,13 @@ export const GUARDIAN_GROUPS: QGroup[] = [
         addLabel: "Add Hospitalization",
       },
       f(
-        "g_selfHarm",
-        "Has your child had any history of self-harm behaviors?",
+        "g_suicidal",
+        "Has your child had a history of or ongoing suicidal ideation?",
         { programs: CB },
       ),
       f(
-        "g_suicidal",
-        "Has your child had a history of or ongoing suicidal ideation?",
+        "g_selfHarm",
+        "Has your child had any history of self-injury behaviors?",
         { programs: CB },
       ),
       f(
@@ -561,26 +574,37 @@ export const YOUTH_GROUPS: QGroup[] = [
       f(
         "y_subjects",
         "What is your favorite subject? Least favorite?",
+        { programs: CB },
       ),
-      f("y_safeSchool", "Do you feel safe at school?"),
+      f("y_safeSchool", "Do you feel safe at school?", {
+        programs: CB,
+      }),
       f("y_safeSchoolWhy", "Why or why not?", {
+        programs: CB,
         context: "Do you feel safe at school?",
       }),
-      f("y_bullyingAtSchool", "Is there bullying at school?"),
-      f("y_bullied", "Are you bullied?"),
-      f("y_bullyOthers", "Do you bully others?"),
+      // Replaces y_bullyingAtSchool / y_bullied / y_bullyOthers (US 20040);
+      // their saved answers are kept, just not shown.
+      f("y_bullying", "Have you experienced bullying?"),
       f(
         "y_trustedAdult",
         "Tell me about an adult who you can talk with and who you trust.",
+        { programs: CB },
       ),
-      f("y_teachers", "How do you interact with teachers?"),
       f(
-        "y_followDirections",
-        "Are you usually able to follow your teacher's directions?",
+        "y_limitsReact",
+        "When adults set limits or expectations, how do you usually react?",
       ),
-      f("y_groupActivities", "Do you like group activities?", {
-        programs: SB_WB,
-      }),
+      f(
+        "y_workWithAdults",
+        "What helps you work well with teachers, or other adults?",
+      ),
+      // y_teachers / y_followDirections were removed (US 20040).
+      f(
+        "y_groupActivities",
+        "How do you participate in group activities?",
+        { programs: SB_WB },
+      ),
     ],
   },
   {
@@ -588,8 +612,13 @@ export const YOUTH_GROUPS: QGroup[] = [
     title: "Community",
     items: [
       f(
+        "y_differentBackground",
+        "Do you know anyone who is from a different background than you? What have you learned from / about him or her?",
+        { programs: CB },
+      ),
+      f(
         "y_diversityConcerns",
-        "We have mentors from all different backgrounds, races, religions, and sexual orientations. Do you have any concerns about this?",
+        "We have mentors from all different backgrounds, races, religions, and sexual orientations. Are you ok having a mentor that might be different from you? Do you have any preferences about this?",
       ),
       f(
         "y_favoritePlace",
@@ -620,10 +649,6 @@ export const YOUTH_GROUPS: QGroup[] = [
           }),
         ],
       },
-      f(
-        "y_differentBackground",
-        "Do you know anyone who is from a different background than you? What have you learned from/about them?",
-      ),
     ],
   },
   {
@@ -632,13 +657,14 @@ export const YOUTH_GROUPS: QGroup[] = [
     items: [
       f(
         "y_family",
-        "Tell me about your family. What is your favorite thing about your family?",
+        "Tell me about your family. What is your favorite thing about your family? Any family challenges?",
       ),
+      // y_shareFeelings was removed (US 20040); saved answers are kept.
       f(
-        "y_shareFeelings",
-        "Who do you share your thoughts and feelings with?",
+        "y_chores",
+        "What expectations or rules do you have in your family? (Chores, curfew, screen time etc.)",
+        { programs: CB },
       ),
-      f("y_chores", "What are your chores?", { programs: CB }),
     ],
   },
   {
@@ -662,15 +688,13 @@ export const YOUTH_GROUPS: QGroup[] = [
         "What makes a good friend? Do you think you are a good friend?",
       ),
       f("y_goodFriendWhy", "Why or why not?", {
+        programs: CB,
         context: "Do you think you are a good friend?",
       }),
+      // Replaces y_happySad + y_laughWorry (US 20040); saved answers kept.
       f(
-        "y_happySad",
-        "What makes you happy? What makes you sad?",
-      ),
-      f(
-        "y_laughWorry",
-        "What makes you laugh? What worries you?",
+        "y_joyConcerns",
+        "What brings you joy? What concerns or challenges do you have in your life?",
       ),
       f("y_runAway", "Have you ever run away from home?", {
         programs: CB,
@@ -690,7 +714,7 @@ export const YOUTH_GROUPS: QGroup[] = [
       }),
       f(
         "y_hopeful",
-        "Do you feel hopeful about life? What do you hope for in life? What keeps you positive?",
+        "What do you hope for in life? What keeps you positive?",
       ),
       f(
         "y_triggers",
@@ -756,7 +780,6 @@ export const YOUTH_GROUPS: QGroup[] = [
       f(
         "y_hopeMentorLike",
         "What do you hope your mentor will be like?",
-        { programs: CB },
       ),
       f(
         "y_programQuestions",
@@ -1078,16 +1101,25 @@ const TRANSPORT_ALIASES: Record<string, string> = {
   "Self Transportation": "Self-Transportation",
 };
 
+/** True when `v` is one of the current Transportation Source options. A
+ *  value saved from the earlier list is kept in the data but shows blank
+ *  on the record until it is re-picked (US 20040). */
+export const isCurrentTransportation = (v: string) =>
+  (FF_TRANSPORTATION_OPTIONS as readonly string[]).includes(v);
+
 /** Safe defaults for every field the expanded record reads. Older values
- *  are kept; nothing is fabricated or marked complete. */
+ *  are kept; nothing is fabricated or marked complete. Pre-US 20040 stages
+ *  are mapped to the new stages (migrateMenteeStage). */
 export function normalizeMentee(m: FFMentee): FFMentee {
   return {
     ...m,
+    stage: migrateMenteeStage(m.stage),
     transportation:
       TRANSPORT_ALIASES[m.transportation] ??
       m.transportation ??
       "",
     notes: m.notes ?? "",
+    intakeComments: m.intakeComments ?? "",
     guardianIntake: m.guardianIntake
       ? normalizeGuardianIntake(m.guardianIntake)
       : (m.guardianIntake ?? null),

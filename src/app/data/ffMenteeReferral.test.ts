@@ -400,6 +400,10 @@ describe("referral persistence", () => {
     expect(p.mentee.referralSource).toBe("School");
     expect(p.mentee.referralId).toBe(sub.referral.id);
     expect(p.mentee.coordinator).toBe("");
+    // US 20040: new mentees start at Referral Accepted, which stamps the
+    // Promotion Date.
+    expect(p.mentee.stage).toBe("Referral Accepted");
+    expect(p.mentee.promotionDate).toBe("10/21/2026");
     const again = s.promoteFFReferral(sub.referral.id, NOW);
     expect(again.ok && again.existing && again.mentee.id).toBe(
       p.mentee.id,
@@ -435,6 +439,16 @@ describe("referral persistence", () => {
       status: "Active",
       program: "Friends First",
       lastUpdated: "2026-10-21",
+    });
+    // US 20040: also a Community Care Member; name / DOB / sex mapped.
+    expect(mine()[0].additionalRoles).toEqual([
+      "Community Care Member",
+    ]);
+    expect(mine()[0].mentorDetails).toMatchObject({
+      firstName: "Ava",
+      lastName: "Diaz",
+      dob: "05/02/2014",
+      sex: "Female",
     });
     expect(
       CONSTITUENTS.filter((c) => c.id === mine()[0].id),
@@ -538,5 +552,234 @@ describe("referral persistence", () => {
     expect(seeded.referralDate).toBe("");
     expect(seeded.answers).toEqual({});
     expect(seeded.submittedDate).toBe("08/28/2025");
+  });
+});
+
+describe("mentee record › Mentee Referral (US 20040)", () => {
+  async function promoted() {
+    const s = await freshStore();
+    const sub = s.submitFFReferral(cb(), STAFF, NOW);
+    if (!sub.ok) throw new Error();
+    const p = s.promoteFFReferral(sub.referral.id, NOW);
+    if (!p.ok) throw new Error();
+    const { CONSTITUENTS } = await import("./mockConstituents");
+    const con = () =>
+      CONSTITUENTS.find((c) => c.ffMenteeId === p.mentee.id)!;
+    return { s, id: sub.referral.id, mentee: p.mentee, con };
+  }
+  const LATER = new Date(2026, 9, 22, 9, 30);
+
+  it("saves a promoted referral's answers without changing its status", async () => {
+    const { s, id } = await promoted();
+    const historyBefore = (s.getSavedFFReferral(id)!.detailsHistory ?? [])
+      .length;
+    const r = s.updateFFReferralAnswers(
+      { id, ...cb({ contactDetails: "Left a voicemail" }) },
+      STAFF,
+      LATER,
+    );
+    expect(r.ok).toBe(true);
+    const saved = s.getSavedFFReferral(id)!;
+    expect(saved.status).toBe("promoted");
+    expect(saved.submittedDate).toBe("10/21/2026");
+    expect(saved.answers?.contactDetails).toBe("Left a voicemail");
+    const history = saved.detailsHistory ?? [];
+    // Details History keeps recording Contact Details changes.
+    expect(history).toHaveLength(historyBefore + 1);
+    expect(history[history.length - 1].changes).toEqual([
+      {
+        key: "contactDetails",
+        label: "Contact Details",
+        from: "Spoke with counselor",
+        to: "Left a voicemail",
+      },
+    ]);
+  });
+
+  it("copies a changed name, birthdate and sex to the mentee and its constituent", async () => {
+    const { s, id, mentee, con } = await promoted();
+    const r = s.updateFFReferralAnswers(
+      {
+        id,
+        ...cb({
+          candidateName: "Ava Marie Diaz",
+          candidateDob: "06/03/2014",
+          candidateGender: "Male",
+        }),
+      },
+      STAFF,
+      LATER,
+    );
+    expect(r.ok).toBe(true);
+    const m = s.getFFMentee(mentee.id)!;
+    expect(m.name).toBe("Ava Marie Diaz");
+    expect(m.initials).toBe("AM");
+    expect(m.dob).toBe("06/03/2014");
+    expect(m.gender).toBe("Male");
+    expect(con().name).toBe("Ava Marie Diaz");
+    expect(con().mentorDetails).toMatchObject({
+      firstName: "Ava",
+      lastName: "Marie Diaz",
+      dob: "06/03/2014",
+      sex: "Male",
+    });
+    expect(con().lastUpdated).toBe("2026-10-22");
+    // Persisted together.
+    const reloaded = await freshStore();
+    expect(reloaded.getFFMentee(mentee.id)!.name).toBe(
+      "Ava Marie Diaz",
+    );
+  });
+
+  it("never changes the Sub-Program when Recommended Program Type changes", async () => {
+    const { s, id, mentee } = await promoted();
+    const r = s.updateFFReferralAnswers(
+      {
+        id,
+        program: "Work-Based",
+        values: { ...CB_VALUES, candidateGrade: "7" },
+        grids: {},
+      },
+      STAFF,
+      LATER,
+    );
+    expect(r.ok).toBe(true);
+    expect(s.getSavedFFReferral(id)!.recommendedProgram).toBe(
+      "Work-Based",
+    );
+    expect(s.getFFMentee(mentee.id)!.programme).toBe(
+      "Community-Based",
+    );
+  });
+
+  it("keeps a name edited on the mentee when the referral name is unchanged", async () => {
+    const { s, id, mentee } = await promoted();
+    s.updateFFMentee(mentee.id, (m) => ({ ...m, name: "Ava D." }));
+    s.updateFFReferralAnswers(
+      { id, ...cb({ contactDetails: "x" }) },
+      STAFF,
+      LATER,
+    );
+    expect(s.getFFMentee(mentee.id)!.name).toBe("Ava D.");
+  });
+
+  it("validates like Submit and changes nothing when invalid or unsaved", async () => {
+    const { s, id, mentee } = await promoted();
+    const before = store[KEY];
+    const bad = s.updateFFReferralAnswers(
+      { id, ...cb({ candidateName: " " }) },
+      STAFF,
+      LATER,
+    );
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.reason).toBe("invalid");
+    expect(store[KEY]).toBe(before);
+    failWrites = true;
+    const failed = s.updateFFReferralAnswers(
+      { id, ...cb({ candidateName: "Zed" }) },
+      STAFF,
+      LATER,
+    );
+    expect(failed).toEqual({ ok: false, reason: "storage" });
+    expect(s.getFFMentee(mentee.id)!.name).toBe("Ava Diaz");
+  });
+
+  it("refuses Pending and Closed referrals (saveReferral stays Pending-only)", async () => {
+    const s = await freshStore();
+    const d = s.saveFFReferralDraft(cb(), STAFF, NOW);
+    if (!d.ok) throw new Error();
+    expect(
+      s.updateFFReferralAnswers(
+        { id: d.referral.id, ...cb() },
+        STAFF,
+        LATER,
+      ),
+    ).toEqual({ ok: false, reason: "locked" });
+    // And the Pending-only rule still blocks the draft save of a promoted one.
+    const { s: s2, id } = await promoted();
+    expect(s2.saveFFReferralDraft({ id, ...cb() }, STAFF, LATER)).toEqual({
+      ok: false,
+      reason: "locked",
+    });
+  });
+
+  it("a mentee name change on the record reaches its constituent", async () => {
+    const { s, mentee, con } = await promoted();
+    expect(
+      s.updateFFMentee(mentee.id, (m) => ({ ...m, name: "Ava Lee" })),
+    ).toBe(true);
+    expect(con().name).toBe("Ava Lee");
+    expect(con().mentorDetails?.lastName).toBe("Lee");
+  });
+
+  it("older saved mentee constituents gain Community Care Member once, on load", async () => {
+    const { mentee } = await promoted();
+    const data = JSON.parse(store[KEY]);
+    const key = Object.keys(data.constituents)[0];
+    delete data.constituents[key].additionalRoles;
+    store[KEY] = JSON.stringify(data);
+    await freshStore();
+    const { CONSTITUENTS } = await import("./mockConstituents");
+    const c = CONSTITUENTS.find((x) => x.ffMenteeId === mentee.id)!;
+    expect(c.additionalRoles).toEqual(["Community Care Member"]);
+    // A later save persists it without adding it twice.
+    const t = await import("./ffMenteeStore");
+    t.updateFFMentee(mentee.id, (m) => ({ ...m, notes: "n" }));
+    await freshStore();
+    const { CONSTITUENTS: again } = await import("./mockConstituents");
+    expect(
+      again.find((x) => x.ffMenteeId === mentee.id)!.additionalRoles,
+    ).toEqual(["Community Care Member"]);
+  });
+});
+
+describe("seeded mentees' constituents (US 20040)", () => {
+  it("every seeded mentee has one constituent with both roles and its details", async () => {
+    const s = await freshStore();
+    const { CONSTITUENTS } = await import("./mockConstituents");
+    const { MOCK_FF_MENTEES } = await import("./mockFriendsFirstData");
+    const aiden = CONSTITUENTS.find((c) => c.ffMenteeId === "MT-101")!;
+    expect(aiden).toMatchObject({
+      id: 91101,
+      name: "Aiden Torres",
+      type: "Individual",
+      role: "Friends First Mentee",
+      status: "Active",
+      program: "Friends First",
+      lastUpdated: "2025-08-28",
+    });
+    expect(aiden.additionalRoles).toEqual(["Community Care Member"]);
+    expect(aiden.mentorDetails).toMatchObject({
+      firstName: "Aiden",
+      lastName: "Torres",
+      dob: "03/15/2013",
+      sex: "Male",
+    });
+    for (const m of MOCK_FF_MENTEES.filter((x) => /^MT-1dd$/.test(x.id)))
+      expect(
+        CONSTITUENTS.filter((c) => c.ffMenteeId === m.id),
+      ).toHaveLength(1);
+    // Ids stay unique, and a new one is generated above them.
+    const ids = CONSTITUENTS.map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const sub = s.submitFFReferral(cb(), STAFF, NOW);
+    if (!sub.ok) throw new Error();
+    const p = s.promoteFFReferral(sub.referral.id, NOW);
+    if (!p.ok) throw new Error();
+    const created = CONSTITUENTS.find((c) => c.ffMenteeId === p.mentee.id)!;
+    expect(created.id).toBeGreaterThan(91108);
+  });
+
+  it("a seeded mentee's rename is saved to its constituent and survives reload", async () => {
+    const s = await freshStore();
+    expect(
+      s.updateFFMentee("MT-101", (m) => ({ ...m, name: "Aiden T. Torres" })),
+    ).toBe(true);
+    await freshStore();
+    const { CONSTITUENTS } = await import("./mockConstituents");
+    const c = CONSTITUENTS.filter((x) => x.ffMenteeId === "MT-101");
+    expect(c).toHaveLength(1);
+    expect(c[0].id).toBe(91101);
+    expect(c[0].name).toBe("Aiden T. Torres");
   });
 });

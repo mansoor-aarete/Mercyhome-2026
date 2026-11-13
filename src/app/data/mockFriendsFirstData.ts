@@ -145,15 +145,14 @@ export const FF_STATUS_TO_STAGE: Record<
 
 // ─── Mentee pipeline ────────────────────────────────────────────────────────
 
+// US 20040: the six mentee pipeline stages.
 export const FF_MENTEE_STAGES = [
-  "Referral Received",
-  "Under Review",
+  "Referral Accepted",
   "Intake Scheduled",
-  "Guardian Intake Complete",
-  "Youth Intake Complete",
+  "Intake Complete",
   "Ready for Match",
   "Matched",
-  "Active",
+  "Closed",
 ] as const;
 export type FFMenteeStage = (typeof FF_MENTEE_STAGES)[number];
 
@@ -161,15 +160,32 @@ export const FF_MENTEE_STAGE_BADGE_VARIANT: Record<
   FFMenteeStage,
   BadgeVariant
 > = {
-  "Referral Received": "info",
-  "Under Review": "warning",
+  "Referral Accepted": "info",
   "Intake Scheduled": "accent",
-  "Guardian Intake Complete": "success",
-  "Youth Intake Complete": "success",
+  "Intake Complete": "success",
   "Ready for Match": "success",
   Matched: "accent",
-  Active: "success",
+  Closed: "neutral",
 };
+
+/** Stages used before US 20040 → their new stage. The single place saved
+ *  and seeded mentees are migrated from (see normalizeMentee). */
+export const FF_MENTEE_LEGACY_STAGE_MAP: Readonly<
+  Record<string, FFMenteeStage>
+> = {
+  "Referral Received": "Referral Accepted",
+  "Under Review": "Referral Accepted",
+  "Guardian Intake Complete": "Intake Complete",
+  "Youth Intake Complete": "Intake Complete",
+  Active: "Matched",
+};
+
+/** A current stage as-is; an older stage mapped to its new stage. Any other
+ *  value is returned unchanged (never guessed). */
+export function migrateMenteeStage(stage: string): FFMenteeStage {
+  return (FF_MENTEE_LEGACY_STAGE_MAP[stage] ??
+    stage) as FFMenteeStage;
+}
 
 // ─── Mentor: application details / profile / matching preferences ─────────
 
@@ -1147,14 +1163,12 @@ export function defaultFFAttendance(
 
 // ─── Mentee record ──────────────────────────────────────────────────────────
 
+// US 20040. Values saved from the earlier list stay in the data but show
+// blank on the record, so they must be re-picked.
 export const FF_TRANSPORTATION_OPTIONS = [
-  "Parent / Guardian",
-  "Self-Transportation",
-  "Public Transportation",
-  "School Transportation",
-  "Mentor Transportation",
-  "Transportation Assistance Required",
-  "Other",
+  "Mentor transports in car",
+  "Mentor accompanies in Uber/Taxi",
+  "Mentor accompanies on public transit",
 ] as const;
 
 // Youth Availability is stored as "Day|Time" keys (e.g. "Mon|Afternoon") —
@@ -1296,8 +1310,9 @@ export interface FFMentee {
   gender: string;
   programme: FFSubProgramme;
   stage: FFMenteeStage;
-  /** MM/DD/YYYY — set when the mentee is moved to Ready for Match. Shown on
-   * Mentee Search only; null until the mentee first reaches that stage. */
+  /** MM/DD/YYYY — set when the mentee first reaches Referral Accepted
+   * (including creation from a submitted referral; US 20040). Shown on
+   * Mentee Search only; an existing date is never overwritten. */
   promotionDate: string | null;
   /** Linked Mentee Referral record, when the mentee came from one. */
   referralId?: string | null;
@@ -1308,9 +1323,11 @@ export interface FFMentee {
   intakeScheduledDate: string | null;
   guardianIntakeDate: string | null;
   youthIntakeDate: string | null;
-  /** Mentee Process "Comments" (mandatory). New referrals seed it from the
-   *  referral's staff recommendation. */
+  /** Mentee Process "Notes" (optional long text; was the mandatory
+   *  "Comments"). New referrals seed it from the staff recommendation. */
   notes: string;
+  /** Mentee Process › Schedule Intake "Comments" (optional; US 20040). */
+  intakeComments?: string;
   guardianIntake?: FFGuardianIntake | null;
   youthIntake?: FFYouthIntake | null;
   /** Temporarily unavailable for new matches. Independent of `stage`. */
@@ -1424,7 +1441,7 @@ export const MOCK_FF_MENTEES: FFMentee[] = [
     dob: "11/08/2011",
     gender: "Male",
     programme: "School-Based",
-    stage: "Youth Intake Complete",
+    stage: "Intake Complete",
     promotionDate: null,
     referralSource: "Court",
     transportation: "Public Transportation",
@@ -1469,7 +1486,7 @@ export const MOCK_FF_MENTEES: FFMentee[] = [
     dob: "02/14/2014",
     gender: "Female",
     programme: "Community-Based",
-    stage: "Guardian Intake Complete",
+    stage: "Intake Complete",
     promotionDate: null,
     referralSource: "School",
     transportation: "School Transportation",
@@ -1559,7 +1576,7 @@ export const MOCK_FF_MENTEES: FFMentee[] = [
     dob: "05/19/2013",
     gender: "Female",
     programme: "School-Based",
-    stage: "Under Review",
+    stage: "Referral Accepted",
     promotionDate: null,
     referralSource: "DCFS",
     transportation: "Parent / Guardian",
@@ -1602,7 +1619,7 @@ export const MOCK_FF_MENTEES: FFMentee[] = [
     dob: "12/01/2011",
     gender: "Male",
     programme: "Work-Based",
-    stage: "Referral Received",
+    stage: "Referral Accepted",
     promotionDate: null,
     referralSource: "Court",
     transportation: "Public Transportation",
@@ -1822,6 +1839,42 @@ export const MOCK_FF_REFERRALS: FFReferralRecord[] = [
     recommendedProgram: "Community-Based",
   },
 ];
+
+// ─── Seeded Document Checklist progress (US 20040 prototype data) ──────────
+// So the Document Checklist and the mentee's General › Documents show
+// realistic progress, each seeded mentee's checklist follows its own
+// recorded dates: the Release of Information with the referral (submitted
+// date), the guardian forms at the guardian intake, the Mentee Profile at the
+// youth intake. Ids match FF_MENTEE_DOCUMENTS (ffMenteeIntake). A mentee that
+// already has checklist data keeps it.
+for (const m of MOCK_FF_MENTEES) {
+  if (m.documents) continue;
+  const cb = m.programme === "Community-Based";
+  const docs: Record<string, FFDocumentStatus> = {};
+  const done = (ids: string[], date: string | null | undefined) => {
+    if (date)
+      for (const id of ids) docs[id] = { complete: true, updatedAt: date };
+  };
+  done(
+    [cb ? "roi" : "roi-school"],
+    MOCK_FF_REFERRALS.find((r) => r.id === m.referralId)?.submittedDate,
+  );
+  done(
+    [
+      "activity-release",
+      "client-rights",
+      "emergency-medical",
+      "publicity-release",
+      "legal-guardianship",
+      ...(cb
+        ? ["guardian-photo-id", "birth-certificate"]
+        : ["roi-mentor", "phone-policy"]),
+    ],
+    m.guardianIntakeDate,
+  );
+  done(["mentee-profile"], m.youthIntakeDate);
+  m.documents = docs;
+}
 
 export function getFFMenteeById(
   id: string,

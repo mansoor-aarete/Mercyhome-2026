@@ -6,16 +6,32 @@
 // Detail Overview); Save is enabled once something changes.
 // Saved values go through ffMenteeStore, so they persist across refresh and
 // show up on Mentee Search / Mentor Match.
+// US 20040 layout: header (Name · Program · Sub-Program · Stage ·
+// Coordinator · Inactive toggle); left nav General (the mentee's
+// constituent views, as on a Community Care Member profile) · Mentee
+// Referral (the shared US 20002 form) · Mentee Process · Intake – Guardian ·
+// Intake – Youth.
 
 import { useEffect, useState } from "react";
-import { ChevronRight, User } from "@/app/lib/lucide-icons";
+import {
+  ChevronRight,
+  ClipboardList,
+  User,
+} from "@/app/lib/lucide-icons";
 import { toast } from "sonner";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { Textarea } from "./ui/textarea";
 import { Checkbox } from "./ui/checkbox";
+import { EmptyState } from "./ui/empty-state";
 import { Avatar, AvatarFallback } from "./ui/avatar";
-import { SideNav, SideNavItem } from "./ui/side-nav";
+import {
+  SideNav,
+  SideNavGroup,
+  SideNavItem,
+  SideNavSubItem,
+} from "./ui/side-nav";
 import { Stepper } from "./ui/stepper";
 import { DateInput } from "./ui/date-input";
 import {
@@ -52,10 +68,13 @@ import {
   ffAvailabilityKey,
 } from "../data/mockFriendsFirstData";
 import {
+  getFFMentee,
   getFFReferral,
+  isFFStoreUnreadable,
   listFFReferrals,
   setFFMenteeStage,
   updateFFMentee,
+  updateFFReferralAnswers,
   useFFMentee,
 } from "../data/ffMenteeStore";
 import { formatPhone, isCompletePhone } from "../lib/phone";
@@ -66,12 +85,23 @@ import {
   type QGroup,
   documentCompletion,
   enteredRows,
+  isCurrentTransportation,
   normalizeGuardianIntake,
   normalizeYouthIntake,
   parseCalendarDate,
   questionnaireCompletion,
   validateQuestionnaire,
 } from "../data/ffMenteeIntake";
+import {
+  validateReferral,
+  type RefError,
+  type RefTab,
+} from "../data/ffReferralDefinitions";
+import {
+  FF_REFERRAL_PERSONAS,
+  canEditStaffObservations,
+} from "../data/ffReferralPermissions";
+import { CONSTITUENTS } from "../data/mockConstituents";
 import {
   GroupSection,
   IntakeQuestionnaire,
@@ -81,15 +111,48 @@ import {
 import { IntakeConnections } from "./ff-mentee/IntakeConnections";
 import { MenteeInactiveToggle } from "./ff-mentee/MenteeInactiveToggle";
 import { MenteeDocumentChecklist } from "./ff-mentee/MenteeDocumentChecklist";
+import {
+  MenteeReferralFields,
+  REFERRAL_FAILURE_TEXT,
+  referralFormOf,
+  useFocusAfterRender,
+  type ReferralFormValues,
+} from "./ff-mentee/MenteeReferralFields";
+import {
+  OrgConnectionsView,
+  OrgConstituentRolesView,
+  OrgRelationshipsView,
+  OrgconstituentDetailsView,
+  mentorContactSeed,
+} from "./pages/OrganizationConstituentDetailPage";
+import { ConstituentContactView } from "./admissions/ConstituentContactView";
+import { DocumentsSection } from "./admissions/DocumentsSection";
 
 const BORDER = "1px solid var(--slds-g-color-border-base-1)";
 
+/** General: the constituent views a Community Care Member profile shows. */
+const GENERAL_VIEWS = [
+  { id: "details", label: "Constituent Details" },
+  { id: "contact", label: "Contact" },
+  { id: "roles", label: "Constituent Roles" },
+  { id: "relationships", label: "Relationships" },
+  { id: "connections", label: "Connections" },
+  { id: "documents", label: "Documents" },
+] as const;
+type GeneralViewId = (typeof GENERAL_VIEWS)[number]["id"];
+
 const SECTION_TABS = [
+  { id: "referral", label: "Mentee Referral" },
   { id: "process", label: "Mentee Process" },
   { id: "guardian", label: "Intake – Guardian" },
   { id: "youth", label: "Intake – Youth" },
 ] as const;
-type SectionId = (typeof SECTION_TABS)[number]["id"];
+type SectionId =
+  | "general"
+  | (typeof SECTION_TABS)[number]["id"];
+
+/** Referral edits run as Friends First staff, as in the referral modal. */
+const REFERRAL_ACTOR = FF_REFERRAL_PERSONAS["ff-staff"];
 
 const REQUIRED = "Required";
 
@@ -220,15 +283,22 @@ interface ProcessDraft {
   programme: FFSubProgramme | "";
   transportation: string;
   referralId: string;
-  /** "Comments" — backed by the existing `notes` field (new referrals seed
-   *  it from the staff recommendation), so nothing is duplicated or lost. */
+  /** "Notes" (optional) — the existing `notes` field (new referrals seed it
+   *  from the staff recommendation); it was the earlier "Comments". */
   notes: string;
+  /** Schedule Intake "Comments" (optional, US 20040). */
+  intakeComments: string;
 }
 const processDraft = (m: FFMentee): ProcessDraft => ({
   programme: m.programme,
-  transportation: m.transportation,
+  // A value from the earlier option list shows blank (must be re-picked);
+  // the saved value is only replaced when the section is saved.
+  transportation: isCurrentTransportation(m.transportation)
+    ? m.transportation
+    : "",
   referralId: m.referralId ?? "",
   notes: m.notes,
+  intakeComments: m.intakeComments ?? "",
 });
 
 const referralLabel = (rf: FFReferralRecord) =>
@@ -318,10 +388,50 @@ export function FriendsFirstMenteeRecord({
   const mentee = useFFMentee(menteeId)!;
   const [activeSection, setActiveSection] =
     useState<SectionId>("process");
+  const [generalView, setGeneralView] =
+    useState<GeneralViewId>("details");
+  const [generalExpanded, setGeneralExpanded] = useState(false);
   const stageIdx = FF_MENTEE_STAGES.indexOf(mentee.stage);
   // Referral Source lookup options: every saved Mentee Referral record.
   const referrals = listFFReferrals();
   const linkedReferral = getFFReferral(mentee.referralId);
+  // The mentee's own Constituent record (created when its referral was
+  // submitted); older mock mentees have none.
+  const constituent = CONSTITUENTS.find(
+    (c) => c.ffMenteeId === mentee.id,
+  );
+
+  // ── Mentee Referral (US 20040) ──
+  // Draft kept here (not in a child) so switching sections keeps it; it is
+  // re-read when a different referral becomes linked.
+  const canStaff = canEditStaffObservations(REFERRAL_ACTOR);
+  const [refFor, setRefFor] = useState(linkedReferral?.id ?? null);
+  const [refForm, setRefForm] = useState<ReferralFormValues | null>(
+    () => (linkedReferral ? referralFormOf(linkedReferral) : null),
+  );
+  const [refErrors, setRefErrors] = useState<RefError[]>([]);
+  const [refTab, setRefTab] = useState<RefTab>("general");
+  const focusRefField = useFocusAfterRender(refTab);
+  if ((linkedReferral?.id ?? null) !== refFor) {
+    setRefFor(linkedReferral?.id ?? null);
+    setRefForm(
+      linkedReferral ? referralFormOf(linkedReferral) : null,
+    );
+    setRefErrors([]);
+  }
+  const refDirty =
+    !!refForm &&
+    !!linkedReferral &&
+    JSON.stringify(refForm) !==
+      JSON.stringify(referralFormOf(linkedReferral));
+  const selectRefError = (e: RefError) => {
+    if (e.tab) setRefTab(e.tab);
+    focusRefField(e.id);
+  };
+  const showRefErrors = (es: RefError[]) => {
+    setRefErrors(es);
+    selectRefError(es[0]);
+  };
 
   // Each section keeps its own draft, so switching tabs never clears
   // unsaved edits and saving one section never resets another.
@@ -365,13 +475,47 @@ export function FriendsFirstMenteeRecord({
     });
   };
 
+  // ── Mentee Referral ──
+  // Same mandatory checks as Submit; the referral keeps its status. A
+  // changed Mentee Name / Birthdate / Sex also updates the mentee and its
+  // constituent (in the store, same write).
+  const saveReferral = () => {
+    if (!refForm || !linkedReferral) return;
+    const es = validateReferral(refForm, canStaff);
+    if (es.length) return showRefErrors(es);
+    const before = { name: mentee.name, dob: mentee.dob };
+    const res = updateFFReferralAnswers(
+      { id: linkedReferral.id, ...refForm },
+      REFERRAL_ACTOR,
+    );
+    if (!res.ok) {
+      if (res.errors?.length) return showRefErrors(res.errors);
+      toast.error("Mentee referral not saved", {
+        description: REFERRAL_FAILURE_TEXT[res.reason],
+      });
+      return;
+    }
+    setRefErrors([]);
+    setRefForm(referralFormOf(res.referral));
+    // Youth Name / DOB on Intake – Youth show the mentee's own name and DOB:
+    // follow the new values unless they have unsaved edits there.
+    const after = getFFMentee(mentee.id);
+    if (after)
+      setYouth((y) => ({
+        ...y,
+        youthName:
+          y.youthName === before.name ? after.name : y.youthName,
+        dob: y.dob === before.dob ? after.dob : y.dob,
+      }));
+    toast.success("Mentee referral saved");
+  };
+
   // ── Mentee Process ──
   const saveProcess = () => {
     const e: ErrorMap = {};
     if (!process.programme) e["mp-subprogram"] = REQUIRED;
     if (!process.transportation)
       e["mp-transportation"] = REQUIRED;
-    if (isBlank(process.notes)) e["mp-comments"] = REQUIRED;
     setProcessErrors(e);
     if (Object.keys(e).length) {
       focusFirstError(e);
@@ -383,6 +527,7 @@ export function FriendsFirstMenteeRecord({
       transportation: process.transportation,
       referralId: process.referralId || null,
       notes: process.notes.trim(),
+      intakeComments: process.intakeComments.trim(),
     }));
     savedToast(ok, "Mentee process saved");
   };
@@ -903,34 +1048,41 @@ export function FriendsFirstMenteeRecord({
                 <span className="text-[#c9c7c5]">•</span>
                 <span className="flex items-center gap-1">
                   <User className="h-3.5 w-3.5 shrink-0" />
-                  Coordinator: {mentee.coordinator}
+                  Coordinator: {mentee.coordinator || "—"}
                 </span>
               </div>
             </div>
           </div>
 
-          <Select
-            value={mentee.stage}
-            onValueChange={(v) =>
-              changeStage(v as FFMenteeStage)
-            }
-          >
-            <SelectTrigger
-              surface="base"
-              className="h-9 rounded-full text-[13px] shadow-none w-[220px]"
-              style={{ border: BORDER }}
-              aria-label="Pipeline stage"
+          <div className="flex items-start gap-6 flex-wrap">
+            {/* Inactive (US 20040): moved here from Mentee Process as-is;
+                it never changes the stage. */}
+            <div className="max-w-[280px]">
+              <MenteeInactiveToggle mentee={mentee} />
+            </div>
+            <Select
+              value={mentee.stage}
+              onValueChange={(v) =>
+                changeStage(v as FFMenteeStage)
+              }
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {FF_MENTEE_STAGES.map((s) => (
-                <SelectItem key={s} value={s}>
-                  {s}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              <SelectTrigger
+                surface="base"
+                className="h-9 rounded-full text-[13px] shadow-none w-[220px]"
+                style={{ border: BORDER }}
+                aria-label="Pipeline stage"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {FF_MENTEE_STAGES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {s}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
         <div className="mt-6">
@@ -977,6 +1129,28 @@ export function FriendsFirstMenteeRecord({
         <div className="flex h-full">
           <SideNav className="w-64 shrink-0 overflow-y-auto border-0 border-r">
             <div className="py-2">
+              <SideNavGroup
+                label="General"
+                active={activeSection === "general"}
+                expanded={generalExpanded}
+                onClick={() => setGeneralExpanded((x) => !x)}
+              >
+                {GENERAL_VIEWS.map((v) => (
+                  <SideNavSubItem
+                    key={v.id}
+                    active={
+                      activeSection === "general" &&
+                      generalView === v.id
+                    }
+                    onClick={() => {
+                      setActiveSection("general");
+                      setGeneralView(v.id);
+                    }}
+                  >
+                    {v.label}
+                  </SideNavSubItem>
+                ))}
+              </SideNavGroup>
               {SECTION_TABS.map((tab) => (
                 <SideNavItem
                   key={tab.id}
@@ -1001,6 +1175,96 @@ export function FriendsFirstMenteeRecord({
                   "var(--slds-g-color-background-base)",
               }}
             >
+              {activeSection === "general" &&
+                (constituent ? (
+                  // The same views a Community Care Member profile shows
+                  // for General, for this mentee's own constituent.
+                  <div className="p-4 sm:p-6">
+                    {generalView === "details" && (
+                      <OrgconstituentDetailsView
+                        key={constituent.id}
+                        constituent={constituent}
+                      />
+                    )}
+                    {generalView === "contact" && (
+                      <ConstituentContactView
+                        key={constituent.id}
+                        seed={mentorContactSeed(constituent)}
+                      />
+                    )}
+                    {generalView === "roles" && (
+                      <OrgConstituentRolesView
+                        key={constituent.id}
+                        constituent={constituent}
+                      />
+                    )}
+                    {generalView === "relationships" && (
+                      <OrgRelationshipsView
+                        key={constituent.id}
+                        constituent={constituent}
+                      />
+                    )}
+                    {generalView === "connections" && (
+                      <OrgConnectionsView
+                        key={constituent.id}
+                        constituent={constituent}
+                      />
+                    )}
+                    {generalView === "documents" && (
+                      <DocumentsSection
+                        key={constituent.id}
+                        ownerId={String(constituent.id)}
+                        ownerName={constituent.name}
+                        scoped
+                      />
+                    )}
+                  </div>
+                ) : (
+                  <div className="p-6">
+                    <EmptyState
+                      icon={User}
+                      title="No constituent record is linked to this mentee."
+                      description="A constituent record is created when a Mentee Referral is submitted."
+                    />
+                  </div>
+                ))}
+
+              {activeSection === "referral" &&
+                (linkedReferral && refForm ? (
+                  <>
+                    <MenteeReferralFields
+                      form={refForm}
+                      onFormChange={(update) =>
+                        setRefForm((f) => (f ? update(f) : f))
+                      }
+                      errors={refErrors}
+                      onErrorsChange={setRefErrors}
+                      tab={refTab}
+                      onTabChange={setRefTab}
+                      onErrorSelect={selectRefError}
+                      locked={false}
+                      canStaff={canStaff}
+                      history={linkedReferral.detailsHistory ?? []}
+                      unreadable={isFFStoreUnreadable()}
+                      errorAction="saved"
+                    />
+                    {saveBar({
+                      onSave: saveReferral,
+                      dirty: refDirty,
+                      errors: Object.fromEntries(
+                        refErrors.map((e) => [e.id, e.message]),
+                      ),
+                    })}
+                  </>
+                ) : (
+                  <div className="p-6">
+                    <EmptyState
+                      icon={ClipboardList}
+                      title="No referral is linked to this mentee."
+                    />
+                  </div>
+                ))}
+
               {activeSection === "process" && (
                 <>
                   <Section title="Mentee Process" first>
@@ -1035,6 +1299,23 @@ export function FriendsFirstMenteeRecord({
                           processErrors["mp-transportation"]
                         }
                       />
+                      <div className="sm:col-span-2">
+                        <FieldLabel htmlFor="mp-notes">
+                          Notes
+                        </FieldLabel>
+                        <Textarea
+                          id="mp-notes"
+                          size="md"
+                          rows={3}
+                          value={process.notes}
+                          onChange={(e) =>
+                            setProcess((p) => ({
+                              ...p,
+                              notes: e.target.value,
+                            }))
+                          }
+                        />
+                      </div>
                     </div>
                   </Section>
 
@@ -1142,34 +1423,23 @@ export function FriendsFirstMenteeRecord({
                         referral={linkedReferral}
                       />
                       <div>
-                        <FieldLabel
-                          htmlFor="mp-comments"
-                          required
-                        >
+                        <FieldLabel htmlFor="mp-intake-comments">
                           Comments
                         </FieldLabel>
                         <Input
                           surface="base"
-                          id="mp-comments"
+                          id="mp-intake-comments"
                           className={inputCls}
-                          value={process.notes}
-                          {...err(processErrors, "mp-comments")}
+                          value={process.intakeComments}
                           onChange={(e) =>
                             setProcess((p) => ({
                               ...p,
-                              notes: e.target.value,
+                              intakeComments: e.target.value,
                             }))
                           }
                         />
-                        <ErrMsg
-                          id="mp-comments"
-                          msg={processErrors["mp-comments"]}
-                        />
                       </div>
                     </div>
-                  </Section>
-                  <Section title="Availability for Matching">
-                    <MenteeInactiveToggle mentee={mentee} />
                   </Section>
                   {saveBar({
                     onSave: saveProcess,

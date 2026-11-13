@@ -79,14 +79,11 @@ export function approvedMentors(): FFMentor[] {
   return MOCK_FF_MENTORS.filter((m) => m.status === "approved");
 }
 
-/** Existing readiness baseline: stage Ready for Match, Matched or Active.
+/** Existing readiness baseline: stage Ready for Match or Matched (the old
+ *  "Active" stage is now Matched, US 20040, so the set is unchanged).
  *  (The ticket does not define "approved"; this is the prototype rule.) */
 export function isMenteeReady(m: FFMentee): boolean {
-  return (
-    m.stage === "Ready for Match" ||
-    m.stage === "Matched" ||
-    m.stage === "Active"
-  );
+  return m.stage === "Ready for Match" || m.stage === "Matched";
 }
 
 /** Ready and not Inactive (US 20040) — may receive a new match. */

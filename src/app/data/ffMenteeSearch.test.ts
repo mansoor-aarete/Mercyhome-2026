@@ -13,7 +13,7 @@ const mentee = (o: Partial<FFMentee>): FFMentee =>
     dob: "04/10/2015",
     gender: "Female",
     programme: "Community-Based",
-    stage: "Active",
+    stage: "Matched",
     promotionDate: "09/01/2026",
     referralId: "R-1",
     referralSource: "",
@@ -43,18 +43,18 @@ const referral = (
 const today = new Date(2026, 9, 22);
 
 describe("buildMenteeSearchRows", () => {
-  it("shows Active-stage mentees and excludes only the Inactive flag, once per id", () => {
+  it("shows Matched-stage mentees and excludes only the Inactive flag, once per id", () => {
     const rows = buildMenteeSearchRows(
       [
-        mentee({ id: "A", stage: "Active" }),
-        mentee({ id: "B", stage: "Active", inactive: true }),
+        mentee({ id: "A", stage: "Matched" }),
+        mentee({ id: "B", stage: "Matched", inactive: true }),
         mentee({ id: "A", stage: "Matched" }),
       ],
       [referral({})],
       today,
     );
     expect(rows.map((r) => `${r.id}:${r.stage}`)).toEqual([
-      "A:Active",
+      "A:Matched",
     ]);
   });
   it("maps youth fields from the linked referral and keeps dates separate", () => {

@@ -73,9 +73,9 @@ const save = (data: {
   );
 // A stage different from the cloned fixture's own, so a save is a real change.
 const otherStage =
-  seedBefore.stage === "Under Review"
+  seedBefore.stage === "Referral Accepted"
     ? "Intake Scheduled"
-    : "Under Review";
+    : "Referral Accepted";
 const names = () =>
   MOCK_FF_MENTEES.map((m) => m.id)
     .sort()
@@ -182,7 +182,7 @@ describe("Refresh from storage", () => {
       save({
         mentees: {
           "RT-E": clone("RT-E", {
-            stage: "Under Review",
+            stage: "Referral Accepted",
             notes: "original",
           }),
         },

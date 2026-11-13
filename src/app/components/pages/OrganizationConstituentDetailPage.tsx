@@ -80,6 +80,10 @@ import { PostSecondaryOptionsView } from "../admissions/PostSecondaryOptionsView
 import { CommunityReferralGeneralView } from "../admissions/CommunityReferralGeneralView";
 import { Constituent, hasRole } from "../../data/mockConstituents";
 import {
+  menteeConnectionsFor,
+  menteeRelationshipsFor,
+} from "../../data/ffMenteeProfileSeed";
+import {
   CommunityCareSection,
   discardCommunityCareNotes,
   saveCommunityCareNotes,
@@ -1711,15 +1715,19 @@ export function OrgConstituentRolesView({
 }: {
   constituent: Constituent;
 }) {
-  const [roles, setRoles] = useState<OrgRole[]>([
-    {
-      id: "1",
-      role: constituent.role,
-      startDate: constituent.startDate ?? "—",
-      endDate: "—",
-      status: "Active",
-    },
-  ]);
+  // The main role, then any additional roles the record holds (e.g. a
+  // Friends First Mentee who is also a Community Care Member, US 20040).
+  const [roles, setRoles] = useState<OrgRole[]>(() =>
+    [constituent.role, ...(constituent.additionalRoles ?? [])].map(
+      (role, i) => ({
+        id: String(i + 1),
+        role,
+        startDate: constituent.startDate ?? "—",
+        endDate: "—",
+        status: "Active" as const,
+      }),
+    ),
+  );
   const [addOpen, setAddOpen] = useState(false);
   const [newRole, setNewRole] = useState("");
   const [newStart, setNewStart] = useState("");
@@ -2648,9 +2656,17 @@ export function OrgRelationshipsView({
   constituent: Constituent;
 }) {
   const navigate = useNavigate();
-  const seedRels = MOCK_ORG_RELATIONSHIPS.filter(
-    (r) => r.orgId === constituent.id,
-  );
+  // Friends First mentees also start with their guardian, coordinator and
+  // mentors (US 20040); other constituents get no extra rows.
+  const seedRels: OrgRelRecord[] = [
+    ...MOCK_ORG_RELATIONSHIPS.filter(
+      (r) => r.orgId === constituent.id,
+    ),
+    ...menteeRelationshipsFor(constituent).map((r) => ({
+      ...r,
+      orgId: constituent.id,
+    })),
+  ];
 
   const [records, setRecords] =
     useState<OrgRelRecord[]>(seedRels);
@@ -3920,9 +3936,13 @@ export function OrgConnectionsView({
 }: {
   constituent: Constituent;
 }) {
-  const seedConns = MOCK_ORG_CONNECTIONS.filter(
-    (c) => c.orgId === constituent.id,
-  ).map(({ orgId: _o, ...rest }) => rest);
+  const seedConns: OrgConnRecord[] = [
+    ...MOCK_ORG_CONNECTIONS.filter(
+      (c) => c.orgId === constituent.id,
+    ).map(({ orgId: _o, ...rest }) => rest),
+    // Friends First mentees: their intake meetings (US 20040).
+    ...menteeConnectionsFor(constituent),
+  ];
   // Community Referral Organization: only Outreach, Collaborative Event and
   // Receive a Referral are offered (Create + filter).
   const isCommunityReferralOrg =

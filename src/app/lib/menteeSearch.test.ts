@@ -16,7 +16,7 @@ const mk = (o: Partial<MenteeSearchRow>): MenteeSearchRow => ({
   initials: "TY",
   gender: "Male",
   subProgramme: "Community-Based",
-  stage: "Referral Received",
+  stage: "Referral Accepted",
   location: "",
   age: null,
   interests: [],
@@ -34,7 +34,7 @@ const rows = [
     name: "Ana María Ruiz",
     gender: "Female",
     age: 5,
-    stage: "Active",
+    stage: "Intake Complete",
     subProgramme: "Work-Based",
     interests: ["Chess"],
   }),
@@ -119,9 +119,9 @@ describe("filters", () => {
     expect(ids({ name: "ZZZ" })).toBe("");
   });
   it("OR within a filter, AND across filters", () => {
-    expect(ids({ stages: ["Active", "Matched"] })).toBe("1,2");
+    expect(ids({ stages: ["Intake Complete", "Matched"] })).toBe("1,2");
     expect(
-      ids({ stages: ["Active", "Matched"], genders: ["Male"] }),
+      ids({ stages: ["Intake Complete", "Matched"], genders: ["Male"] }),
     ).toBe("2");
     expect(
       ids({ subProgrammes: ["Work-Based", "School-Based"] }),

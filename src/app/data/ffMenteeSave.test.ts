@@ -52,9 +52,9 @@ describe("ordinary mentee saves are all-or-nothing", () => {
     original = getFFMentee(ID)!;
     originalNotes = original.notes;
     nextStage =
-      original.stage === "Under Review"
+      original.stage === "Referral Accepted"
         ? "Intake Scheduled"
-        : "Under Review";
+        : "Referral Accepted";
   });
   afterEach(() => vi.restoreAllMocks());
 
