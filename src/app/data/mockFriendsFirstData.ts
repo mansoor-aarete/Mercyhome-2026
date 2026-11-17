@@ -1324,7 +1324,7 @@ export interface FFMentee {
   guardianIntakeDate: string | null;
   youthIntakeDate: string | null;
   /** Mentee Process "Notes" (optional long text; was the mandatory
-   *  "Comments"). New referrals seed it from the staff recommendation. */
+   *  "Comments"). Starts empty for new referrals. */
   notes: string;
   /** Mentee Process › Schedule Intake "Comments" (optional; US 20040). */
   intakeComments?: string;

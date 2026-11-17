@@ -1,9 +1,10 @@
 // Friends First Mentee Referral form body (US 20002), shared by the referral
 // modal (MenteeReferralDialog, US 20236) and the mentee record's Mentee
 // Referral section (US 20040). Extracted as-is from the modal: program
-// toggle, Staff Recommendation, General / Referral Questions tabs with the
-// CB / SB / WB field rules, staff-only Staff Observations and Details
-// History. The caller owns the draft, errors, tab and the save actions.
+// toggle, General / Referral Questions tabs with the CB / SB / WB field
+// rules, staff-only Staff Observations and Details History. The caller owns
+// the draft, errors, tab and the save actions. (Staff Recommendation, which
+// Work-Based and School-Based showed, was removed per US 20002 feedback.)
 
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -46,7 +47,6 @@ import {
   refFieldId,
   refGridAddId,
   referralValues,
-  showsStaffRecommendation,
   visibleRefGroups,
   visibleRefItems,
   type RefCtx,
@@ -616,16 +616,6 @@ export function MenteeReferralFields({
               {programErr}
             </FieldError>
           </div>
-          {showsStaffRecommendation(form.program) &&
-            renderField(
-              {
-                kind: "field",
-                key: GLOBAL_FIELDS.staffRecommendation,
-                label: "Staff Recommendation",
-                type: "long",
-              },
-              "Program Recommendation",
-            )}
         </div>
       </GroupSection>
 

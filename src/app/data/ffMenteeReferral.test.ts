@@ -34,7 +34,6 @@ beforeEach(() => {
 });
 
 const CB_VALUES: Record<string, string> = {
-  staffRecommendation: "Strong fit for CB.",
   referralDate: "10/01/2026",
   callerName: "Maria Lopez",
   referrerRole: "School Counselor",
@@ -154,7 +153,6 @@ describe("referral validation", () => {
     expect(
       ids(
         cb({
-          staffRecommendation: "",
           referralSource: "",
           rr_heardAbout: "",
           med_taking: "",

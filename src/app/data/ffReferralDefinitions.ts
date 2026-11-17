@@ -94,11 +94,6 @@ const only =
   (ctx: RefCtx) =>
     (programs as string[]).includes(ctx.program);
 
-/** Staff Recommendation applies to Work-Based and School-Based only. */
-export const showsStaffRecommendation = (
-  program: FFSubProgramme | "",
-) => program === WB || program === SB;
-
 // ─── Definitions ─────────────────────────────────────────────────────────────
 
 const f = (
@@ -108,10 +103,10 @@ const f = (
   opts: Partial<RefField> = {},
 ): RefField => ({ kind: "field", key, label, type, ...opts });
 
-/** Above the tabs. */
+/** Above the tabs. (Staff Recommendation was removed per US 20002
+ *  feedback; older records keep their top-level value, unused.) */
 export const GLOBAL_FIELDS = {
   program: "recommendedProgram",
-  staffRecommendation: "staffRecommendation",
 } as const;
 
 export const AUTH_RELEASE_GRID: RefGrid = {
@@ -636,7 +631,6 @@ const LEGACY_KEYS = [
   "familySituation",
   "whyMentor",
   "specialEducation",
-  "staffRecommendation",
 ] as const;
 
 const LEGACY_TRANSIT: Record<string, string> = {

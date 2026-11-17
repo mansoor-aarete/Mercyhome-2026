@@ -1016,7 +1016,9 @@ export function promoteFFReferral(
     intakeScheduledDate: null,
     guardianIntakeDate: null,
     youthIntakeDate: null,
-    notes: a.staffRecommendation ?? "",
+    // Staff Recommendation was removed from the referral (US 20002
+    // feedback), so Notes no longer starts from it.
+    notes: "",
   });
   const promoted: FFReferralRecord = {
     ...referral,
