@@ -1,9 +1,12 @@
-// Mentee Application Record Detail (User Story 20040). Same structure as the
-// Applications Detail records (TutorApplicantRecord / FriendsFirstMentorRecord):
-// header with breadcrumb, avatar, badges and a stage Select; chevron pipeline
-// Stepper; left SideNav + one bordered content card. Each section is always
-// editable with a single Save at the bottom right (same as the Applications
-// Detail Overview); Save is enabled once something changes.
+// Mentee Application Record Detail (User Story 20040). Looks like the
+// Constituent record (OrganizationConstituentDetailPage), per the 20040
+// feedback "look & feel needs to be like a constituent record": the same
+// header (breadcrumb, person icon, status pill, Individual · role · Since),
+// the same left menu (General group + items) and content laid out on the
+// page, with the mentee's header items, stage Select and chevron pipeline
+// Stepper added (as the Admissions constituent record shows its pipeline).
+// Each section is always editable with a single Save at the bottom right;
+// Save is enabled once something changes.
 // Saved values go through ffMenteeStore, so they persist across refresh and
 // show up on Mentee Search / Mentor Match.
 // US 20040 layout: header (Name · Program · Sub-Program · Stage ·
@@ -12,9 +15,11 @@
 // Referral (the shared US 20002 form) · Mentee Process · Intake – Guardian ·
 // Intake – Youth.
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import {
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   ClipboardList,
   User,
 } from "@/app/lib/lucide-icons";
@@ -25,13 +30,6 @@ import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { Checkbox } from "./ui/checkbox";
 import { EmptyState } from "./ui/empty-state";
-import { Avatar, AvatarFallback } from "./ui/avatar";
-import {
-  SideNav,
-  SideNavGroup,
-  SideNavItem,
-  SideNavSubItem,
-} from "./ui/side-nav";
 import { Stepper } from "./ui/stepper";
 import { DateInput } from "./ui/date-input";
 import {
@@ -129,6 +127,23 @@ import { ConstituentContactView } from "./admissions/ConstituentContactView";
 import { DocumentsSection } from "./admissions/DocumentsSection";
 
 const BORDER = "1px solid var(--slds-g-color-border-base-1)";
+/** Bordered white card, as the Constituent record uses for its sections. */
+const CARD: CSSProperties = {
+  border: BORDER,
+  borderRadius: "var(--slds-c-card-radius-border)",
+  backgroundColor: "var(--slds-g-color-background-base)",
+};
+/** "•" separator colour in the header meta rows (constituent style). */
+const SEP: CSSProperties = {
+  color: "var(--slds-g-color-neutral-base-60)",
+};
+/** Left-menu top-level item / group button, as on the Constituent record. */
+const navItemCls = (active: boolean) =>
+  `w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-[13px] font-medium rounded transition-colors ${
+    active
+      ? "bg-[var(--color-brand-primary)] text-white"
+      : "text-[var(--slds-g-color-text-default)] hover:bg-[var(--slds-g-color-background-row-hover)]"
+  }`;
 
 /** General: the constituent views a Community Care Member profile shows. */
 const GENERAL_VIEWS = [
@@ -283,8 +298,8 @@ interface ProcessDraft {
   programme: FFSubProgramme | "";
   transportation: string;
   referralId: string;
-  /** "Notes" (optional) — the existing `notes` field (new referrals seed it
-   *  from the staff recommendation); it was the earlier "Comments". */
+  /** "Notes" (optional) — the existing `notes` field (empty for new
+   *  referrals); it was the earlier "Comments". */
   notes: string;
   /** Schedule Intake "Comments" (optional, US 20040). */
   intakeComments: string;
@@ -390,7 +405,8 @@ export function FriendsFirstMenteeRecord({
     useState<SectionId>("process");
   const [generalView, setGeneralView] =
     useState<GeneralViewId>("details");
-  const [generalExpanded, setGeneralExpanded] = useState(false);
+  // Expanded by default, as on the Constituent record.
+  const [generalExpanded, setGeneralExpanded] = useState(true);
   const stageIdx = FF_MENTEE_STAGES.indexOf(mentee.stage);
   // Referral Source lookup options: every saved Mentee Referral record.
   const referrals = listFFReferrals();
@@ -400,6 +416,12 @@ export function FriendsFirstMenteeRecord({
   const constituent = CONSTITUENTS.find(
     (c) => c.ffMenteeId === mentee.id,
   );
+  // Header status pill: the Inactive toggle replaces "Active" with a grey
+  // "Inactive" here (the Friends First flag; the constituent's own status
+  // is not changed).
+  const statusLabel = mentee.inactive
+    ? "Inactive"
+    : constituent?.status;
 
   // ── Mentee Referral (US 20040) ──
   // Draft kept here (not in a child) so switching sections keeps it; it is
@@ -972,10 +994,10 @@ export function FriendsFirstMenteeRecord({
     <div
       className="h-full flex flex-col overflow-hidden"
       style={{
-        backgroundColor: "var(--slds-g-color-background-alt)",
+        backgroundColor: "var(--slds-g-color-background-alt-2)",
       }}
     >
-      {/* Header */}
+      {/* Header — same look as the Constituent record's header. */}
       <div
         className="px-6 py-4 shadow-sm shrink-0"
         style={{
@@ -984,82 +1006,141 @@ export function FriendsFirstMenteeRecord({
           borderBottom: BORDER,
         }}
       >
-        <div
-          className="flex items-center gap-2 text-[11px] mb-3"
+        <nav
+          aria-label="Breadcrumb"
+          className="flex items-center gap-2 text-[14px] mb-3"
           style={{ color: "var(--slds-g-color-text-weak)" }}
         >
-          <span
-            className="hover:text-[#014486] hover:underline cursor-pointer transition-colors"
+          <button
+            type="button"
+            className="hover:text-[var(--color-link-blue)] hover:underline focus-visible:underline outline-none transition-colors"
             onClick={onBack}
           >
             Mentee Search
-          </span>
-          <ChevronRight className="h-3 w-3" />
+          </button>
+          <ChevronRight className="h-3 w-3" aria-hidden="true" />
           <span
+            className="font-medium"
+            aria-current="page"
             style={{
               color: "var(--slds-g-color-text-default)",
             }}
           >
             {mentee.name}
           </span>
-        </div>
+        </nav>
 
-        <div className="flex items-start justify-between flex-wrap gap-3">
-          <div className="flex items-center gap-4">
-            <Avatar size="lg" className="shadow-sm">
-              <AvatarFallback size="lg" color="primary">
-                {mentee.initials}
-              </AvatarFallback>
-            </Avatar>
-            <div>
+        {/* Wide screens: identity left, controls right. Narrower:
+            controls drop below the identity as one row. */}
+        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+          <div className="flex items-start gap-4 min-w-0">
+            <div
+              className="h-12 w-12 rounded-full flex items-center justify-center text-white shadow-sm shrink-0"
+              style={{
+                backgroundColor: "var(--color-brand-primary)",
+              }}
+            >
+              <User className="h-6 w-6" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              {/* Name + one status pill: grey "Inactive" while the
+                  Inactive toggle is on, otherwise the constituent's
+                  status (green when Active). */}
               <div className="flex items-center gap-3 mb-1 flex-wrap">
                 <h1 className="text-[20px] font-bold text-[var(--slds-g-color-text-default)]">
                   {mentee.name}
                 </h1>
-                <Badge
-                  variant={
-                    SUB_PROGRAMME_BADGE_VARIANT[
-                      mentee.programme
-                    ]
-                  }
-                >
-                  {mentee.programme}
-                </Badge>
-                <Badge
-                  variant={
-                    FF_MENTEE_STAGE_BADGE_VARIANT[mentee.stage]
-                  }
-                >
-                  {mentee.stage}
-                </Badge>
-                {mentee.inactive && (
-                  <Badge variant="outline">Inactive</Badge>
+                {statusLabel && (
+                  <Badge
+                    variant={
+                      statusLabel === "Active"
+                        ? "success"
+                        : "neutral"
+                    }
+                    bordered
+                    className="gap-1.5 font-semibold"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 rounded-full bg-current"
+                    />
+                    {statusLabel}
+                  </Badge>
                 )}
               </div>
+              {/* Constituent meta row: Individual · role · Since. */}
+              {constituent && (
+                <div
+                  className="flex items-center gap-2 text-[13px] flex-wrap"
+                  style={{
+                    color: "var(--slds-g-color-text-weak)",
+                  }}
+                >
+                  <User
+                    className="h-3.5 w-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span className="font-medium text-[var(--slds-g-color-text-default)]">
+                    {constituent.type}
+                  </span>
+                  <span style={SEP}>•</span>
+                  <Badge
+                    variant="outline"
+                    className="font-medium text-[11px] text-[var(--slds-g-color-text-default)]"
+                  >
+                    {constituent.role}
+                  </Badge>
+                  {constituent.startDate && (
+                    <>
+                      <span style={SEP}>•</span>
+                      <span>Since {constituent.startDate}</span>
+                    </>
+                  )}
+                </div>
+              )}
+              {/* Mentee header items (US 20040). */}
               <div
-                className="flex items-center gap-3 text-[13px] flex-wrap"
+                className="flex items-center gap-2 text-[13px] flex-wrap mt-1"
                 style={{
                   color: "var(--slds-g-color-text-weak)",
                 }}
               >
                 <span>Program: Friends First</span>
-                <span className="text-[#c9c7c5]">•</span>
-                <span>Sub-Program: {mentee.programme}</span>
-                <span className="text-[#c9c7c5]">•</span>
-                <span className="flex items-center gap-1">
-                  <User className="h-3.5 w-3.5 shrink-0" />
+                <span style={SEP}>•</span>
+                <span className="flex items-center gap-1.5">
+                  Sub-Program:
+                  <Badge
+                    variant={
+                      SUB_PROGRAMME_BADGE_VARIANT[
+                        mentee.programme
+                      ]
+                    }
+                  >
+                    {mentee.programme}
+                  </Badge>
+                </span>
+                <span style={SEP}>•</span>
+                <span className="flex items-center gap-1.5">
+                  Stage:
+                  <Badge
+                    variant={
+                      FF_MENTEE_STAGE_BADGE_VARIANT[mentee.stage]
+                    }
+                  >
+                    {mentee.stage}
+                  </Badge>
+                </span>
+                <span style={SEP}>•</span>
+                <span>
                   Coordinator: {mentee.coordinator || "—"}
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-start gap-6 flex-wrap">
-            {/* Inactive (US 20040): moved here from Mentee Process as-is;
-                it never changes the stage. */}
-            <div className="max-w-[280px]">
-              <MenteeInactiveToggle mentee={mentee} />
-            </div>
+          {/* Stage + Inactive: stacked in a fixed-width column on wide
+              screens; side by side under the identity when narrower. */}
+          <div className="flex flex-col sm:flex-row lg:flex-col sm:items-start gap-3 sm:gap-6 lg:gap-3 shrink-0 lg:w-[260px]">
             <Select
               value={mentee.stage}
               onValueChange={(v) =>
@@ -1068,7 +1149,7 @@ export function FriendsFirstMenteeRecord({
             >
               <SelectTrigger
                 surface="base"
-                className="h-9 rounded-full text-[13px] shadow-none w-[220px]"
+                className="h-9 rounded-full text-[13px] shadow-none w-full sm:w-[220px] lg:w-full shrink-0"
                 style={{ border: BORDER }}
                 aria-label="Pipeline stage"
               >
@@ -1082,6 +1163,11 @@ export function FriendsFirstMenteeRecord({
                 ))}
               </SelectContent>
             </Select>
+            {/* Inactive (US 20040): moved here from Mentee Process as-is;
+                it never changes the stage. */}
+            <div className="min-w-0 sm:max-w-[320px] lg:max-w-none">
+              <MenteeInactiveToggle mentee={mentee} />
+            </div>
           </div>
         </div>
 
@@ -1127,59 +1213,92 @@ export function FriendsFirstMenteeRecord({
       {/* Content with left navigation */}
       <div className="flex-1 overflow-y-auto">
         <div className="flex h-full">
-          <SideNav className="w-64 shrink-0 overflow-y-auto border-0 border-r">
-            <div className="py-2">
-              <SideNavGroup
-                label="General"
-                active={activeSection === "general"}
-                expanded={generalExpanded}
+          {/* Left menu — same look as the Constituent record's. */}
+          <nav
+            aria-label="Mentee record sections"
+            className="w-52 lg:w-64 border-r overflow-y-auto shrink-0"
+            style={{
+              borderColor: "var(--slds-g-color-border-base-1)",
+              backgroundColor:
+                "var(--slds-g-color-background-alt)",
+            }}
+          >
+            {/* pb-12 clears the fixed UtilityBar. */}
+            <div className="p-4 pb-12 space-y-1">
+              <button
+                type="button"
+                aria-expanded={generalExpanded}
                 onClick={() => setGeneralExpanded((x) => !x)}
+                className={navItemCls(activeSection === "general")}
               >
-                {GENERAL_VIEWS.map((v) => (
-                  <SideNavSubItem
-                    key={v.id}
-                    active={
+                <span>General</span>
+                {generalExpanded ? (
+                  <ChevronUp
+                    className="h-3.5 w-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <ChevronDown
+                    className="h-3.5 w-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+              {generalExpanded && (
+                <div className="mt-1 space-y-0.5">
+                  {GENERAL_VIEWS.map((v) => {
+                    const on =
                       activeSection === "general" &&
-                      generalView === v.id
-                    }
-                    onClick={() => {
-                      setActiveSection("general");
-                      setGeneralView(v.id);
-                    }}
-                  >
-                    {v.label}
-                  </SideNavSubItem>
-                ))}
-              </SideNavGroup>
+                      generalView === v.id;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        aria-current={on ? "true" : undefined}
+                        onClick={() => {
+                          setActiveSection("general");
+                          setGeneralView(v.id);
+                        }}
+                        className={`w-full text-left rounded transition-colors pl-6 pr-3 py-1.5 text-[12px] ${
+                          on
+                            ? "font-semibold text-[var(--color-brand-primary)]"
+                            : "font-medium text-[var(--slds-g-color-text-weak)]"
+                        }`}
+                      >
+                        {v.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               {SECTION_TABS.map((tab) => (
-                <SideNavItem
+                <button
                   key={tab.id}
-                  active={activeSection === tab.id}
+                  type="button"
+                  aria-current={
+                    activeSection === tab.id ? "true" : undefined
+                  }
                   onClick={() => setActiveSection(tab.id)}
+                  className={navItemCls(activeSection === tab.id)}
                 >
                   {tab.label}
-                </SideNavItem>
+                </button>
               ))}
             </div>
-          </SideNav>
+          </nav>
 
-          {/* Extra bottom padding clears the fixed 40px UtilityBar. */}
-          <div className="flex-1 min-w-0 overflow-y-auto p-3 pb-16 sm:p-6 sm:pb-16">
-            <div
-              className="overflow-hidden w-full"
-              style={{
-                border: BORDER,
-                borderRadius:
-                  "var(--slds-c-card-radius-border)",
-                backgroundColor:
-                  "var(--slds-g-color-background-base)",
-              }}
-            >
+          {/* Content laid out on the page as on the Constituent record.
+              Extra bottom padding clears the fixed 40px UtilityBar. */}
+          <div className="flex-1 min-w-0 overflow-y-auto">
+            <div className="px-6 pt-6 pb-16 w-full">
               {activeSection === "general" &&
                 (constituent ? (
                   // The same views a Community Care Member profile shows
-                  // for General, for this mentee's own constituent.
-                  <div className="p-4 sm:p-6">
+                  // for General, for this mentee's own constituent, laid
+                  // out as the Constituent record lays them out (the views
+                  // bring their own cards; Relationships and Connections
+                  // sit in one).
+                  <>
                     {generalView === "details" && (
                       <OrgconstituentDetailsView
                         key={constituent.id}
@@ -1199,16 +1318,20 @@ export function FriendsFirstMenteeRecord({
                       />
                     )}
                     {generalView === "relationships" && (
-                      <OrgRelationshipsView
-                        key={constituent.id}
-                        constituent={constituent}
-                      />
+                      <div className="overflow-hidden" style={CARD}>
+                        <OrgRelationshipsView
+                          key={constituent.id}
+                          constituent={constituent}
+                        />
+                      </div>
                     )}
                     {generalView === "connections" && (
-                      <OrgConnectionsView
-                        key={constituent.id}
-                        constituent={constituent}
-                      />
+                      <div className="overflow-hidden" style={CARD}>
+                        <OrgConnectionsView
+                          key={constituent.id}
+                          constituent={constituent}
+                        />
+                      </div>
                     )}
                     {generalView === "documents" && (
                       <DocumentsSection
@@ -1218,9 +1341,9 @@ export function FriendsFirstMenteeRecord({
                         scoped
                       />
                     )}
-                  </div>
+                  </>
                 ) : (
-                  <div className="p-6">
+                  <div className="overflow-hidden p-6" style={CARD}>
                     <EmptyState
                       icon={User}
                       title="No constituent record is linked to this mentee."
@@ -1229,347 +1352,353 @@ export function FriendsFirstMenteeRecord({
                   </div>
                 ))}
 
-              {activeSection === "referral" &&
-                (linkedReferral && refForm ? (
-                  <>
-                    <MenteeReferralFields
-                      form={refForm}
-                      onFormChange={(update) =>
-                        setRefForm((f) => (f ? update(f) : f))
-                      }
-                      errors={refErrors}
-                      onErrorsChange={setRefErrors}
-                      tab={refTab}
-                      onTabChange={setRefTab}
-                      onErrorSelect={selectRefError}
-                      locked={false}
-                      canStaff={canStaff}
-                      history={linkedReferral.detailsHistory ?? []}
-                      unreadable={isFFStoreUnreadable()}
-                      errorAction="saved"
-                    />
-                    {saveBar({
-                      onSave: saveReferral,
-                      dirty: refDirty,
-                      errors: Object.fromEntries(
-                        refErrors.map((e) => [e.id, e.message]),
-                      ),
-                    })}
-                  </>
-                ) : (
-                  <div className="p-6">
-                    <EmptyState
-                      icon={ClipboardList}
-                      title="No referral is linked to this mentee."
-                    />
-                  </div>
-                ))}
-
-              {activeSection === "process" && (
-                <>
-                  <Section title="Mentee Process" first>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <PicklistField
-                        id="mp-subprogram"
-                        label="Sub-Program Assignment"
-                        required
-                        value={process.programme}
-                        options={SUB_PROGRAMMES}
-                        onChange={(v) =>
-                          setProcess((p) => ({
-                            ...p,
-                            programme: v as FFSubProgramme,
-                          }))
-                        }
-                        error={processErrors["mp-subprogram"]}
-                      />
-                      <PicklistField
-                        id="mp-transportation"
-                        label="Transportation Source"
-                        required
-                        value={process.transportation}
-                        options={FF_TRANSPORTATION_OPTIONS}
-                        onChange={(v) =>
-                          setProcess((p) => ({
-                            ...p,
-                            transportation: v,
-                          }))
-                        }
-                        error={
-                          processErrors["mp-transportation"]
-                        }
-                      />
-                      <div className="sm:col-span-2">
-                        <FieldLabel htmlFor="mp-notes">
-                          Notes
-                        </FieldLabel>
-                        <Textarea
-                          id="mp-notes"
-                          size="md"
-                          rows={3}
-                          value={process.notes}
-                          onChange={(e) =>
-                            setProcess((p) => ({
-                              ...p,
-                              notes: e.target.value,
-                            }))
+              {/* Friends First sections: one bordered card each, the
+                  Constituent record's card style. */}
+              {activeSection !== "general" && (
+                <div className="overflow-hidden w-full" style={CARD}>
+                  {activeSection === "referral" &&
+                    (linkedReferral && refForm ? (
+                      <>
+                        <MenteeReferralFields
+                          form={refForm}
+                          onFormChange={(update) =>
+                            setRefForm((f) => (f ? update(f) : f))
                           }
+                          errors={refErrors}
+                          onErrorsChange={setRefErrors}
+                          tab={refTab}
+                          onTabChange={setRefTab}
+                          onErrorSelect={selectRefError}
+                          locked={false}
+                          canStaff={canStaff}
+                          history={linkedReferral.detailsHistory ?? []}
+                          unreadable={isFFStoreUnreadable()}
+                          errorAction="saved"
+                        />
+                        {saveBar({
+                          onSave: saveReferral,
+                          dirty: refDirty,
+                          errors: Object.fromEntries(
+                            refErrors.map((e) => [e.id, e.message]),
+                          ),
+                        })}
+                      </>
+                    ) : (
+                      <div className="p-6">
+                        <EmptyState
+                          icon={ClipboardList}
+                          title="No referral is linked to this mentee."
                         />
                       </div>
-                    </div>
-                  </Section>
+                    ))}
 
-                  <Section title="Referral Source Information">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="sm:col-span-2">
-                        <FieldLabel htmlFor="mp-referral">
-                          Linked Mentee Referral
-                        </FieldLabel>
-                        <Select
-                          value={process.referralId}
-                          onValueChange={(v) =>
-                            setProcess((p) => ({
-                              ...p,
-                              referralId: v,
-                            }))
-                          }
-                        >
-                          <SelectTrigger
-                            surface="base"
-                            id="mp-referral"
-                            className={selectTriggerCls}
-                          >
-                            <SelectValue placeholder="Select referral record" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {referrals.map((rf) => (
-                              <SelectItem
-                                key={rf.id}
-                                value={rf.id}
-                              >
-                                {referralLabel(rf)}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      {(() => {
-                        const rf = referrals.find(
-                          (r) => r.id === process.referralId,
-                        );
-                        const rows: [string, string][] = rf
-                          ? [
-                              [
-                                "Referred By",
-                                rf.callerName || "—",
-                              ],
-                              [
-                                "Relationship to Youth",
-                                rf.referrerRole ||
-                                  "Not recorded",
-                              ],
-                              // Entered Referral Date; older referrals
-                              // only know when they were submitted.
-                              rf.referralDate
-                                ? [
-                                    "Referral Date",
-                                    rf.referralDate,
-                                  ]
-                                : [
-                                    "Submitted Date",
-                                    rf.submittedDate || "—",
-                                  ],
-                              [
-                                "Recommended Program",
-                                rf.recommendedProgram || "—",
-                              ],
-                            ]
-                          : [
-                              [
-                                "Referral Source",
-                                mentee.referralSource || "—",
-                              ],
-                            ];
-                        return rows.map(([label, value]) => (
-                          <div key={label}>
-                            <p
-                              className="mb-1 text-[11px] font-semibold uppercase tracking-wide"
-                              style={{
-                                color:
-                                  "var(--slds-g-color-text-weak)",
-                              }}
-                            >
-                              {label}
-                            </p>
-                            <p
-                              className="text-[13px]"
-                              style={{
-                                color:
-                                  "var(--slds-g-color-text-default)",
-                              }}
-                            >
-                              {value}
-                            </p>
+                  {activeSection === "process" && (
+                    <>
+                      <Section title="Mentee Process" first>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <PicklistField
+                            id="mp-subprogram"
+                            label="Sub-Program Assignment"
+                            required
+                            value={process.programme}
+                            options={SUB_PROGRAMMES}
+                            onChange={(v) =>
+                              setProcess((p) => ({
+                                ...p,
+                                programme: v as FFSubProgramme,
+                              }))
+                            }
+                            error={processErrors["mp-subprogram"]}
+                          />
+                          <PicklistField
+                            id="mp-transportation"
+                            label="Transportation Source"
+                            required
+                            value={process.transportation}
+                            options={FF_TRANSPORTATION_OPTIONS}
+                            onChange={(v) =>
+                              setProcess((p) => ({
+                                ...p,
+                                transportation: v,
+                              }))
+                            }
+                            error={
+                              processErrors["mp-transportation"]
+                            }
+                          />
+                          <div className="sm:col-span-2">
+                            <FieldLabel htmlFor="mp-notes">
+                              Notes
+                            </FieldLabel>
+                            <Textarea
+                              id="mp-notes"
+                              size="md"
+                              rows={3}
+                              value={process.notes}
+                              onChange={(e) =>
+                                setProcess((p) => ({
+                                  ...p,
+                                  notes: e.target.value,
+                                }))
+                              }
+                            />
                           </div>
-                        ));
-                      })()}
-                    </div>
-                  </Section>
+                        </div>
+                      </Section>
 
-                  <Section title="Schedule Intake">
-                    <div className="space-y-4">
-                      <IntakeConnections
-                        mentee={mentee}
-                        referral={linkedReferral}
+                      <Section title="Referral Source Information">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div className="sm:col-span-2">
+                            <FieldLabel htmlFor="mp-referral">
+                              Linked Mentee Referral
+                            </FieldLabel>
+                            <Select
+                              value={process.referralId}
+                              onValueChange={(v) =>
+                                setProcess((p) => ({
+                                  ...p,
+                                  referralId: v,
+                                }))
+                              }
+                            >
+                              <SelectTrigger
+                                surface="base"
+                                id="mp-referral"
+                                className={selectTriggerCls}
+                              >
+                                <SelectValue placeholder="Select referral record" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {referrals.map((rf) => (
+                                  <SelectItem
+                                    key={rf.id}
+                                    value={rf.id}
+                                  >
+                                    {referralLabel(rf)}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          {(() => {
+                            const rf = referrals.find(
+                              (r) => r.id === process.referralId,
+                            );
+                            const rows: [string, string][] = rf
+                              ? [
+                                  [
+                                    "Referred By",
+                                    rf.callerName || "—",
+                                  ],
+                                  [
+                                    "Relationship to Youth",
+                                    rf.referrerRole ||
+                                      "Not recorded",
+                                  ],
+                                  // Entered Referral Date; older referrals
+                                  // only know when they were submitted.
+                                  rf.referralDate
+                                    ? [
+                                        "Referral Date",
+                                        rf.referralDate,
+                                      ]
+                                    : [
+                                        "Submitted Date",
+                                        rf.submittedDate || "—",
+                                      ],
+                                  [
+                                    "Recommended Program",
+                                    rf.recommendedProgram || "—",
+                                  ],
+                                ]
+                              : [
+                                  [
+                                    "Referral Source",
+                                    mentee.referralSource || "—",
+                                  ],
+                                ];
+                            return rows.map(([label, value]) => (
+                              <div key={label}>
+                                <p
+                                  className="mb-1 text-[11px] font-semibold uppercase tracking-wide"
+                                  style={{
+                                    color:
+                                      "var(--slds-g-color-text-weak)",
+                                  }}
+                                >
+                                  {label}
+                                </p>
+                                <p
+                                  className="text-[13px]"
+                                  style={{
+                                    color:
+                                      "var(--slds-g-color-text-default)",
+                                  }}
+                                >
+                                  {value}
+                                </p>
+                              </div>
+                            ));
+                          })()}
+                        </div>
+                      </Section>
+
+                      <Section title="Schedule Intake">
+                        <div className="space-y-4">
+                          <IntakeConnections
+                            mentee={mentee}
+                            referral={linkedReferral}
+                          />
+                          <div>
+                            <FieldLabel htmlFor="mp-intake-comments">
+                              Comments
+                            </FieldLabel>
+                            <Input
+                              surface="base"
+                              id="mp-intake-comments"
+                              className={inputCls}
+                              value={process.intakeComments}
+                              onChange={(e) =>
+                                setProcess((p) => ({
+                                  ...p,
+                                  intakeComments: e.target.value,
+                                }))
+                              }
+                            />
+                          </div>
+                        </div>
+                      </Section>
+                      {saveBar({
+                        onSave: saveProcess,
+                        dirty: processDirty,
+                        errors: processErrors,
+                      })}
+                    </>
+                  )}
+
+                  {activeSection === "guardian" && (
+                    <>
+                      <div className="px-6 pt-6">
+                        <h2 className="text-[16px] font-semibold text-[var(--slds-g-color-text-default)]">
+                          Intake – Guardian
+                        </h2>
+                        {completionNote(
+                          "Saved guardian questionnaire",
+                          guardianDone,
+                        )}
+                      </div>
+                      <IntakeQuestionnaire
+                        groups={GUARDIAN_GROUPS}
+                        programme={mentee.programme}
+                        answers={guardian.answers ?? {}}
+                        grids={guardian.grids ?? {}}
+                        errors={guardianErrors}
+                        onAnswer={(k, v) =>
+                          setGuardian((g) => ({
+                            ...g,
+                            answers: {
+                              ...(g.answers ?? {}),
+                              [k]: v,
+                            },
+                          }))
+                        }
+                        onGrid={(k, rows) =>
+                          setGuardian((g) => ({
+                            ...g,
+                            grids: {
+                              ...(g.grids ?? {}),
+                              [k]: rows,
+                            },
+                          }))
+                        }
+                        renderSpecial={renderGuardianSpecial}
                       />
-                      <div>
-                        <FieldLabel htmlFor="mp-intake-comments">
-                          Comments
-                        </FieldLabel>
-                        <Input
-                          surface="base"
-                          id="mp-intake-comments"
-                          className={inputCls}
-                          value={process.intakeComments}
-                          onChange={(e) =>
-                            setProcess((p) => ({
-                              ...p,
-                              intakeComments: e.target.value,
-                            }))
-                          }
-                        />
-                      </div>
-                    </div>
-                  </Section>
-                  {saveBar({
-                    onSave: saveProcess,
-                    dirty: processDirty,
-                    errors: processErrors,
-                  })}
-                </>
-              )}
+                      <LegacyBlock rows={legacyGuardian} />
+                      {saveBar({
+                        onSave: saveGuardian,
+                        dirty: guardianDirty,
+                        errors: guardianErrors,
+                      })}
+                    </>
+                  )}
 
-              {activeSection === "guardian" && (
-                <>
-                  <div className="px-6 pt-6">
-                    <h2 className="text-[16px] font-semibold text-[var(--slds-g-color-text-default)]">
-                      Intake – Guardian
-                    </h2>
-                    {completionNote(
-                      "Saved guardian questionnaire",
-                      guardianDone,
-                    )}
-                  </div>
-                  <IntakeQuestionnaire
-                    groups={GUARDIAN_GROUPS}
-                    programme={mentee.programme}
-                    answers={guardian.answers ?? {}}
-                    grids={guardian.grids ?? {}}
-                    errors={guardianErrors}
-                    onAnswer={(k, v) =>
-                      setGuardian((g) => ({
-                        ...g,
-                        answers: {
-                          ...(g.answers ?? {}),
-                          [k]: v,
-                        },
-                      }))
-                    }
-                    onGrid={(k, rows) =>
-                      setGuardian((g) => ({
-                        ...g,
-                        grids: {
-                          ...(g.grids ?? {}),
-                          [k]: rows,
-                        },
-                      }))
-                    }
-                    renderSpecial={renderGuardianSpecial}
-                  />
-                  <LegacyBlock rows={legacyGuardian} />
-                  {saveBar({
-                    onSave: saveGuardian,
-                    dirty: guardianDirty,
-                    errors: guardianErrors,
-                  })}
-                </>
-              )}
-
-              {activeSection === "youth" && (
-                <>
-                  <Section title="Intake – Youth" first>
-                    <div className="mb-4 space-y-1">
-                      {completionNote(
-                        "Saved youth questionnaire",
-                        youthDone,
-                      )}
-                      {completionNote(
-                        "Document checklist",
-                        docsDone,
-                        "required documents",
-                      )}
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div>
-                        <FieldLabel htmlFor="yi-name" required>
-                          Youth Name
-                        </FieldLabel>
-                        <Input
-                          surface="base"
-                          id="yi-name"
-                          className={inputCls}
-                          value={youth.youthName}
-                          {...err(youthErrors, "yi-name")}
-                          onChange={(e) =>
-                            setYouth((y) => ({
-                              ...y,
-                              youthName: e.target.value,
-                            }))
-                          }
-                        />
-                        <ErrMsg
-                          id="yi-name"
-                          msg={youthErrors["yi-name"]}
-                        />
-                      </div>
-                      <div>
-                        <FieldLabel htmlFor="yi-dob" required>
-                          Date of Birth
-                        </FieldLabel>
-                        <DateInput
-                          id="yi-dob"
-                          required
-                          {...err(youthErrors, "yi-dob")}
-                          value={youth.dob}
-                          onChange={(v) =>
-                            setYouth((y) => ({ ...y, dob: v }))
-                          }
-                        />
-                        <ErrMsg
-                          id="yi-dob"
-                          msg={youthErrors["yi-dob"]}
-                        />
-                      </div>
-                    </div>
-                  </Section>
-                  <IntakeQuestionnaire
-                    groups={YOUTH_GROUPS}
-                    programme={mentee.programme}
-                    answers={youth.intake.answers ?? {}}
-                    grids={youth.intake.grids ?? {}}
-                    errors={youthErrors}
-                    onAnswer={setYouthAnswer}
-                    onGrid={setYouthGrid}
-                    continued
-                  />
-                  <MenteeDocumentChecklist mentee={mentee} />
-                  <LegacyBlock rows={legacyYouth} />
-                  {saveBar({
-                    onSave: saveYouth,
-                    dirty: youthDirty,
-                    errors: youthErrors,
-                  })}
-                </>
+                  {activeSection === "youth" && (
+                    <>
+                      <Section title="Intake – Youth" first>
+                        <div className="mb-4 space-y-1">
+                          {completionNote(
+                            "Saved youth questionnaire",
+                            youthDone,
+                          )}
+                          {completionNote(
+                            "Document checklist",
+                            docsDone,
+                            "required documents",
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <div>
+                            <FieldLabel htmlFor="yi-name" required>
+                              Youth Name
+                            </FieldLabel>
+                            <Input
+                              surface="base"
+                              id="yi-name"
+                              className={inputCls}
+                              value={youth.youthName}
+                              {...err(youthErrors, "yi-name")}
+                              onChange={(e) =>
+                                setYouth((y) => ({
+                                  ...y,
+                                  youthName: e.target.value,
+                                }))
+                              }
+                            />
+                            <ErrMsg
+                              id="yi-name"
+                              msg={youthErrors["yi-name"]}
+                            />
+                          </div>
+                          <div>
+                            <FieldLabel htmlFor="yi-dob" required>
+                              Date of Birth
+                            </FieldLabel>
+                            <DateInput
+                              id="yi-dob"
+                              required
+                              {...err(youthErrors, "yi-dob")}
+                              value={youth.dob}
+                              onChange={(v) =>
+                                setYouth((y) => ({ ...y, dob: v }))
+                              }
+                            />
+                            <ErrMsg
+                              id="yi-dob"
+                              msg={youthErrors["yi-dob"]}
+                            />
+                          </div>
+                        </div>
+                      </Section>
+                      <IntakeQuestionnaire
+                        groups={YOUTH_GROUPS}
+                        programme={mentee.programme}
+                        answers={youth.intake.answers ?? {}}
+                        grids={youth.intake.grids ?? {}}
+                        errors={youthErrors}
+                        onAnswer={setYouthAnswer}
+                        onGrid={setYouthGrid}
+                        continued
+                      />
+                      <MenteeDocumentChecklist mentee={mentee} />
+                      <LegacyBlock rows={legacyYouth} />
+                      {saveBar({
+                        onSave: saveYouth,
+                        dirty: youthDirty,
+                        errors: youthErrors,
+                      })}
+                    </>
+                  )}
+                </div>
               )}
             </div>
           </div>
