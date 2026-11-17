@@ -327,7 +327,7 @@ export function CommunityCareMemberGoals({
             {(
               [
                 ["relationship", "Relationship", relationships],
-                ["program", "Program", programs],
+                ["program", "Community Need", programs],
                 ["category", "Category", categories],
               ] as const
             ).map(([key, label, options]) => (

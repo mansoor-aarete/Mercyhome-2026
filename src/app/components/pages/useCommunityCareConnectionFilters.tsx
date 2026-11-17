@@ -46,6 +46,8 @@ const splitMembers = (v: string) => v.split(", ").filter(Boolean);
 export type TableFilterField<R> =
   /** "Start Date" / "End Date" pair: rows whose date is within the range. */
   | { kind: "dateRange"; key: string; fromLabel: string; toLabel: string; get: (r: R) => string }
+  /** One date: rows on exactly that date. */
+  | { kind: "date"; key: string; label: string; get: (r: R) => string }
   /** Single-choice Select ("All" + the values present in the rows). */
   | { kind: "select"; key: string; label: string; get: (r: R) => string; format?: (v: string) => string }
   /** Multi-select of names; a row matches if it has any selected name.
@@ -66,9 +68,11 @@ export function useCommunityCareTableFilters<R>(
       fields.flatMap((f): [string, string | string[]][] =>
         f.kind === "dateRange"
           ? [[`${f.key}From`, ""], [`${f.key}To`, ""]]
-          : f.kind === "members"
-            ? [[f.key, []]]
-            : [[f.key, ANY]],
+          : f.kind === "date"
+            ? [[f.key, ""]]
+            : f.kind === "members"
+              ? [[f.key, []]]
+              : [[f.key, ANY]],
       ),
     );
   const [open, setOpen] = useState(false);
@@ -88,6 +92,10 @@ export function useCommunityCareTableFilters<R>(
         if (from && !(t >= dateToTime(from))) return false;
         if (to && !(t <= dateToTime(to))) return false;
         return true;
+      }
+      if (field.kind === "date") {
+        const on = f[field.key] as string;
+        return !on || dateToTime(field.get(r)) === dateToTime(on);
       }
       if (field.kind === "members") {
         const picked = f[field.key] as string[];
@@ -149,6 +157,17 @@ export function useCommunityCareTableFilters<R>(
               </div>
             );
           });
+        if (field.kind === "date")
+          return (
+            <div key={field.key} className="space-y-1.5">
+              <FieldLabel htmlFor={`${idPrefix}-${field.key}`}>{field.label}</FieldLabel>
+              <DateInput
+                id={`${idPrefix}-${field.key}`}
+                value={draft[field.key] as string}
+                onChange={(v) => set(field.key, v)}
+              />
+            </div>
+          );
         if (field.kind === "members")
           return (
             <div key={field.key} className="space-y-1.5">
@@ -213,15 +232,14 @@ export function useCommunityCareConnectionFilters(rows: Connection[], idPrefix: 
         .includes(q)
     );
   });
-  // Same filters as before; Member is now the Members multi-select.
+  // Members first (as on every My Members filter bar); no Start / End Date.
   const { visible, filtersButton, panel } = useCommunityCareTableFilters(
     searched,
     `${idPrefix}-connection`,
     [
-      { kind: "dateRange", key: "start", fromLabel: "Start Date", toLabel: "End Date", get: (c) => c.startDate },
+      { kind: "members", key: "member", label: "Members", get: connectionMember },
       { kind: "select", key: "type", label: "Type", get: (c) => c.type, format: typeLabel },
       { kind: "select", key: "status", label: "Status", get: (c) => c.status || "" },
-      { kind: "members", key: "member", label: "Members", get: connectionMember },
       { kind: "select", key: "location", label: "Location", get: (c) => c.location || "" },
     ],
   );

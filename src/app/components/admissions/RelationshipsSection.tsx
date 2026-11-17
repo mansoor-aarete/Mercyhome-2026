@@ -827,11 +827,11 @@ export function RelationshipsSection({
 
     // Community Care (memberOptions): Filters toggle + bar, same as the My
     // Members Connections tab, including a Members multi-select.
+    // Community care 001: Members first; no Start/End Date filter.
     const relFilters = useCommunityCareTableFilters(filteredRelationships, "cc-relationships", [
-        { kind: "dateRange", key: "start", fromLabel: "Start Date", toLabel: "End Date", get: (r) => r.startDate },
+        { kind: "members", key: "members", label: "Members", get: (r) => r.members ?? "" },
         { kind: "select", key: "relationship", label: "Relationship", get: (r) => r.relationship },
         { kind: "select", key: "involvement", label: "Involvement", get: (r) => r.involvementLevel },
-        { kind: "members", key: "members", label: "Members", get: (r) => r.members ?? "" },
     ]);
     const shownRelationships = memberOptions ? relFilters.visible : filteredRelationships;
 
@@ -896,7 +896,9 @@ export function RelationshipsSection({
                                     <TableHead variant="slds" size="md" className={ccHead}>INVOLVEMENT</TableHead>
                                     <TableHead variant="slds" size="md" className={`${ccHead} text-center whitespace-normal w-[110px]`}>EMERGENCY CONTACT</TableHead>
                                     <TableHead variant="slds" size="md" className={`${ccHead} text-center whitespace-normal w-[110px]`}>LEGAL GUARDIAN</TableHead>
-                                    <TableHead variant="slds" size="md" className={`${ccHead} text-center whitespace-normal w-[110px]`}>ELIGIBLE FOR PASS</TableHead>
+                                    {!memberOptions && (
+                                        <TableHead variant="slds" size="md" className={`${ccHead} text-center whitespace-normal w-[110px]`}>ELIGIBLE FOR PASS</TableHead>
+                                    )}
                                     <TableHead variant="slds" size="md" className={`${ccHead} text-center`}>ACTIONS</TableHead>
                                 </TableRow>
                             </TableHeader>
@@ -941,7 +943,9 @@ export function RelationshipsSection({
                                             <TableCell className="px-4 whitespace-normal">{relationship.involvementLevel || "\u2014"}</TableCell>
                                             <TableCell className="px-4 text-center">{flag(relationship.emergencyContact, "Emergency contact")}</TableCell>
                                             <TableCell className="px-4 text-center">{flag(relationship.legalGuardian, "Legal guardian")}</TableCell>
-                                            <TableCell className="px-4 text-center">{flag(relationship.eligibleForPass, "Eligible for pass")}</TableCell>
+                                            {!memberOptions && (
+                                                <TableCell className="px-4 text-center">{flag(relationship.eligibleForPass, "Eligible for pass")}</TableCell>
+                                            )}
                                             <TableCell className="px-4 text-center">
                                                 <Button variant="ghost" size="icon-xs" aria-label={`Edit relationship with ${name}`} title="Edit" onClick={() => handleEditRelationship(relationship)}>
                                                     <Pencil aria-hidden="true" />

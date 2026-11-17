@@ -24,7 +24,10 @@ import {
   Users,
   Upload,
   FileText,
+  Copy,
+  Download,
 } from "@/app/lib/lucide-icons";
+import { exportToCSV } from "../../lib/exportCsv";
 import {
   Dialog,
   DialogContent,
@@ -1019,6 +1022,9 @@ export interface ConnectionFormDialogProps {
   hideMemberPicker?: boolean;
   /** View mode: shows an Edit button (bottom right) that calls this. */
   onEditFromView?: () => void;
+  /** Optional, additive (Community Care Event): email for a participant who
+   *  has no Constituent email, used by Copy emails / Export attendee list. */
+  participantEmailFallback?: (participantName: string) => string | undefined;
   /** The youth this Connection belongs to (id + display name). Drives the
    *  Youth participant, linked Parent/Guardians and every task, notification
    *  and calendar sync the save creates. Omit only where no youth context
@@ -1058,6 +1064,7 @@ export function ConnectionFormDialog({
   memberOptions,
   initialMembers,
   memberFieldLabel = "Participants List",
+  participantEmailFallback,
   hideMemberPicker = false,
   onEditFromView,
   onSaveGeneratedTutorSession,
@@ -1203,10 +1210,89 @@ export function ConnectionFormDialog({
   });
   // Community Care: RSVP column + bulk RSVP for selected participants.
   // RSVP column / bulk RSVP: Community Care Event connections only.
-  const showRsvp =
-    !!communityCareMemberContext &&
+  const isCommunityCareEvent =
     connectionFormData.type === "Community Care Event";
+  const showRsvp = !!communityCareMemberContext && isCommunityCareEvent;
+  // Copy emails / Export attendee list: on every Community Care Event,
+  // whichever screen opened it. Until the event has invitees (participants
+  // other than the organizer) they show as unavailable and say why.
+  const hasInvitees = connectionParticipants.some((p) => !p.isOrganizer);
   const [bulkRsvp, setBulkRsvp] = useState("");
+  // Community Care Event: email invitees. A participant's email comes from
+  // their Constituent record (by ID, else by name; "Name (Role)" labels
+  // are matched on the name), else from participantEmailFallback.
+  const participantEmail = (p: ConnectionParticipant): string => {
+    const name = p.participant.replace(/\s*\([^)]*\)\s*$/, "").trim();
+    const constituent =
+      (p.entityId &&
+        CONSTITUENTS.find((c) => String(c.id) === p.entityId)) ||
+      CONSTITUENTS.find((c) => c.name === name);
+    return (
+      constituent?.email?.trim() ||
+      participantEmailFallback?.(name)?.trim() ||
+      ""
+    );
+  };
+  const handleCopyParticipantEmails = async () => {
+    // Invitees only: the organizer (the sender) is left out, as the bulk
+    // participant actions do.
+    const emails = connectionParticipants
+      .filter((p) => !p.isOrganizer)
+      .map(participantEmail);
+    const found = Array.from(new Set(emails.filter(Boolean)));
+    const missing = emails.filter((e) => !e).length;
+    const missingText =
+      missing > 0
+        ? ` ${missing} participant${missing === 1 ? " has" : "s have"} no email.`
+        : "";
+    if (found.length === 0) {
+      toast.error(`No emails to copy.${missingText}`);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(found.join("; "));
+      toast.success(
+        `${found.length} email${found.length === 1 ? "" : "s"} copied.${missingText}`,
+      );
+    } catch {
+      toast.error("Couldn't copy emails to the clipboard.");
+    }
+  };
+  /**
+   * Button semantics for a non-<button> element (click, Enter, Space).
+   * Without invitees it is aria-disabled and explains why when activated.
+   */
+  const readOnlySafeAction = (onActivate: () => void) => {
+    const run = hasInvitees
+      ? onActivate
+      : () => toast.info("Add participants to this event first.");
+    return {
+      role: "button" as const,
+      tabIndex: 0,
+      "aria-disabled": !hasInvitees || undefined,
+      title: hasInvitees ? undefined : "Add participants to this event first",
+      className: "aria-disabled:opacity-50 aria-disabled:cursor-not-allowed",
+      onClick: run,
+      onKeyDown: (e: React.KeyboardEvent) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          run();
+        }
+      },
+    };
+  };
+  const handleExportAttendeeList = () => {
+    exportToCSV(
+      "attendee-list.csv",
+      ["Name", "Role", "Email", "RSVP"],
+      connectionParticipants.map((p) => [
+        p.participant,
+        p.role,
+        participantEmail(p),
+        (p as { rsvp?: string }).rsvp || "No Response",
+      ]),
+    );
+  };
   const [selectedParticipantIds, setSelectedParticipantIds] =
     useState<number[]>([]);
   const [inlineEditingId, setInlineEditingId] = useState<
@@ -5510,6 +5596,36 @@ export function ConnectionFormDialog({
                                     </Button>
                                   </>
                                 )}
+                                {/* Community Care Event: email the invitees.
+                                    Read-only actions, so they also work in
+                                    View / finalized mode: rendered as
+                                    role="button" spans, which the disabled
+                                    fieldset around the form doesn't
+                                    disable (a <button> would be). */}
+                                {isCommunityCareEvent && (
+                                    <>
+                                      <Button asChild variant="outline" size="sm">
+                                        <span
+                                          {...readOnlySafeAction(
+                                            handleCopyParticipantEmails,
+                                          )}
+                                        >
+                                          <Copy aria-hidden="true" />
+                                          Copy emails
+                                        </span>
+                                      </Button>
+                                      <Button asChild variant="outline" size="sm">
+                                        <span
+                                          {...readOnlySafeAction(
+                                            handleExportAttendeeList,
+                                          )}
+                                        >
+                                          <Download aria-hidden="true" />
+                                          Export attendee list
+                                        </span>
+                                      </Button>
+                                    </>
+                                  )}
                                 {/* AC19: Manage Participants button for Therapy Session, Milieu Meeting, and Parent / Family Contact */}
                                 {connectionFormData.type ===
                                   "Therapy Session" ||

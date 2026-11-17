@@ -567,6 +567,42 @@ export const CONSTITUENTS: Constituent[] = [
     email: "",
     phone: "",
   },
+  // PROTOTYPE (Community care 001): Community Care staff for the Community
+  // Care Team tab and the My Members supervisor view; same ids as
+  // data/communityCareTeam.ts. Not real people.
+  {
+    id: 9601,
+    name: "Susan Whitfield",
+    type: "Individual",
+    role: "Community Care Staff",
+    status: "Active",
+    program: "Community Care",
+    lastUpdated: "2026-11-02",
+    email: "susan.whitfield@example.com",
+    phone: "",
+  },
+  {
+    id: 9602,
+    name: "Cynthia Lowe",
+    type: "Individual",
+    role: "Community Care Staff",
+    status: "Active",
+    program: "Community Care",
+    lastUpdated: "2026-11-02",
+    email: "cynthia.lowe@example.com",
+    phone: "",
+  },
+  {
+    id: 9603,
+    name: "Jasmen Ortiz",
+    type: "Individual",
+    role: "Community Care Staff",
+    status: "Active",
+    program: "Community Care",
+    lastUpdated: "2026-11-02",
+    email: "jasmen.ortiz@example.com",
+    phone: "",
+  },
 ];
 
 // Helper function to get unique values for filters

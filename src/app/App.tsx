@@ -312,6 +312,7 @@ function AppContent() {
     if (location.pathname.startsWith("/constituents")) return "Constituents"
     if (location.pathname === "/community-care/my-members") return "CC My Members"
     if (location.pathname === "/community-care/compliance") return "CC Compliance"
+    if (location.pathname === "/community-care/team") return "CC Team"
     if (location.pathname === "/community-care/my-tasks") return "CC My Tasks"
     if (location.pathname.startsWith("/community-care")) return "Community Care"
     if (location.pathname.startsWith("/youth/")) return "Dashboard"
@@ -388,6 +389,9 @@ function AppContent() {
           break
         case "CC Compliance":
           navigate("/community-care/compliance")
+          break
+        case "CC Team":
+          navigate("/community-care/team")
           break
         case "CC My Tasks":
           navigate("/community-care/my-tasks")
@@ -550,6 +554,10 @@ function AppContent() {
               <Route
                 path="/community-care/compliance"
                 element={<CommunityCarePage key="compliance" view="compliance" />}
+              />
+              <Route
+                path="/community-care/team"
+                element={<CommunityCarePage key="team" view="team" />}
               />
               <Route
                 path="/community-care/my-tasks"

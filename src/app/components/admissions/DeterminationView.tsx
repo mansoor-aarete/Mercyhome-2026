@@ -71,6 +71,23 @@ interface DeterminationViewProps {
   allowAdd?: boolean
 }
 
+// Community Care Referral tab (Community care 001, client demo feedback).
+const COMMUNITY_CARE_REFERRAL_REASONS = [
+  "Therapy",
+  "Housing",
+  "Employment",
+  "Financial",
+  "Medical",
+  "Substance Abuse Supports",
+  "Psychiatry",
+  "Education",
+  "Benefits",
+  "Legal",
+  "Other",
+]
+/** Community Care only (memberOptions): extra "Referred" option. */
+const COMMUNITY_CARE_REFERRED = "Community Care / Friends First Mentee"
+
 interface ProgramEnrollment {
   id: number
   moveInDate: string
@@ -135,7 +152,7 @@ export function DeterminationView({
     contactAtAgency: string
     dateNotified: string
     staffName: string
-    referred: "Youth" | "Family" | ""
+    referred: "Youth" | "Family" | typeof COMMUNITY_CARE_REFERRED | ""
     referralReasons: ReferralReason[]
   }
 
@@ -180,8 +197,11 @@ export function DeterminationView({
   // Referral Reasons Management
   const [reasonDialogOpen, setReasonDialogOpen] = useState(false)
   const [newReasonValue, setNewReasonValue] = useState("")
+  // Community Care: "Other" needs a comment, saved as "Other – <comment>".
+  const [newReasonComment, setNewReasonComment] = useState("")
+  const [newReasonError, setNewReasonError] = useState("")
 
-  const availableReasons = [
+  const availableReasons = memberOptions ? COMMUNITY_CARE_REFERRAL_REASONS : [
     "Agency Decision, File Review",
     "Youth needs more structure than is available in this setting",
     "Youth needs less structure than is available in this setting",
@@ -278,11 +298,10 @@ export function DeterminationView({
   // Community Care (memberOptions): Filters toggle + bar, same as the My
   // Members Connections tab, including a Members multi-select.
   const referralFilters = useCommunityCareTableFilters(sortedReferrals, "cc-referrals", [
-    { kind: "dateRange", key: "date", fromLabel: "Start Date", toLabel: "End Date", get: (r) => r.date },
+    { kind: "members", key: "member", label: "Members", get: referralMemberFor },
+    { kind: "date", key: "date", label: "Date", get: (r) => r.date },
     { kind: "select", key: "staffName", label: "Staff Name", get: (r) => r.staffName },
     { kind: "select", key: "agency", label: "Agency", get: (r) => r.referredOutTo },
-    { kind: "select", key: "referred", label: "Referred", get: (r) => r.referred },
-    { kind: "members", key: "member", label: "Members", get: referralMemberFor },
   ])
   const shownReferrals = memberOptions ? referralFilters.visible : sortedReferrals
 
@@ -397,10 +416,17 @@ export function DeterminationView({
   }
 
   const handleAddReason = () => {
+    if (memberOptions && newReasonValue === "Other" && !newReasonComment.trim()) {
+      setNewReasonError("Enter a comment for Other.")
+      return
+    }
     if (newReasonValue) {
       const newReason: ReferralReason = {
         id: (referralFormData.referralReasons?.length || 0) + 1,
-        value: newReasonValue,
+        value:
+          memberOptions && newReasonValue === "Other"
+            ? `Other – ${newReasonComment.trim()}`
+            : newReasonValue,
       }
       setReferralFormData({
         ...referralFormData,
@@ -410,6 +436,8 @@ export function DeterminationView({
         ],
       })
       setNewReasonValue("")
+      setNewReasonComment("")
+      setNewReasonError("")
       setReasonDialogOpen(false)
     }
   }
@@ -1295,7 +1323,10 @@ export function DeterminationView({
                           {shownReferrals.map((referral) => (
                             <TableRow key={referral.id}>
                               <TableCell className="px-4 whitespace-nowrap">
-                                {referral.date}
+                                {/* Community Care: MM/DD/YYYY (Guidelines). */}
+                                {memberOptions
+                                  ? isoToMdy(referral.date) || referral.date
+                                  : referral.date}
                               </TableCell>
                               {memberOptions && (
                                 <TableCell className="px-4 whitespace-normal">
@@ -1829,6 +1860,11 @@ export function DeterminationView({
                   <SelectContent>
                     <SelectItem value="Youth">Youth</SelectItem>
                     <SelectItem value="Family">Family</SelectItem>
+                    {memberOptions && (
+                      <SelectItem value={COMMUNITY_CARE_REFERRED}>
+                        {COMMUNITY_CARE_REFERRED}
+                      </SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
                 {referralErrors.referred && (
@@ -1843,7 +1879,14 @@ export function DeterminationView({
                     <Button
                       variant="outline-primary"
                       size="sm"
-                      onClick={() => setReasonDialogOpen(true)}
+                      onClick={() => {
+                        if (memberOptions) {
+                          setNewReasonValue("")
+                          setNewReasonComment("")
+                          setNewReasonError("")
+                        }
+                        setReasonDialogOpen(true)
+                      }}
                     >
                       <Plus aria-hidden="true" />
                       Add Reason
@@ -1916,7 +1959,13 @@ export function DeterminationView({
               >
                 Reason <span className="text-red-600">*</span>
               </Label>
-              <Select value={newReasonValue} onValueChange={setNewReasonValue}>
+              <Select
+                value={newReasonValue}
+                onValueChange={(v) => {
+                  setNewReasonValue(v)
+                  setNewReasonError("")
+                }}
+              >
                 <SelectTrigger
                   id="newReasonValue"
                   className="h-9 text-[13px] rounded"
@@ -1936,6 +1985,29 @@ export function DeterminationView({
                 </SelectContent>
               </Select>
             </div>
+            {memberOptions && newReasonValue === "Other" && (
+              <div className="space-y-1.5">
+                <FieldLabel
+                  required
+                  htmlFor="newReasonComment"
+                  error={!!newReasonError}
+                >
+                  Comment
+                </FieldLabel>
+                <Textarea
+                  id="newReasonComment"
+                  rows={3}
+                  value={newReasonComment}
+                  onChange={(e) => {
+                    setNewReasonComment(e.target.value)
+                    if (e.target.value.trim()) setNewReasonError("")
+                  }}
+                  placeholder="Describe the other reason"
+                  aria-invalid={!!newReasonError || undefined}
+                />
+                {newReasonError && <FieldError>{newReasonError}</FieldError>}
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button

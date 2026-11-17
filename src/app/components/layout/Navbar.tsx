@@ -73,6 +73,14 @@ const NAV_ITEMS = [
     hasDropdown: false,
   },
   {
+    label: "Community Care Team",
+    id: "CC Team",
+    active: false,
+    disabled: false,
+    module: "community-care",
+    hasDropdown: false,
+  },
+  {
     label: "My Tasks",
     id: "CC My Tasks",
     active: false,

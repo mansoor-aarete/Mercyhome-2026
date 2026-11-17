@@ -122,13 +122,15 @@ export function CommunityCareObservationSheet({
     setSubmitted(false)
   }, [member?.id, viewing])
 
-  const areasError = submitted && areas.length === 0
-  const domainError = submitted && !domain
+  // Community care 001: an Outcome Domain OR at least one observation is
+  // needed (neither on its own), plus Additional Comments.
+  const hasDomainOrArea = !!domain || areas.length > 0
+  const domainOrAreaError = submitted && !hasDomainOrArea
   const dateError = submitted && !/^\d{2}\/\d{2}\/\d{4}$/.test(date)
   const timeError = submitted && !time
-  // Selecting "Other" makes Additional Comments required.
-  const commentsRequired = areas.includes("Other")
-  const commentsError = submitted && commentsRequired && !comments.trim()
+  const commentsError = submitted && !comments.trim()
+  // "Other" keeps its own message: the comment must describe it.
+  const otherSelected = areas.includes("Other")
   const initials = (target?.name ?? "")
     .split(" ")
     .map((n) => n[0])
@@ -142,9 +144,8 @@ export function CommunityCareObservationSheet({
       !target ||
       !/^\d{2}\/\d{2}\/\d{4}$/.test(date) ||
       !time ||
-      !domain ||
-      areas.length === 0 ||
-      (commentsRequired && !comments.trim())
+      !hasDomainOrArea ||
+      !comments.trim()
     )
       return
     onSave({
@@ -259,8 +260,13 @@ export function CommunityCareObservationSheet({
                   </div>
                 </div>
 
+                {domainOrAreaError && (
+                  <FieldError id="obs-domain-or-area-error">
+                    Select an outcome domain or at least one observation.
+                  </FieldError>
+                )}
                 <div className="space-y-2">
-                  <FieldLabel required error={domainError} htmlFor="obs-domain">
+                  <FieldLabel error={domainOrAreaError} htmlFor="obs-domain">
                     Outcome Domain
                   </FieldLabel>
                   <Select
@@ -272,7 +278,10 @@ export function CommunityCareObservationSheet({
                       id="obs-domain"
                       surface="base"
                       className="w-full"
-                      aria-invalid={domainError || undefined}
+                      aria-invalid={domainOrAreaError || undefined}
+                      aria-describedby={
+                        domainOrAreaError ? "obs-domain-or-area-error" : undefined
+                      }
                     >
                       <SelectValue placeholder="Select an outcome domain" />
                     </SelectTrigger>
@@ -284,13 +293,10 @@ export function CommunityCareObservationSheet({
                       ))}
                     </SelectContent>
                   </Select>
-                  {domainError && (
-                    <FieldError>Select an outcome domain.</FieldError>
-                  )}
                 </div>
 
                 <div className="space-y-2">
-                  <FieldLabel required error={areasError} id="obs-areas-label">
+                  <FieldLabel error={domainOrAreaError} id="obs-areas-label">
                     Observations
                   </FieldLabel>
                   <ToggleGroup
@@ -312,16 +318,11 @@ export function CommunityCareObservationSheet({
                       </ToggleGroupItem>
                     ))}
                   </ToggleGroup>
-                  {areasError && (
-                    <FieldError>
-                      Select at least one observation area.
-                    </FieldError>
-                  )}
                 </div>
 
                 <div className="space-y-2">
                   <FieldLabel
-                    required={commentsRequired}
+                    required
                     error={commentsError}
                     htmlFor="obs-comments"
                   >
@@ -338,7 +339,9 @@ export function CommunityCareObservationSheet({
                   />
                   {commentsError && (
                     <FieldError>
-                      Add comments describing the "Other" observation.
+                      {otherSelected
+                        ? 'Add comments describing the "Other" observation.'
+                        : "Enter additional comments."}
                     </FieldError>
                   )}
                   <p

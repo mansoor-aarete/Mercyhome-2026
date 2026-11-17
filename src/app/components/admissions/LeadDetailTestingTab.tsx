@@ -183,26 +183,33 @@ export function LeadDetailTestingTab({
   const ccMode = !!(lead as any)?.communityCareSsmOnly;
   // Community Care My Members (showMembers): Filters toggle + bar, same as
   // the Connections tab, including a Members multi-select.
-  const testFilters = useCommunityCareTableFilters<any>(sortedTestingAssessments ?? [], "cc-assessments", [
-    { kind: "dateRange", key: "date", fromLabel: "Start Date", toLabel: "End Date", get: (t) => t.date || "" },
-    { kind: "select", key: "test", label: "Test", get: (t) => t.test || "" },
+  // Community Care: Self Sufficiency Matrix only (no C-SSRS rows).
+  const ccAssessments: typeof sortedTestingAssessments = ccMode
+    ? (sortedTestingAssessments ?? []).filter(
+        (t: { test: string }) => t.test === "Self Sufficiency Matrix v2",
+      )
+    : sortedTestingAssessments;
+  const testFilters = useCommunityCareTableFilters<any>(ccAssessments ?? [], "cc-assessments", [
     { kind: "members", key: "members", label: "Members", get: (t) => ((t.members ?? []) as string[]).join(", ") },
+    { kind: "date", key: "date", label: "Date of Assessment", get: (t) => t.date || "" },
   ]);
   const shownAssessments: typeof sortedTestingAssessments =
-    ccMode && showMembers ? testFilters.visible : sortedTestingAssessments;
+    ccMode && showMembers ? testFilters.visible : ccAssessments;
   return (
     <>
       {activeTab === "testing" && (
         <div className="space-y-6 max-w-full">
-          <CssrsRequirementNotice
-            idPrefix="testing"
-            requirement={fullLifetimeRequirement}
-            onComplete={onCompleteFullLifetime}
-            unavailableReason={fullLifetimeUnavailableReason}
-            owned={ownedFullLifetime}
-            onView={onViewCssrs}
-            onEdit={onEditCssrs}
-          />
+          {!ccMode && (
+            <CssrsRequirementNotice
+              idPrefix="testing"
+              requirement={fullLifetimeRequirement}
+              onComplete={onCompleteFullLifetime}
+              unavailableReason={fullLifetimeUnavailableReason}
+              owned={ownedFullLifetime}
+              onView={onViewCssrs}
+              onEdit={onEditCssrs}
+            />
+          )}
           {ccMode && (
             <Card variant="section">
               <CardHeader size="sm" separated className="flex items-center justify-between gap-2">
@@ -220,7 +227,7 @@ export function LeadDetailTestingTab({
                 </div>
               </CardHeader>
               {showMembers && testFilters.panel}
-              {sortedTestingAssessments.length === 0 ? (
+              {ccAssessments.length === 0 ? (
                 <div className="p-4">
                   <EmptyState icon={FileText} title="No assessments yet" description="Use New to add one." className="py-6" />
                 </div>
@@ -244,7 +251,7 @@ export function LeadDetailTestingTab({
                             onClick={() => handleTestingSort("date")}
                             className="inline-flex items-center gap-1 uppercase [font:inherit] [letter-spacing:inherit] outline-none focus-visible:underline"
                           >
-                            DATE OF TEST / ASSESSMENT
+                            DATE OF ASSESSMENT
                             {testingSortColumn === "date" &&
                               (testingSortDirection === "asc" ? (
                                 <ArrowUp className="h-3 w-3" aria-hidden="true" />

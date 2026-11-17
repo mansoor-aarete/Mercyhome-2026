@@ -173,9 +173,9 @@ export function TreatmentPlanningSupplementalSection({
   // Community Care (showMemberColumn): Filters toggle + bar, same as the My
   // Members Connections tab, including a Members multi-select.
   const planFilters = useCommunityCareTableFilters<any>(supplementalPlans ?? [], "cc-plans", [
+    { kind: "members", key: "member", label: "Members", get: (p) => String(p.member ?? "") },
     { kind: "dateRange", key: "start", fromLabel: "Start Date", toLabel: "End Date", get: (p) => p.startDate || "" },
     { kind: "select", key: "planType", label: "Plan Type", get: (p) => p.planType || "" },
-    { kind: "members", key: "member", label: "Members", get: (p) => String(p.member ?? "") },
   ])
   const shownPlans: any[] = showMemberColumn ? planFilters.visible : supplementalPlans
   return (
@@ -337,26 +337,38 @@ export function TreatmentPlanningSupplementalSection({
                               </FieldLabel>
                               {/* Multi-select; stored as "A, B" so the
                                   table and validation keep working. */}
-                              <MultiSelect
-                                id="plan-member"
-                                value={
-                                  (planForm as any).member
-                                    ? memberOptions.filter((o) =>
-                                        String((planForm as any).member)
-                                          .split(", ")
-                                          .includes(o),
-                                      )
-                                    : []
-                                }
-                                onValueChange={(v) =>
-                                  setPlanForm((f: any) => ({
-                                    ...f,
-                                    member: v.join(", "),
-                                  }))
-                                }
-                                options={memberOptions}
-                                placeholder="Please Select"
-                              />
+                              {(() => {
+                                // A saved member who isn't in My Members
+                                // (e.g. a Community Care Member) stays
+                                // selectable, so editing keeps it.
+                                const saved = String(
+                                  (planForm as any).member ?? "",
+                                )
+                                  .split(", ")
+                                  .filter(Boolean)
+                                const options = [
+                                  ...memberOptions,
+                                  ...saved.filter(
+                                    (m) => !memberOptions.includes(m),
+                                  ),
+                                ]
+                                return (
+                                  <MultiSelect
+                                    id="plan-member"
+                                    value={options.filter((o) =>
+                                      saved.includes(o),
+                                    )}
+                                    onValueChange={(v) =>
+                                      setPlanForm((f: any) => ({
+                                        ...f,
+                                        member: v.join(", "),
+                                      }))
+                                    }
+                                    options={options}
+                                    placeholder="Please Select"
+                                  />
+                                )
+                              })()}
                             </div>
                           )}
                           <div className="space-y-1.5">

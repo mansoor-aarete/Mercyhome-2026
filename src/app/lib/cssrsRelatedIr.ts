@@ -64,3 +64,22 @@ export function eligibleIncidentReports(
 /** Display reference for a saved association. */
 export const relatedIrReference = (id: string): string =>
   `IR ${id}`;
+
+/**
+ * Community care 001 — Suicide Attempt History flag: the constituent's
+ * incident reports with an explicit "Suicide Attempt" type. Same lookup as
+ * the C-SSRS Related IR choices (verified Constituent ID on the report,
+ * explicit types only), narrowed to that one type. Newest first.
+ */
+export function suicideAttemptIncidentReports(
+  constituentId: string | null,
+  reports: readonly IncidentReportRecord[],
+): { id: string; date: string }[] {
+  const suicideAttempt = norm("Suicide Attempt");
+  return eligibleIncidentReports(constituentId, reports).flatMap((o) => {
+    const r = reports.find((x) => String(x.id) === o.id);
+    return r && (r.incidentTypes ?? []).some((t) => norm(t) === suicideAttempt)
+      ? [{ id: o.id, date: r.incidentStartDateTime.slice(0, 10) }]
+      : [];
+  });
+}

@@ -14,6 +14,8 @@ export const COMMUNITY_NEED_OPTIONS = [
   "Community Care Therapy",
   "Community Care - Care Management",
   "Community Care - Care Coordination",
+  // Community care 001 (client demo feedback).
+  "Mentoring",
 ] as const;
 
 export type CommunityNeed =

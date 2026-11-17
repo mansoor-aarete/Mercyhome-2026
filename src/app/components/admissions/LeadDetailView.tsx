@@ -261,6 +261,8 @@ import {
 } from "../ui/alert-dialog";
 import { getDemoUserName } from "../../lib/demoIdentity";
 import { ConstituentPassWorkspace } from "../passes/ConstituentPassWorkspace";
+import { communityCareSsmMock } from "../../data/communityCareSsmData";
+import { SuicideAttemptFlag } from "../youth/SuicideAttemptFlag";
 
 // Emergency Contact Relationship Types
 const EMERGENCY_CONTACT_RELATIONSHIP_TYPES = [
@@ -615,66 +617,6 @@ const GENERAL_NAV_ITEMS = [
   { key: "contact-log", label: "Contact Log" },
   { key: "roi-tracking", label: "ROI Tracking" },
 ] as const;
-
-// MOCK Self Sufficiency Matrix v2 records for the Community Care page's
-// Assessments screen (prototype data, not real records).
-function communityCareSsmMock(memberOptions?: string[]) {
-  const ssm = (
-    id: number,
-    date: string,
-    rater: string,
-    examiner: string,
-    statuses: Record<string, string>,
-    comment: string,
-  ) => {
-    const label: Record<string, string> = {
-      housing: "Housing",
-      employmentFinances: "Employment/Finances",
-      food: "Food",
-      transportation: "Transportation",
-      adultEducation: "Adult Education",
-    };
-    return {
-      id,
-      date,
-      test: "Self Sufficiency Matrix v2",
-      summary: Object.entries(statuses)
-        .map(([k, v]) => `${label[k]}: ${v}`)
-        .join(", "),
-      raterType: "",
-      raterTypeOther: "",
-      rater,
-      ssmData: {
-        examiner,
-        examinerOther: "",
-        ...Object.fromEntries(
-          Object.entries(statuses).flatMap(([k, v]) => [
-            [`${k}Status`, v],
-            [`${k}Comment`, k === "housing" ? comment : ""],
-          ]),
-        ),
-      },
-    };
-  };
-  const pick = (...i: number[]) =>
-    memberOptions ? i.map((n) => memberOptions[n]).filter(Boolean) : undefined;
-  const withMembers = (rec: ReturnType<typeof ssm>, members?: string[]) =>
-    members ? { ...rec, members } : rec;
-  return [
-    withMembers(ssm(1, "2026-10-28", "Demo Community Care Member", "Jeremy Karpen",
-      { housing: "Building Capacity", employmentFinances: "Safe", food: "Empowered", transportation: "Safe" },
-      "Signed a 12-month lease; rent is current."), pick(0, 1)),
-    withMembers(ssm(2, "2026-09-15", "Demo Community Care Member", "Joe Wronka",
-      { housing: "Safe", employmentFinances: "Vulnerable", food: "Safe", adultEducation: "Building Capacity" },
-      "Moved into transitional housing."), pick(2)),
-    withMembers(ssm(3, "2026-07-02", "Demo Community Care Member", "Jeremy Karpen",
-      { housing: "Vulnerable", employmentFinances: "In Crisis", food: "Vulnerable", transportation: "Vulnerable" },
-      "Staying with a relative while searching for an apartment."), pick(3, 4, 5)),
-    withMembers(ssm(4, "2026-04-20", "Demo Community Care Member", "Emily Neal",
-      { housing: "In Crisis", employmentFinances: "In Crisis", food: "Vulnerable" },
-      "Recently left placement; no stable address yet."), pick(6)),
-  ];
-}
 
 export function LeadDetailView({
   lead,
@@ -11300,6 +11242,25 @@ Contact Information:
                   {lead.name}
                 </h1>
                 <YouthAlertIcons />
+                {/* Community care 001: Suicide Attempt History flag, on
+                    the constituent profile of any Community Care Member
+                    (main or additional role; never an Admissions record). */}
+                {(() => {
+                  const ccMember =
+                    !isAdmissionsModule && /^\d+$/.test(String(lead.id))
+                      ? CONSTITUENTS.find(
+                          (c) =>
+                            String(c.id) === String(lead.id) &&
+                            hasRole(c, "Community Care Member"),
+                        )
+                      : undefined;
+                  return ccMember ? (
+                    <SuicideAttemptFlag
+                      constituentId={ccMember.id}
+                      memberName={ccMember.name}
+                    />
+                  ) : null;
+                })()}
                 {/* Restrictions indicator (US 20160): Constituent Youth only */}
                 {savedRestrictions && (
                   <RestrictionsIndicator read={savedRestrictions} />

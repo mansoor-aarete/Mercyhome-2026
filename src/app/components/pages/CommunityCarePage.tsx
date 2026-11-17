@@ -11,13 +11,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { BookUser, ListChecks, RefreshCw } from "@/app/lib/lucide-icons"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "../ui/select"
+import { ColumnFilter } from "../ui/column-filter"
 import {
   ChevronLeft,
   ChevronRight,
@@ -34,6 +28,7 @@ import {
   COMMUNITY_CARE_CONNECTION_TYPES,
   CommunityCareMemberPage,
   getMemberConnections,
+  memberRowEmail,
   MY_MEMBERS_PAGE_MEMBER_ID,
   saveMemberConnections,
 } from "./CommunityCareMemberPage"
@@ -43,6 +38,8 @@ import {
 } from "../admissions/ConnectionFormDialog"
 import { CommunityCareMyTasks } from "./CommunityCareMyTasks"
 import { CommunityCareCompliance } from "./CommunityCareCompliance"
+import { CommunityCareTeam } from "./CommunityCareTeam"
+import { UsersRound } from "lucide-react"
 import { Button } from "../ui/button"
 import { Badge } from "../ui/badge"
 import { Input } from "../ui/input"
@@ -145,6 +142,22 @@ function dobFor(c: { id: number; mentorDetails?: { dob: string } }): string {
   return `${pad(month)}/${pad(day)}/${year}`
 }
 
+// Column header filters on the member table (Community care 001).
+const FILTER_KEYS = [
+  "name",
+  "need",
+  "relationship",
+  "status",
+  "engaged",
+  "dob",
+] as const
+type FilterKey = (typeof FILTER_KEYS)[number]
+type ColumnFilters = Partial<Record<FilterKey, string[]>>
+/** Blank cell value in a column filter (shared ColumnFilter convention). */
+const BLANK = "—"
+/** MM/DD/YYYY → YYYYMMDD, so dates sort chronologically. */
+const mdyKey = (d: string) => d.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, "$3$1$2")
+
 // Data Table cell spec from the Mercy Home design system.
 const dsCell = "px-4 py-2.5 text-[13px]"
 const dsMeta: React.CSSProperties = { color: "var(--slds-g-color-text-weak)" }
@@ -154,6 +167,7 @@ export type CommunityCareView =
   | "community-care"
   | "my-members"
   | "compliance"
+  | "team"
   | "my-tasks"
 
 export function CommunityCarePage({
@@ -165,14 +179,13 @@ export function CommunityCarePage({
   const communityCare = useAllCommunityCare()
   const [searchTerm, setSearchTerm] = useState("")
   const [page, setPage] = useState(1)
-  // Default to Active members; user can switch to Inactive or All.
-  const [statusFilter, setStatusFilter] =
-    useState<"Active" | "Inactive" | "All">("Active")
-  const [titleFilter, setTitleFilter] = useState("All")
-  const [relationshipFilter, setRelationshipFilter] = useState("All")
-  const [engagedFilter, setEngagedFilter] = useState<"All" | "Yes" | "No">(
-    "All",
-  )
+  // Column header filters (Community care 001, ui/column-filter). Status
+  // starts on Active, as the old Status dropdown did; empty = no filter.
+  const [colFilters, setColFilters] = useState<ColumnFilters>({
+    status: ["Active"],
+  })
+  const setColumnFilter = (key: FilterKey, value: string[]) =>
+    setColFilters((prev) => ({ ...prev, [key]: value }))
   const needsFor = (id: number) => {
     const record = communityCare[String(id)]
     return record ? distinctNeeds(record) : []
@@ -217,25 +230,44 @@ export function CommunityCarePage({
       // Youth-only constituents are not listed.
       hasRole(c, COMMUNITY_CARE_MEMBER_ROLE),
   )
-  const titleOptions = Array.from(
-    new Set(members.flatMap((c) => needsFor(c.id))),
-  ).sort((a, b) => a.localeCompare(b))
-  // Staff the members have an active relationship with, e.g. "Maya Patel (Housing Coordinator)".
-  const relationshipOptions = Array.from(
-    new Set(members.flatMap((c) => activeRelationshipsFor(c.id))),
-  ).sort((a, b) => a.localeCompare(b))
+  // Each column's values for a member; "—" stands for a blank cell (the
+  // shared ColumnFilter convention). Multi-value cells match on any value.
+  const columnValues = (
+    c: (typeof members)[number],
+  ): Record<FilterKey, string[]> => {
+    const orBlank = (xs: string[]) => (xs.length ? xs : [BLANK])
+    return {
+      name: [c.name],
+      need: orBlank(needsFor(c.id) as string[]),
+      relationship: orBlank(activeRelationshipsFor(c.id)),
+      status: [getConstituentStatus(c)],
+      engaged: [qualifiesForCommunityCare(c.id) ? "Yes" : "No"],
+      dob: [dobFor(c)],
+    }
+  }
+  const memberValues = members.map(columnValues)
+  const distinct = (key: FilterKey) => {
+    const values = Array.from(new Set(memberValues.flatMap((v) => v[key])))
+    return key === "dob"
+      ? values.sort((a, b) => mdyKey(a).localeCompare(mdyKey(b)))
+      : values.sort((a, b) =>
+          // "—" (blank) last.
+          a === BLANK ? 1 : b === BLANK ? -1 : a.localeCompare(b),
+        )
+  }
   const query = searchTerm.trim().toLowerCase()
-  const results = members.filter(
-    (c) =>
-      (statusFilter === "All" || getConstituentStatus(c) === statusFilter) &&
-      (titleFilter === "All" ||
-        (needsFor(c.id) as string[]).includes(titleFilter)) &&
-      (relationshipFilter === "All" ||
-        activeRelationshipsFor(c.id).includes(relationshipFilter)) &&
-      (engagedFilter === "All" ||
-        qualifiesForCommunityCare(c.id) === (engagedFilter === "Yes")) &&
-      (!query || c.name.toLowerCase().includes(query)),
-  )
+  const results = members.filter((c) => {
+    const values = columnValues(c)
+    return (
+      FILTER_KEYS.every((key) => {
+        const picked = colFilters[key] ?? []
+        return (
+          picked.length === 0 || values[key].some((v) => picked.includes(v))
+        )
+      }) &&
+      (!query || c.name.toLowerCase().includes(query))
+    )
+  })
 
   const totalPages = Math.max(1, Math.ceil(results.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
@@ -246,7 +278,7 @@ export function CommunityCarePage({
 
   useEffect(() => {
     setPage(1)
-  }, [searchTerm, statusFilter, titleFilter, relationshipFilter, engagedFilter])
+  }, [searchTerm, colFilters])
 
   const title =
     view === "my-members"
@@ -255,7 +287,9 @@ export function CommunityCarePage({
         ? "My Tasks"
         : view === "compliance"
           ? "Compliance & Auditing"
-          : "Community Care"
+          : view === "team"
+            ? "Community Care Team"
+            : "Community Care"
   const HeaderIcon =
     view === "my-tasks"
       ? ListChecks
@@ -263,7 +297,9 @@ export function CommunityCarePage({
         ? BookUser
         : view === "compliance"
           ? ShieldCheck
-          : Users
+          : view === "team"
+            ? UsersRound
+            : Users
 
   return (
     <div
@@ -339,6 +375,9 @@ export function CommunityCarePage({
           <TabsContent value="compliance" className="mt-0">
             <CommunityCareCompliance />
           </TabsContent>
+          <TabsContent value="team" className="mt-0">
+            <CommunityCareTeam />
+          </TabsContent>
           <TabsContent value="my-tasks" className="mt-0">
             <CommunityCareMyTasks />
           </TabsContent>
@@ -357,77 +396,6 @@ export function CommunityCarePage({
                 title="Community Care Members"
                 count={results.length}
               >
-                <Select value={titleFilter} onValueChange={setTitleFilter}>
-                  <SelectTrigger
-                    aria-label="Filter by title"
-                    className="h-9 w-full sm:w-40 text-[13px]"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-[260px]">
-                    <SelectItem value="All">All Titles</SelectItem>
-                    {titleOptions.map((t) => (
-                      <SelectItem key={t} value={t}>
-                        {t}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select
-                  value={relationshipFilter}
-                  onValueChange={setRelationshipFilter}
-                >
-                  <SelectTrigger
-                    aria-label="Filter by active relationship"
-                    className="h-9 w-full sm:w-52 text-[13px]"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-[260px]">
-                    <SelectItem value="All">Relationship With: All</SelectItem>
-                    {relationshipOptions.map((r) => (
-                      <SelectItem key={r} value={r}>
-                        {r}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select
-                  value={statusFilter}
-                  onValueChange={(v) =>
-                    setStatusFilter(v as "Active" | "Inactive" | "All")
-                  }
-                >
-                  <SelectTrigger
-                    aria-label="Filter by status"
-                    className="h-9 w-full sm:w-36 text-[13px]"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="Active">Active</SelectItem>
-                    <SelectItem value="Inactive">Inactive</SelectItem>
-                    <SelectItem value="All">All</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Select
-                  value={engagedFilter}
-                  onValueChange={(v) =>
-                    setEngagedFilter(v as "All" | "Yes" | "No")
-                  }
-                >
-                  <SelectTrigger
-                    aria-label="Filter by engaged"
-                    className="h-9 w-full sm:w-36 text-[13px]"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="All">All Engaged</SelectItem>
-                    <SelectItem value="Yes">Engaged: Yes</SelectItem>
-                    <SelectItem value="No">Engaged: No</SelectItem>
-                  </SelectContent>
-                </Select>
                 <div className="relative w-full sm:w-64">
                   <Search
                     aria-hidden="true"
@@ -491,10 +459,7 @@ export function CommunityCarePage({
                         ? undefined
                         : () => {
                             setSearchTerm("")
-                            setStatusFilter("All")
-                            setTitleFilter("All")
-                            setRelationshipFilter("All")
-                            setEngagedFilter("All")
+                            setColFilters({})
                           }
                     }
                     className="py-6"
@@ -510,17 +475,31 @@ export function CommunityCarePage({
                     <TableHeader>
                       <TableRow hoverable={false}>
                         {([
-                          ["Name", "w-[14%]"],
-                          ["Role", "w-[15%]"],
-                          ["Title", "w-[14%]"],
-                          ["Active Relationship", "w-[21%]"],
-                          ["Status", "w-[8%]"],
-                          ["Engaged", "w-[8%]"],
-                          ["DOB", "w-[9%]"],
-                          ["Last Updated", "w-[11%]"],
-                        ] as const).map(([h, w]) => (
+                          ["Name", "w-[14%]", "name"],
+                          ["Role", "w-[13%]", null],
+                          ["Community Need", "w-[15%]", "need"],
+                          ["Active Relationship", "w-[20%]", "relationship"],
+                          ["Status", "w-[9%]", "status"],
+                          ["Engaged", "w-[9%]", "engaged"],
+                          ["DOB", "w-[9%]", "dob"],
+                          ["Last Updated", "w-[11%]", null],
+                        ] as const).map(([h, w, key]) => (
                           <TableHead key={h} variant="slds" className={w}>
-                            {h}
+                            {key ? (
+                              <div className="inline-flex items-center gap-1">
+                                {h}
+                                <ColumnFilter
+                                  label={h}
+                                  options={distinct(key)}
+                                  value={colFilters[key] ?? []}
+                                  onValueChange={(v) =>
+                                    setColumnFilter(key, v)
+                                  }
+                                />
+                              </div>
+                            ) : (
+                              h
+                            )}
                           </TableHead>
                         ))}
                       </TableRow>
@@ -564,7 +543,7 @@ export function CommunityCarePage({
                             >
                               <OverflowList
                                 items={needsFor(c.id)}
-                                label="Titles"
+                                label="Community Needs"
                               />
                             </TableCell>
                             <TableCell
@@ -684,6 +663,7 @@ export function CommunityCarePage({
         setConnections={setConnections}
         getNextParticipantId={getNextParticipantId}
         communityCareMemberContext
+        participantEmailFallback={memberRowEmail}
         typeOptionsOverride={COMMUNITY_CARE_CONNECTION_TYPES}
         newConnectionTitle="New Connection"
         typeOptionLabels={{ "Community Care File Request": "File Request" }}

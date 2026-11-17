@@ -147,8 +147,8 @@ export function CommunityCareFinancialSupport({
   // the Connections tab, including a Members multi-select. Applied on top
   // of the date-range quick filter.
   const fsFilters = useCommunityCareTableFilters(rangeFiltered, "cc-financial", [
-    { kind: "dateRange", key: "date", fromLabel: "Start Date", toLabel: "End Date", get: (r) => r.date },
     { kind: "members", key: "member", label: "Members", get: (r) => r.member ?? "" },
+    { kind: "dateRange", key: "date", fromLabel: "Start Date", toLabel: "End Date", get: (r) => r.date },
   ]);
   const filtered = memberOptions ? fsFilters.visible : rangeFiltered;
 

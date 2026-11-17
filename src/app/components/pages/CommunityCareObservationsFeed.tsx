@@ -256,9 +256,10 @@ export function CommunityCareObservationsFeed({
                         onClick={() => onOpenObservation?.(o)}
                         className="text-[14px] font-semibold hover:underline focus-visible:underline outline-none"
                         style={{ color: "var(--color-link-blue)" }}
-                        aria-label={`Open ${o.areas.join(", ")} observation for ${o.memberName}`}
+                        aria-label={`Open ${o.areas.join(", ") || o.outcomeDomain} observation for ${o.memberName}`}
                       >
-                        {o.areas.join(", ")}
+                        {/* Areas are optional when an Outcome Domain is set. */}
+                        {o.areas.join(", ") || o.outcomeDomain}
                       </button>
                       <span className="text-[13px]" style={{ color: "var(--slds-g-color-text-weak)" }}>
                         observation for

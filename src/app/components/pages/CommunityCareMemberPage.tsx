@@ -89,8 +89,19 @@ import {
   type FeedObservation,
 } from "./CommunityCareObservationsFeed"
 import { getDemoUserName } from "../../lib/demoIdentity"
-import { useCommunityCareConnectionFilters } from "./useCommunityCareConnectionFilters"
+import {
+  connectionMember,
+  useCommunityCareConnectionFilters,
+} from "./useCommunityCareConnectionFilters"
 import { CommunityCareFinancialSupport } from "./CommunityCareFinancialSupport"
+import { COMMUNITY_NEED_OPTIONS } from "../../data/communityNeedsStore"
+import { connectionSubType } from "../../lib/connectionSubType"
+import { Label } from "../ui/label"
+import {
+  COMMUNITY_CARE_TEAM,
+  CURRENT_COMMUNITY_CARE_STAFF_ID,
+  reportsOf,
+} from "../../data/communityCareTeam"
 
 const SECTIONS = [
   "My Members",
@@ -172,40 +183,54 @@ function hasUpcomingBirthday(dob: string, today: Date, days = 30): boolean {
 // members, with their relationship role. Names are plain text (no profile
 // link) for now.
 export const MEMBER_ROWS = [
-  { id: 1, name: "Maya Patel", relationship: "Housing Coordinator", program: "Self-Awareness", lastContact: "11/05/2026", dob: "03/14/1990" },
-  { id: 2, name: "Dr. Samuel Brooks", relationship: "Therapist", program: "Residential Treatment", lastContact: "11/02/2026", dob: "07/22/1978" },
-  { id: 3, name: "Jordan Ellis", relationship: "Vocation Coach", program: "Day Treatment", lastContact: "10/30/2026", dob: "01/09/1995" },
-  { id: 4, name: "Rachel Nguyen", relationship: "Care Manager", program: "Family Support Services", lastContact: "10/27/2026", dob: demoDob(0, 1987) },
-  { id: 5, name: "Carlos Mendoza", relationship: "Vocation Coach", program: "Bernardin", lastContact: "10/24/2026", dob: "05/30/1983" },
-  { id: 6, name: "Aisha Robinson", relationship: "Care Manager", program: "Seton", lastContact: "10/21/2026", dob: "09/18/1991" },
-  { id: 7, name: "Kevin O'Brien", relationship: "Housing Coordinator", program: "Couderc", lastContact: "10/18/2026", dob: "04/02/1976" },
-  { id: 8, name: "Dr. Lena Fischer", relationship: "Therapist", program: "Self-Awareness", lastContact: "10/15/2026", dob: "06/11/1981" },
-  { id: 9, name: "Tasha Coleman", relationship: "Vocation Coach", program: "Residential Treatment", lastContact: "10/12/2026", dob: demoDob(3, 1993) },
-  { id: 10, name: "Brian Okafor", relationship: "Housing Coordinator", program: "Day Treatment", lastContact: "10/09/2026", dob: "08/25/1985" },
-  { id: 11, name: "Megan Walsh", relationship: "Vocation Coach", program: "Family Support Services", lastContact: "10/06/2026", dob: "02/14/1992" },
-  { id: 12, name: "Dr. Arjun Mehta", relationship: "Therapist", program: "Bernardin", lastContact: "10/03/2026", dob: "02/29/1988" },
-  { id: 13, name: "Lauren Diaz", relationship: "Housing Coordinator", program: "Seton", lastContact: "09/30/2026", dob: "10/05/1989" },
-  { id: 14, name: "Marcus Webb", relationship: "Vocation Coach", program: "Couderc", lastContact: "09/27/2026", dob: "12/27/1980" },
-  { id: 15, name: "Hannah Lindqvist", relationship: "Care Manager", program: "Self-Awareness", lastContact: "09/24/2026", dob: demoDob(9, 1979) },
-  { id: 16, name: "Dr. Olivia Grant", relationship: "Therapist", program: "Residential Treatment", lastContact: "09/21/2026", dob: "03/03/1974" },
-  { id: 17, name: "Darnell Price", relationship: "Care Manager", program: "Day Treatment", lastContact: "09/18/2026", dob: "07/07/1986" },
-  { id: 18, name: "Sofia Castillo", relationship: "Vocation Coach", program: "Family Support Services", lastContact: "09/15/2026", dob: "01/21/1997" },
-  { id: 19, name: "Ryan Gallagher", relationship: "Housing Coordinator", program: "Bernardin", lastContact: "09/12/2026", dob: "05/16/1984" },
-  { id: 20, name: "Dr. Nadia Rahman", relationship: "Therapist", program: "Seton", lastContact: "09/09/2026", dob: "09/29/1982" },
-  { id: 21, name: "Erin McCarthy", relationship: "Care Manager", program: "Couderc", lastContact: "11/05/2026", dob: "04/19/1994" },
-  { id: 22, name: "Victor Alvarez", relationship: "Housing Coordinator", program: "Self-Awareness", lastContact: "11/02/2026", dob: demoDob(17, 1988) },
-  { id: 23, name: "Jasmine Holt", relationship: "Vocation Coach", program: "Residential Treatment", lastContact: "10/30/2026", dob: "06/30/1996" },
-  { id: 24, name: "Dr. Peter Novak", relationship: "Therapist", program: "Day Treatment", lastContact: "10/27/2026", dob: "10/26/1971" },
-  { id: 25, name: "Monica Reyes", relationship: "Housing Coordinator", program: "Family Support Services", lastContact: "10/24/2026", dob: "08/08/1990" },
-  { id: 26, name: "Trevor Banks", relationship: "Care Manager", program: "Bernardin", lastContact: "10/21/2026", dob: "12/19/1987" },
-  { id: 27, name: "Alicia Romero", relationship: "Vocation Coach", program: "Seton", lastContact: "10/18/2026", dob: "03/25/1993" },
-  { id: 28, name: "Dr. Grace Chen", relationship: "Therapist", program: "Couderc", lastContact: "10/15/2026", dob: "11/02/1977" },
-  { id: 29, name: "Isaac Turner", relationship: "Vocation Coach", program: "Self-Awareness", lastContact: "10/12/2026", dob: "01/31/1999" },
-  { id: 30, name: "Bianca Morales", relationship: "Care Manager", program: "Residential Treatment", lastContact: "10/09/2026", dob: demoDob(28, 1985) },
-  { id: 31, name: "Owen Fitzgerald", relationship: "Housing Coordinator", program: "Day Treatment", lastContact: "10/06/2026", dob: "07/14/1980" },
-  { id: 32, name: "Dr. Keisha Barnes", relationship: "Therapist", program: "Family Support Services", lastContact: "10/03/2026", dob: "05/05/1975" },
-  { id: 33, name: "Natalie Brooks", relationship: "Care Manager", program: "Bernardin", lastContact: "09/30/2026", dob: "10/12/1991" },
-].map((r) => ({ ...r, roles: ["Community Care Staff"] as string[], assigned: "You" }))
+  { id: 1, name: "Maya Patel", relationship: "Housing Coordinator", program: "Community Care Therapy", lastContact: "11/05/2026", dob: "03/14/1990" },
+  { id: 2, name: "Dr. Samuel Brooks", relationship: "Therapist", program: "Community Care Housing", lastContact: "11/02/2026", dob: "07/22/1978" },
+  { id: 3, name: "Jordan Ellis", relationship: "Vocation Coach", program: "Community Care Employment", lastContact: "10/30/2026", dob: "01/09/1995" },
+  { id: 4, name: "Rachel Nguyen", relationship: "Care Manager", program: "Mentoring", lastContact: "10/27/2026", dob: demoDob(0, 1987) },
+  { id: 5, name: "Carlos Mendoza", relationship: "Vocation Coach", program: "Community Care - Care Management", lastContact: "10/24/2026", dob: "05/30/1983" },
+  { id: 6, name: "Aisha Robinson", relationship: "Care Manager", program: "Community Care Scholar", lastContact: "10/21/2026", dob: "09/18/1991" },
+  { id: 7, name: "Kevin O'Brien", relationship: "Housing Coordinator", program: "Community Care - Care Coordination", lastContact: "10/18/2026", dob: "04/02/1976" },
+  { id: 8, name: "Dr. Lena Fischer", relationship: "Therapist", program: "Community Care Therapy", lastContact: "10/15/2026", dob: "06/11/1981" },
+  { id: 9, name: "Tasha Coleman", relationship: "Vocation Coach", program: "Community Care Housing", lastContact: "10/12/2026", dob: demoDob(3, 1993) },
+  { id: 10, name: "Brian Okafor", relationship: "Housing Coordinator", program: "Community Care Employment", lastContact: "10/09/2026", dob: "08/25/1985" },
+  { id: 11, name: "Megan Walsh", relationship: "Vocation Coach", program: "Mentoring", lastContact: "10/06/2026", dob: "02/14/1992" },
+  { id: 12, name: "Dr. Arjun Mehta", relationship: "Therapist", program: "Community Care - Care Management", lastContact: "10/03/2026", dob: "02/29/1988" },
+  { id: 13, name: "Lauren Diaz", relationship: "Housing Coordinator", program: "Community Care Scholar", lastContact: "09/30/2026", dob: "10/05/1989" },
+  { id: 14, name: "Marcus Webb", relationship: "Vocation Coach", program: "Community Care - Care Coordination", lastContact: "09/27/2026", dob: "12/27/1980" },
+  { id: 15, name: "Hannah Lindqvist", relationship: "Care Manager", program: "Community Care Therapy", lastContact: "09/24/2026", dob: demoDob(9, 1979) },
+  { id: 16, name: "Dr. Olivia Grant", relationship: "Therapist", program: "Community Care Housing", lastContact: "09/21/2026", dob: "03/03/1974" },
+  { id: 17, name: "Darnell Price", relationship: "Care Manager", program: "Community Care Employment", lastContact: "09/18/2026", dob: "07/07/1986" },
+  { id: 18, name: "Sofia Castillo", relationship: "Vocation Coach", program: "Mentoring", lastContact: "09/15/2026", dob: "01/21/1997" },
+  { id: 19, name: "Ryan Gallagher", relationship: "Housing Coordinator", program: "Community Care - Care Management", lastContact: "09/12/2026", dob: "05/16/1984" },
+  { id: 20, name: "Dr. Nadia Rahman", relationship: "Therapist", program: "Community Care Scholar", lastContact: "09/09/2026", dob: "09/29/1982" },
+  { id: 21, name: "Erin McCarthy", relationship: "Care Manager", program: "Community Care - Care Coordination", lastContact: "11/05/2026", dob: "04/19/1994" },
+  { id: 22, name: "Victor Alvarez", relationship: "Housing Coordinator", program: "Community Care Therapy", lastContact: "11/02/2026", dob: demoDob(17, 1988) },
+  { id: 23, name: "Jasmine Holt", relationship: "Vocation Coach", program: "Community Care Housing", lastContact: "10/30/2026", dob: "06/30/1996" },
+  { id: 24, name: "Dr. Peter Novak", relationship: "Therapist", program: "Community Care Employment", lastContact: "10/27/2026", dob: "10/26/1971" },
+  { id: 25, name: "Monica Reyes", relationship: "Housing Coordinator", program: "Mentoring", lastContact: "10/24/2026", dob: "08/08/1990" },
+  { id: 26, name: "Trevor Banks", relationship: "Care Manager", program: "Community Care - Care Management", lastContact: "10/21/2026", dob: "12/19/1987" },
+  { id: 27, name: "Alicia Romero", relationship: "Vocation Coach", program: "Community Care Scholar", lastContact: "10/18/2026", dob: "03/25/1993" },
+  { id: 28, name: "Dr. Grace Chen", relationship: "Therapist", program: "Community Care - Care Coordination", lastContact: "10/15/2026", dob: "11/02/1977" },
+  { id: 29, name: "Isaac Turner", relationship: "Vocation Coach", program: "Community Care Therapy", lastContact: "10/12/2026", dob: "01/31/1999" },
+  { id: 30, name: "Bianca Morales", relationship: "Care Manager", program: "Community Care Housing", lastContact: "10/09/2026", dob: demoDob(28, 1985) },
+  { id: 31, name: "Owen Fitzgerald", relationship: "Housing Coordinator", program: "Community Care Employment", lastContact: "10/06/2026", dob: "07/14/1980" },
+  { id: 32, name: "Dr. Keisha Barnes", relationship: "Therapist", program: "Mentoring", lastContact: "10/03/2026", dob: "05/05/1975" },
+  { id: 33, name: "Natalie Brooks", relationship: "Care Manager", program: "Community Care - Care Management", lastContact: "09/30/2026", dob: "10/12/1991" },
+].map((r) => ({
+  ...r,
+  roles: ["Community Care Staff"] as string[],
+  assigned: "You",
+  // PROTOTYPE: these members have no Constituent record, so their email is
+  // a placeholder built from the name (used by the Community Care Event
+  // Copy emails / Export attendee list).
+  email: `${r.name.replace(/^Dr\.\s+/, "").toLowerCase().replace(/[^a-z\s]/g, "").trim().replace(/\s+/g, ".")}@example.com`,
+}))
+// `program` holds the member's Community Need (COMMUNITY_NEED_OPTIONS),
+// shown as "Community Need" (Community care 001, PROTOTYPE values).
+
+/** PROTOTYPE email for a My Members name (see MEMBER_ROWS). */
+export const memberRowEmail = (name: string): string | undefined =>
+  MEMBER_ROWS.find((r) => r.name === name)?.email
 const PAGE_SIZE = 12
 
 // MOCK connections (prototype only, not real records). Dates are relative
@@ -290,6 +315,14 @@ export function mockConnections(pageMember: string): Connection[] {
       "Brian Okafor, Megan Walsh, Dr. Arjun Mehta, Lauren Diaz",
     ],
   ]
+  // PROTOTYPE (Community care 001): each member is also a participant row,
+  // so opening a connection lists the same members as the table (and a
+  // Community Care Event can Copy emails / Export attendee list). Event
+  // RSVPs are each member's sample RSVP (same as the My Members list).
+  const sampleRsvp = (name: string) =>
+    (["Accept", "Tentative", "Decline", "No Response"] as const)[
+      ((MEMBER_ROWS.find((r) => r.name === name)?.id ?? 1) - 1) % 4
+    ]
   return rows.map(
     ([offset, type, startTime, endTime, status, location, names], i) =>
       ({
@@ -306,6 +339,15 @@ export function mockConnections(pageMember: string): Connection[] {
         homeVisit: false,
         location,
         memberName: names,
+        participantList: names.split(", ").map((name, j) => ({
+          id: 90000 + i * 100 + j,
+          constituentType: "Constituent",
+          participant: name,
+          role: "Community Care Member",
+          attended: status === "Completed" ? true : null,
+          reasonMissed: "",
+          ...(type === "Community Care Event" ? { rsvp: sampleRsvp(name) } : {}),
+        })),
       }) as Connection & { memberName: string },
   )
 }
@@ -865,6 +907,22 @@ export function CommunityCareMemberPage({
   const [program, setProgram] = useState("all")
   const [query, setQuery] = useState("")
   const [page, setPage] = useState(1)
+  // Supervisor view (Community care 001, PROTOTYPE team data): "My
+  // Members" or the members of anyone who reports to the current user,
+  // directly or indirectly. Changes the member list/grid, STATS cards and
+  // Upcoming Birthdays only. No reports → no select.
+  const [viewingStaffId, setViewingStaffId] = useState(
+    CURRENT_COMMUNITY_CARE_STAFF_ID,
+  )
+  const myReports = reportsOf(CURRENT_COMMUNITY_CARE_STAFF_ID)
+  const viewingSelf = viewingStaffId === CURRENT_COMMUNITY_CARE_STAFF_ID
+  const viewedStaff = COMMUNITY_CARE_TEAM.find(
+    (s) => s.constituentId === viewingStaffId,
+  )
+  const viewedMemberIds = new Set(viewedStaff?.memberIds ?? [])
+  const viewedRows = viewingSelf
+    ? MEMBER_ROWS
+    : MEMBER_ROWS.filter((r) => viewedMemberIds.has(r.id))
   type SortKey = "name" | "role" | "program" | "dob" | "lastContact"
   const [sortKey, setSortKey] = useState<SortKey | null>(null)
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc")
@@ -1088,14 +1146,23 @@ export function CommunityCareMemberPage({
       return value
     })
   // Summary cards: Community Care Events → Upcoming Events; every other
-  // connection → Upcoming Connection.
-  const eventCount = connections.filter(
+  // connection → Upcoming Connection. Viewing a report's members: only
+  // connections with at least one of those members.
+  const viewedNames = new Set(viewedRows.map((r) => r.name))
+  const statConnections = viewingSelf
+    ? connections
+    : connections.filter((c) =>
+        connectionMember(c)
+          .split(", ")
+          .some((n) => viewedNames.has(n.replace(/\s*\([^)]*\)\s*$/, ""))),
+      )
+  const eventCount = statConnections.filter(
     (c) => c.type === "Community Care Event",
   ).length
-  // Upcoming Birthdays (Community care 001): all My Members (not the
+  // Upcoming Birthdays (Community care 001): all viewed members (not the
   // filtered rows) whose birthday falls today through today + 30 days.
   const upcomingBirthdayIds = new Set(
-    MEMBER_ROWS.filter((r) => hasUpcomingBirthday(r.dob, new Date())).map(
+    viewedRows.filter((r) => hasUpcomingBirthday(r.dob, new Date())).map(
       (r) => r.id,
     ),
   )
@@ -1104,10 +1171,12 @@ export function CommunityCareMemberPage({
     label === "UPCOMING EVENTS"
       ? eventCount
       : label === "UPCOMING CONNECTION"
-        ? connections.length - eventCount
+        ? statConnections.length - eventCount
         : label === "UPCOMING BIRTHDAYS"
           ? upcomingBirthdayIds.size
-          : fallback
+          : label === "MY MEMBERS" && !viewingSelf
+            ? viewedRows.length
+            : fallback
   const connFilters = useCommunityCareConnectionFilters(connections, "ccm")
   // A ref, not state: the dialog asks for many ids in one pass and each
   // must be unique (they are the participant rows' keys).
@@ -1145,7 +1214,7 @@ export function CommunityCareMemberPage({
   // Goals dashboard "+ New Goal": the modal first asks for the member.
   const [goalsPickingMember, setGoalsPickingMember] = useState(false)
 
-  const rows = MEMBER_ROWS.filter(
+  const rows = viewedRows.filter(
     (r) =>
       (role === "all" || r.relationship === role) &&
       (program === "all" || r.program === program) &&
@@ -1176,7 +1245,7 @@ export function CommunityCareMemberPage({
     (safePage - 1) * PAGE_SIZE,
     safePage * PAGE_SIZE,
   )
-  const programs = Array.from(new Set(MEMBER_ROWS.map((r) => r.program))).sort()
+  const programs: readonly string[] = COMMUNITY_NEED_OPTIONS
   const roleOptions = Array.from(
     new Set(MEMBER_ROWS.map((r) => r.relationship)),
   ).sort()
@@ -1541,7 +1610,7 @@ export function CommunityCareMemberPage({
                             />
                           </TableCell>
                           <TableCell className="px-4" style={{ color: "var(--slds-g-color-text-weak)" }}>
-                            {(c as any).subType || "—"}
+                            {connectionSubType(c.type)}
                           </TableCell>
                           <TableCell className="px-4 whitespace-nowrap">
                             {/* Click opens the connection in view mode. */}
@@ -1602,6 +1671,46 @@ export function CommunityCareMemberPage({
             </section>
           ) : (
             <div className="space-y-6">
+              {/* Supervisor view: only for users with reports. */}
+              {myReports.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <Label
+                    htmlFor="cc-viewing-staff"
+                    className="text-[13px] font-medium"
+                    style={{ color: "var(--slds-g-color-text-default)" }}
+                  >
+                    Viewing
+                  </Label>
+                  <Select
+                    value={String(viewingStaffId)}
+                    onValueChange={(v) => {
+                      setViewingStaffId(Number(v))
+                      setPage(1)
+                    }}
+                  >
+                    <SelectTrigger
+                      id="cc-viewing-staff"
+                      surface="base"
+                      className="w-[220px] h-9"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={String(CURRENT_COMMUNITY_CARE_STAFF_ID)}>
+                        My Members
+                      </SelectItem>
+                      {myReports.map((s) => (
+                        <SelectItem
+                          key={s.constituentId}
+                          value={String(s.constituentId)}
+                        >
+                          {`${s.firstName}'s Members`}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {STATS.map((s, i) => {
                   const content = (
@@ -1699,13 +1808,13 @@ export function CommunityCareMemberPage({
                     >
                       <SelectTrigger
                         surface="base"
-                        className="w-[140px] h-9"
-                        aria-label="Filter by program"
+                        className="w-[200px] h-9"
+                        aria-label="Filter by community need"
                       >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="all">All Program</SelectItem>
+                        <SelectItem value="all">All Community Needs</SelectItem>
                         {programs.map((o) => (
                           <SelectItem key={o} value={o}>
                             {o}
@@ -1805,7 +1914,7 @@ export function CommunityCareMemberPage({
                                   color: "var(--slds-g-color-text-weak)",
                                 }}
                               >
-                                Program
+                                Community Need
                               </dt>
                               <dd>{r.program}</dd>
                               <dt
@@ -1841,7 +1950,7 @@ export function CommunityCareMemberPage({
                         <TableRow>
                           {sortHead("name", "NAME", "w-[17%]")}
                           {sortHead("role", "RELATIONSHIP", "w-[13%]")}
-                          {sortHead("program", "PROGRAM", "w-[13%]")}
+                          {sortHead("program", "COMMUNITY NEED", "w-[13%]")}
                           {sortHead("dob", "DOB", "w-[10%]")}
                           {sortHead("lastContact", "LAST CONTACT", "w-[12%]")}
                           <TableHead
@@ -1986,6 +2095,7 @@ export function CommunityCareMemberPage({
         }
         getNextParticipantId={getNextParticipantId}
         communityCareMemberContext
+        participantEmailFallback={memberRowEmail}
         typeOptionsOverride={COMMUNITY_CARE_CONNECTION_TYPES}
         newConnectionTitle="New Connection"
         // Name multi-select (all grid names, all selected) only for the
@@ -2093,9 +2203,14 @@ export function CommunityCareMemberPage({
               },
             ])
           }
+          // Add Observation picks the member in the form, so `observing` is
+          // only a placeholder there: name the member that was saved.
+          const savedFor = addingObservation
+            ? MEMBER_ROWS.find((r) => r.id === obs.memberId)?.name
+            : observing?.name
           setObserving(null)
           setAddingObservation(false)
-          toast.success(`Observation saved for ${observing?.name}.`)
+          toast.success(`Observation saved for ${savedFor ?? "the member"}.`)
         }}
       />
       {/* Delete connection confirmation */}

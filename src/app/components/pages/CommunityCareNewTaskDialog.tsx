@@ -46,6 +46,8 @@ export function CommunityCareNewTaskDialog({
   onOpenChange,
   initialSubject = "",
   initialRelatedTo = "",
+  initialAssignedTo,
+  hideRelatedTo = false,
   onCreated,
 }: {
   open: boolean;
@@ -55,6 +57,12 @@ export function CommunityCareNewTaskDialog({
   /** Optional prefill, e.g. "CN-1, CN-3"; added as an option if it isn't
    *  one of the My Members values, so it displays. */
   initialRelatedTo?: string;
+  /** Optional, additive: Assigned To prefill ("" = blank). Omitted = the
+   *  current user, as before. */
+  initialAssignedTo?: string;
+  /** Optional, additive: hide the Related To field (Compliance & Auditing
+   *  row actions). */
+  hideRelatedTo?: boolean;
   /** Called after the task is saved. */
   onCreated?: () => void;
 }) {
@@ -88,7 +96,7 @@ export function CommunityCareNewTaskDialog({
       setNtDue("");
       setNtRelated(initialRelatedTo);
       setNtDescription("");
-      setNtAssigned(PL_USER);
+      setNtAssigned(initialAssignedTo ?? PL_USER);
       setNtRelatedType("Account");
       setNtSubmitted(false);
     }
@@ -166,6 +174,7 @@ export function CommunityCareNewTaskDialog({
             </Select>
             {ntSubmitted && !ntAssigned && <FieldError>Select who the task is assigned to.</FieldError>}
           </div>
+          {!hideRelatedTo && (
           <div className="space-y-1.5">
             <FieldLabel htmlFor="nt-related">Related To</FieldLabel>
             <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-2">
@@ -190,6 +199,7 @@ export function CommunityCareNewTaskDialog({
               />
             </div>
           </div>
+          )}
           <div className="space-y-1.5">
             <FieldLabel htmlFor="nt-description">Description</FieldLabel>
             <Textarea

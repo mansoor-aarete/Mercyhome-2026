@@ -1,4 +1,8 @@
-import React, { useState } from "react"
+import React, { useEffect, useState } from "react"
+import {
+  getCommunityCarePlans,
+  setCommunityCarePlans,
+} from "../../data/communityCarePlansStore"
 import { Button } from "../ui/button"
 import { Input } from "../ui/input"
 import { Label } from "../ui/label"
@@ -988,52 +992,12 @@ export function TreatmentPlanningView({
     useState<number | null>(null)
 
   // Supplemental Plans state
-  const [supplementalPlans, setSupplementalPlans] = useState(
+  const [supplementalPlans, setSupplementalPlans] = useState<any[]>(
     supplementalOnly
-      ? [
-          // Community Care "Plans" sample rows (prototype data): only the two
-          // plan types offered there.
-          {
-            id: 1,
-            startDate: "2026-09-01",
-            member: "Maya Patel (Housing Coordinator)",
-            planType: "Scholarship Agreement",
-            description:
-              "Tuition support for the fall semester at the community college, renewed each term with good standing",
-            reEvaluationDate: "2026-12-15",
-            endDate: "2027-05-31",
-          },
-          {
-            id: 2,
-            startDate: "2026-08-15",
-            member: "Dr. Samuel Brooks (Therapist)",
-            planType: "Community Launch Plan",
-            description:
-              "Move-out plan covering housing search, monthly budget and job applications before launch",
-            reEvaluationDate: "2026-11-15",
-            endDate: "2027-02-28",
-          },
-          {
-            id: 3,
-            startDate: "2026-06-01",
-            member: "Jordan Ellis (Vocation Coach)",
-            planType: "Scholarship Agreement",
-            description:
-              "Certification program scholarship for a food handler and safety course",
-            reEvaluationDate: "2026-09-01",
-            endDate: "2026-12-31",
-          },
-          {
-            id: 4,
-            startDate: "2026-10-01",
-            member: "Rachel Nguyen (Care Manager)",
-            planType: "Community Launch Plan",
-            description:
-              "Weekly check-ins with care manager and transit plan for the new apartment",
-            reEvaluationDate: "2027-01-05",
-            endDate: "2027-06-30",
-          },
-        ]
+      ? // Community Care "Plans": the session-shared list (sample rows moved
+        // to communityCarePlansStore), so the member profile header can
+        // read Suicide Prevention Agreements (Community care 001).
+        getCommunityCarePlans()
       : [
           {
             id: 1,
@@ -1073,6 +1037,10 @@ export function TreatmentPlanningView({
           },
         ],
   )
+  // Community Care: keep the shared list in step with adds / edits.
+  useEffect(() => {
+    if (supplementalOnly) setCommunityCarePlans(supplementalPlans)
+  }, [supplementalOnly, supplementalPlans])
   const [showAddPlan, setShowAddPlan] = useState(false)
   const [showEditPlanModal, setShowEditPlanModal] = useState(false)
   const [newPlan, setNewPlan] = useState({
@@ -5168,7 +5136,13 @@ export function TreatmentPlanningView({
               PLANS_WITH_SIGNATURES={PLANS_WITH_SIGNATURES}
               PLAN_TYPES={
                 supplementalOnly
-                  ? ["Scholarship Agreement", "Community Launch Plan"]
+                  ? [
+                      "Scholarship Agreement",
+                      "Community Launch Plan",
+                      // Community care 001: existing forms, same Members field.
+                      "Self Harm Safety Plan",
+                      "Suicide Prevention Agreement",
+                    ]
                   : PLAN_TYPES
               }
               SA_CATEGORIES={SA_CATEGORIES}
