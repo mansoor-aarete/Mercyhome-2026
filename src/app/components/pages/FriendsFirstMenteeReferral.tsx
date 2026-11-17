@@ -69,6 +69,8 @@ const COLUMNS = [
   "Mentee Name",
   "Sub-Program",
   "Coordinator",
+  // US 20236 feedback: the form's Referral Date (MM/DD/YYYY).
+  "Referral Date",
   "Submitted",
   "Stage",
 ] as const;
@@ -77,6 +79,7 @@ interface ReferralRow {
   id: string;
   name: string;
   program: FFReferralRecord["recommendedProgram"];
+  referralDate: string;
   submitted: string;
   stage: ReferralStage;
 }
@@ -87,6 +90,8 @@ const toRow = (r: FFReferralRecord): ReferralRow => ({
     (r.answers?.candidateName ?? r.candidateName ?? "").trim() ||
     "Unnamed referral",
   program: r.recommendedProgram,
+  referralDate:
+    (r.answers?.referralDate ?? r.referralDate ?? "").trim() || EMPTY,
   submitted: r.submittedDate || EMPTY,
   stage: r.status === "closed" ? "Closed" : "Pending",
 });
@@ -307,6 +312,12 @@ export function FriendsFirstMenteeReferral() {
                     )}
                   </TableCell>
                   <TableCell tone="muted">{EMPTY}</TableCell>
+                  <TableCell
+                    tone="muted"
+                    className="whitespace-nowrap"
+                  >
+                    {r.referralDate}
+                  </TableCell>
                   <TableCell
                     tone="muted"
                     className="whitespace-nowrap"
