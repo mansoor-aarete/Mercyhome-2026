@@ -44,6 +44,7 @@ import {
   useTutorRecords,
 } from "../../data/tutorApplicantStore"
 import { localTodayIso } from "../../lib/dateFormat"
+import { tutorConstituentIdFor } from "../../data/tutorConstituentLinks"
 
 // Status, refs and availability are derived from the saved applicant record
 // (tutorApplicantStore.ts) — the same data the record page edits.
@@ -471,9 +472,16 @@ export function TutorSearch() {
                                 }}
                               ></span>
                               <button
-                                onClick={() =>
-                                  navigate(`/tutor-applicant/${t.id}`)
-                                }
+                                onClick={() => {
+                                  // US 20273: the Tutor's Constituent record
+                                  // when linked, else the Application record.
+                                  const cid = tutorConstituentIdFor(t.id)
+                                  navigate(
+                                    cid !== undefined
+                                      ? `/constituents/${cid}`
+                                      : `/tutor-applicant/${t.id}`,
+                                  )
+                                }}
                                 onMouseEnter={(e) => {
                                   e.currentTarget.style.backgroundColor =
                                     "transparent"

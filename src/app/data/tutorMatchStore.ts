@@ -24,7 +24,10 @@ import { CONSTITUENTS } from "./mockConstituents";
 import { MOCK_TUTOR_APPLICANTS } from "./mockTutorApplicantData";
 import {
   commitTutorRecordAtomic,
+  endActiveMatches,
   getSharedMatchClosures,
+  getTutorRecord,
+  updateTutorRecord,
   isTutorApplicantEligible,
   type SharedMatchClosure,
   type TutorRecordState,
@@ -1091,6 +1094,30 @@ export function markTutorInactive(
     ended: Object.keys(closures).length,
     closedAt: stamp(now),
   };
+}
+
+/**
+ * US 20273: the Tutor Inactive toggle (Constituent record header). ON ends
+ * the tutor's active matches on its own record and in the shared Tutor
+ * Match store and saves the flag in ONE write (markTutorInactive) — same
+ * logic the Application record's Overview Save used before. Nothing is
+ * saved unless that write succeeds. Returns the total matches ended.
+ */
+export function markTutorApplicantInactive(
+  applicant: TutorApplicant,
+): { ok: boolean; ended: number } {
+  const result = endActiveMatches({
+    ...getTutorRecord(applicant),
+    inactive: true,
+  });
+  const shared = markTutorInactive(applicant, result.rec);
+  if (!shared.ok) return { ok: false, ended: 0 };
+  return { ok: true, ended: result.ended + shared.ended };
+}
+
+/** US 20273: Inactive OFF is saved immediately (ended matches stay ended). */
+export function markTutorApplicantActive(applicant: TutorApplicant) {
+  updateTutorRecord(applicant, (r) => ({ ...r, inactive: false }));
 }
 
 /** Applies saved tutor-inactive closures to the Matches they belong to. */

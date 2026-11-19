@@ -21,6 +21,7 @@ import {
   type DocStatus,
   type PgcStatus,
   type TutorApplicant,
+  type TutorApplicationDetails,
   type TutorSearchStatus,
   type TutorType,
 } from "./mockTutorApplicantData";
@@ -126,6 +127,15 @@ export interface TutorRecordState {
    * applies them (see tutorMatchStore).
    */
   sharedMatchClosures?: Record<string, SharedMatchClosure>;
+  /**
+   * US 20273: staff edits to the submitted application (Application
+   * Details subtab), only the fields that differ from the submission.
+   * Optional so records saved before 20273 still load. Read through
+   * effectiveTutorDetails().
+   */
+  applicationDetails?: Partial<TutorApplicationDetails>;
+  /** US 20273: edited applicant email (Application Details). */
+  email?: string;
 }
 
 export interface SharedMatchClosure {
@@ -780,6 +790,59 @@ export function useTutorRecords(): Record<
   return useSyncExternalStore(subscribe, () => {
     MOCK_TUTOR_APPLICANTS.forEach((a) => getTutorRecord(a));
     return records;
+  });
+}
+
+// ─── Application Details (US 20273) ─────────────────────────────────────────
+
+/** The submitted application plus the email, with staff edits applied. */
+export type EffectiveTutorDetails = TutorApplicationDetails & {
+  email: string;
+};
+
+/** The application details as staff last saved them: the submission with
+ *  the record's overrides on top. Records without overrides (including
+ *  ones saved before US 20273) show the submission unchanged. */
+export function effectiveTutorDetails(
+  a: TutorApplicant,
+  rec: TutorRecordState,
+): EffectiveTutorDetails {
+  return {
+    ...a.applicationDetails,
+    ...(rec.applicationDetails ?? {}),
+    email: rec.email ?? a.email,
+  };
+}
+
+/** Saves the edited Application Details. Only fields that differ from the
+ *  submission are kept as overrides; the email override is dropped when it
+ *  matches the submitted address again. */
+export function saveTutorApplicationDetails(
+  a: TutorApplicant,
+  next: EffectiveTutorDetails,
+) {
+  const { email, ...details } = next;
+  const overrides: Partial<TutorApplicationDetails> = {};
+  (Object.keys(details) as (keyof TutorApplicationDetails)[]).forEach(
+    (key) => {
+      if (
+        JSON.stringify(details[key]) !==
+        JSON.stringify(a.applicationDetails[key])
+      )
+        (overrides as Record<string, unknown>)[key] = details[key];
+    },
+  );
+  updateTutorRecord(a, (r) => {
+    const rest = { ...r };
+    delete rest.applicationDetails;
+    delete rest.email;
+    return {
+      ...rest,
+      ...(Object.keys(overrides).length
+        ? { applicationDetails: overrides }
+        : {}),
+      ...(email !== a.email ? { email } : {}),
+    };
   });
 }
 

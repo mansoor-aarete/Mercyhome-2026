@@ -10,16 +10,14 @@ import {
   Download,
   RotateCcw,
   Edit2,
-  Eye,
-  EyeOff,
-  Shield,
 } from "@/app/lib/lucide-icons";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Progress } from "./ui/progress";
 import { Checkbox } from "./ui/checkbox";
-import { Switch } from "./ui/switch";
 import { Textarea } from "./ui/textarea";
+import { Input } from "./ui/input";
+import { DateInput } from "./ui/date-input";
 import { Avatar, AvatarFallback } from "./ui/avatar";
 import { SideNav, SideNavItem } from "./ui/side-nav";
 import { Stepper } from "./ui/stepper";
@@ -48,17 +46,6 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "./ui/alert-dialog";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogBody,
-  DialogFooter,
-  DialogClose,
-} from "./ui/dialog";
-import { Alert, AlertDescription } from "./ui/alert";
 import { toast } from "sonner";
 import {
   type TutorApplicant,
@@ -85,22 +72,35 @@ import {
   availableDays,
   changeStage,
   checklist as buildChecklist,
-  endActiveMatches,
+  effectiveTutorDetails,
   formatDisplayDate,
   isAvailableForMatch,
   pgcStatus as derivePgcStatus,
   readinessPassed,
   referencesReceived,
+  saveTutorApplicationDetails,
   updateTutorRecord,
   useTutorRecord,
   type ChecklistItem,
+  type EffectiveTutorDetails,
   type ReferenceRecord,
   type TutorRecordState,
   type TutorStage,
 } from "../data/tutorApplicantStore";
-import { markTutorInactive } from "../data/tutorMatchStore";
+import { ErrMsg } from "./FriendsFirstMenteeRecord";
+import { formatPhone, isCompletePhone } from "../lib/phone";
+import { useUnsavedChangesGuard } from "../lib/useUnsavedChangesGuard";
+import {
+  changeTutorStage,
+  isValidTutorEmail,
+  sendTutorChecklistEmails,
+  sendTutorReferenceRequestEmail,
+  tutorEmailToast,
+} from "../lib/tutorEmails";
 
-const SECTION_TABS = [
+// The record's subtabs — also the Tutor Application group on the Tutor's
+// Constituent record (US 20273).
+export const TUTOR_RECORD_SECTIONS = [
   { id: "overview", label: "Overview" },
   { id: "application-details", label: "Application Details" },
   { id: "day-time", label: "Day / Time Preference" },
@@ -108,7 +108,9 @@ const SECTION_TABS = [
   { id: "documents", label: "Documents" },
   { id: "checklist", label: "Checklist" },
 ] as const;
-type SectionId = (typeof SECTION_TABS)[number]["id"];
+export type TutorRecordSectionId =
+  (typeof TUTOR_RECORD_SECTIONS)[number]["id"];
+type SectionId = TutorRecordSectionId;
 
 const CLOSE_REASONS = [
   "Applicant withdrew",
@@ -207,7 +209,6 @@ function LanguageProficiencyItem({
 // Overview fields staff edit in place and commit together with Save.
 interface OverviewDraft {
   type: TutorType;
-  inactive: boolean;
   coordinator: string;
   notes: string;
   subPrograms: TutorSubProgram[];
@@ -216,11 +217,111 @@ interface OverviewDraft {
 function overviewDraft(rec: TutorRecordState): OverviewDraft {
   return {
     type: rec.type,
-    inactive: rec.inactive,
     coordinator: rec.coordinator,
     notes: rec.notes,
     subPrograms: rec.subPrograms,
   };
+}
+
+// Application Details (US 20273): every scalar field is editable; the three
+// lists are edited as comma-separated text. Program, Preferred Campus and
+// Languages stay read-only.
+const DETAIL_TEXT_KEYS = [
+  "legalFirstName",
+  "legalMiddleName",
+  "legalLastName",
+  "dateOfBirth",
+  "email",
+  "preferredPhone",
+  "ssn",
+  "streetAddress",
+  "city",
+  "state",
+  "zip",
+  "anticipatedLengthOfService",
+  "howDidYouHear",
+  "personalStrengths",
+  "whyTutor",
+  "employmentStatus",
+  "currentEmployer",
+  "jobTitle",
+  "profession",
+  "lengthOfEmployment",
+  "employerContact",
+  "volunteerHistory",
+  "highestEducation",
+  "mathProficiency",
+  "scienceProficiency",
+  "positiveExperience",
+  "handlingStruggles",
+  "convictedOfCrime",
+] as const;
+const DETAIL_LIST_KEYS = [
+  "daysAvailable",
+  "subjectAreas",
+  "preferredAgeGroups",
+] as const;
+type DetailKey =
+  | (typeof DETAIL_TEXT_KEYS)[number]
+  | (typeof DETAIL_LIST_KEYS)[number];
+type DetailsDraft = Record<DetailKey, string>;
+type DetailErrors = Partial<Record<DetailKey, string>>;
+
+const SSN_PATTERN = /^\d{3}-\d{2}-\d{4}$/;
+const DATE_PATTERN = /^\d{2}\/\d{2}\/\d{4}$/;
+
+function detailsDraft(d: EffectiveTutorDetails): DetailsDraft {
+  const out = {} as DetailsDraft;
+  DETAIL_TEXT_KEYS.forEach((k) => (out[k] = d[k] ?? ""));
+  DETAIL_LIST_KEYS.forEach((k) => (out[k] = d[k].join(", ")));
+  return out;
+}
+
+function detailsFromDraft(
+  draft: DetailsDraft,
+  base: EffectiveTutorDetails,
+): EffectiveTutorDetails {
+  const next: Record<string, unknown> = { ...base };
+  DETAIL_TEXT_KEYS.forEach((k) => {
+    const v = draft[k].trim();
+    // Optional fields go back to "not provided" when cleared.
+    next[k] = k === "legalMiddleName" || k === "ssn" ? v || undefined : v;
+  });
+  DETAIL_LIST_KEYS.forEach((k) => {
+    next[k] = draft[k]
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean);
+  });
+  return next as unknown as EffectiveTutorDetails;
+}
+
+/** Required names and email, email format, 10-digit phones (only when that
+ *  field changed), SSN as ###-##-#### and Date of Birth as MM/DD/YYYY. */
+function validateDetails(
+  draft: DetailsDraft,
+  saved: DetailsDraft,
+): DetailErrors {
+  const errors: DetailErrors = {};
+  if (!draft.legalFirstName.trim())
+    errors.legalFirstName = "Legal First Name is required.";
+  if (!draft.legalLastName.trim())
+    errors.legalLastName = "Legal Last Name is required.";
+  if (!draft.email.trim()) errors.email = "Email is required.";
+  else if (!isValidTutorEmail(draft.email))
+    errors.email = "Enter a valid email address.";
+  (["preferredPhone", "employerContact"] as const).forEach((k) => {
+    if (draft[k] !== saved[k] && !isCompletePhone(draft[k]))
+      errors[k] = "Enter a 10-digit phone number.";
+  });
+  if (draft.ssn.trim() && !SSN_PATTERN.test(draft.ssn.trim()))
+    errors.ssn = "Enter the SSN as ###-##-####.";
+  if (
+    draft.dateOfBirth.trim() &&
+    !DATE_PATTERN.test(draft.dateOfBirth.trim())
+  )
+    errors.dateOfBirth = "Enter the date as MM/DD/YYYY.";
+  return errors;
 }
 
 // A titled block inside the single outer record card — border-top separates
@@ -254,12 +355,21 @@ function Section({
 
 interface Props {
   applicant: TutorApplicant;
-  onBack: () => void;
+  /** Standalone page only (breadcrumb). */
+  onBack?: () => void;
+  /** US 20273: shown inside the Tutor's Constituent record — only this
+   *  subtab's content card (no header, stage actions, pipeline or
+   *  section nav; the Constituent's left nav picks the subtab). */
+  embeddedSection?: TutorRecordSectionId;
+  /** Embedded: opens another subtab through the Constituent's left nav. */
+  onNavigateSection?: (id: TutorRecordSectionId) => void;
 }
 
 export function TutorApplicantRecord({
   applicant,
   onBack,
+  embeddedSection,
+  onNavigateSection,
 }: Props) {
   // Persisted record state — the single source of truth (see
   // tutorApplicantStore.ts). Stage, documents, references, availability and
@@ -269,8 +379,13 @@ export function TutorApplicantRecord({
     fn: (r: TutorRecordState) => TutorRecordState,
   ) => updateTutorRecord(applicant, fn);
   const stageIdx = TUTOR_STAGES.indexOf(rec.stage);
+  // US 20273 T1: a change INTO Awaiting Background Check emails each
+  // reference with a valid address and sets its Sent date in the same save.
   const setStage = (stage: TutorStage) =>
-    update((r) => changeStage(r, stage));
+    changeTutorStage(applicant, stage).forEach((email) =>
+      toast.info(tutorEmailToast(email)),
+    );
+  const details = effectiveTutorDetails(applicant, rec);
 
   const [draft, setDraft] = useState<OverviewDraft>(() =>
     overviewDraft(rec),
@@ -282,11 +397,105 @@ export function TutorApplicantRecord({
   const isDirty =
     JSON.stringify(draft) !==
     JSON.stringify(overviewDraft(rec));
-  const [inactiveConfirmOpen, setInactiveConfirmOpen] =
-    useState(false);
 
-  const [activeSection, setActiveSection] =
+  const [ownSection, setOwnSection] =
     useState<SectionId>("overview");
+  const activeSection = embeddedSection ?? ownSection;
+  const navigateSection = onNavigateSection ?? setOwnSection;
+
+  // Application Details form (US 20273): its own draft and Save.
+  const [detailDraft, setDetailDraft] = useState<DetailsDraft>(() =>
+    detailsDraft(details),
+  );
+  const [detailErrors, setDetailErrors] = useState<DetailErrors>({});
+  const savedDetailDraft = detailsDraft(details);
+  const detailsDirty =
+    JSON.stringify(detailDraft) !== JSON.stringify(savedDetailDraft);
+  const setDetail = (key: DetailKey, value: string) => {
+    setDetailDraft((d) => ({ ...d, [key]: value }));
+    setDetailErrors((e) => ({ ...e, [key]: undefined }));
+  };
+  const discardDetails = () => {
+    setDetailDraft(detailsDraft(effectiveTutorDetails(applicant, rec)));
+    setDetailErrors({});
+  };
+  const leaveGuard = useUnsavedChangesGuard(
+    detailsDirty,
+    discardDetails,
+    "these application details",
+  );
+  const saveDetails = () => {
+    const errors = validateDetails(detailDraft, savedDetailDraft);
+    setDetailErrors(errors);
+    if (Object.values(errors).some(Boolean)) return;
+    const next = detailsFromDraft(detailDraft, details);
+    saveTutorApplicationDetails(applicant, next);
+    setDetailDraft(detailsDraft(next));
+    toast.success("Application details saved");
+  };
+  // One labelled field of the Application Details form (ErrMsg pattern).
+  const detailInput = (
+    key: DetailKey,
+    label: string,
+    opts: {
+      required?: boolean;
+      phone?: boolean;
+      multiline?: boolean;
+      type?: string;
+      placeholder?: string;
+      hint?: string;
+    } = {},
+  ) => {
+    const id = `tutor-detail-${key}`;
+    const error = detailErrors[key];
+    const common = {
+      id,
+      value: detailDraft[key],
+      "aria-invalid": !!error,
+      "aria-describedby": error ? `${id}-error` : undefined,
+      "aria-required": opts.required || undefined,
+    };
+    return (
+      <div>
+        <label
+          htmlFor={id}
+          className="slds-form-label text-[var(--slds-g-color-text-weak)] mb-1 block"
+        >
+          {label}
+          {opts.required && <span className="text-red-600">*</span>}
+        </label>
+        {opts.multiline ? (
+          <Textarea
+            size="md"
+            rows={3}
+            {...common}
+            onChange={(e) => setDetail(key, e.target.value)}
+          />
+        ) : (
+          <Input
+            size="md"
+            type={opts.type ?? (opts.phone ? "tel" : "text")}
+            placeholder={opts.placeholder}
+            {...common}
+            onChange={(e) =>
+              setDetail(
+                key,
+                opts.phone
+                  ? formatPhone(e.target.value)
+                  : e.target.value,
+              )
+            }
+          />
+        )}
+        {opts.hint && !error && (
+          <p className="slds-text-2 text-[var(--slds-g-color-text-weak)] mt-0.5">
+            {opts.hint}
+          </p>
+        )}
+        <ErrMsg id={id} msg={error} />
+      </div>
+    );
+  };
   function toggleSubProgram(sp: TutorSubProgram) {
     setDraftField(
       "subPrograms",
@@ -305,18 +514,6 @@ export function TutorApplicantRecord({
   >(null);
   const [viewingRef, setViewingRef] =
     useState<ReferenceRecord | null>(null);
-  const [ssnRevealed, setSsnRevealed] = useState(false);
-  const [ssnAccessModalOpen, setSsnAccessModalOpen] =
-    useState(false);
-  const [ssnAccessConfirmed, setSsnAccessConfirmed] =
-    useState(false);
-  const ssnAccessTime = new Date().toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
   const [editingAvailability, setEditingAvailability] =
     useState(false);
   const [availabilityDraft, setAvailabilityDraft] = useState<
@@ -381,6 +578,7 @@ export function TutorApplicantRecord({
       return;
     }
     const id = item.id;
+    const before = rec.checks[id].result;
     update((r) => ({
       ...r,
       checks: {
@@ -388,6 +586,14 @@ export function TutorApplicantRecord({
         [id]: { result, date: formatDisplayDate(new Date()) },
       },
     }));
+    // US 20273 T3: only when Completed Background Check becomes Passed.
+    sendTutorChecklistEmails({
+      itemId: id,
+      before,
+      after: result,
+      to: { name: applicant.name, email: details.email },
+      applicantId: applicant.id,
+    }).forEach((email) => toast.info(tutorEmailToast(email)));
   };
 
   const confirmAutoReject = () => {
@@ -432,61 +638,26 @@ export function TutorApplicantRecord({
         ),
       }));
       setResendingRefId(null);
+      // US 20273 (DEFAULT): Resend sends the same T1 Reference Request.
+      const email = sendTutorReferenceRequestEmail({
+        reference: ref,
+        applicantName: applicant.name,
+        applicantId: applicant.id,
+      });
       toast.success("Reference request resent", {
-        description: `Email sent to ${ref.email}`,
+        description: email
+          ? tutorEmailToast(email)
+          : `Email sent to ${ref.email}`,
       });
     }, 1000);
   };
 
-  const commitOverview = (endMatches: boolean) => {
-    let ended = 0;
-    if (!endMatches) {
-      update((r) => ({ ...r, ...draft }));
-      toast.success("Changes saved", {
-        description: `${applicant.name}'s record has been updated.`,
-      });
-      return;
-    }
-    // Marking inactive (US 20093): one service saves the inactive flag,
-    // this record's own match summaries and the shared Tutor Match
-    // closures in a single write of the tutor record; nothing is published
-    // and no success is shown unless that write succeeds.
-    const result = endActiveMatches({ ...rec, ...draft });
-    ended = result.ended;
-    const shared = markTutorInactive(applicant, result.rec);
-    if (!shared.ok) {
-      toast.error("Tutor not marked inactive", {
-        description:
-          "The change could not be saved, so the tutor and their matches are unchanged.",
-      });
-      return;
-    }
-    const total = ended + shared.ended;
-    toast.success("Tutor marked inactive", {
-      description:
-        total > 0
-          ? `${total} active tutor match${total > 1 ? "es" : ""} ended.`
-          : "No active tutor matches to end.",
-    });
-  };
-
+  // Inactive moved to the Constituent record header (US 20273).
   const handleSave = () => {
-    if (draft.inactive && !rec.inactive) {
-      setInactiveConfirmOpen(true);
-      return;
-    }
-    commitOverview(false);
-  };
-
-  const confirmInactive = () => {
-    setInactiveConfirmOpen(false);
-    commitOverview(true);
-  };
-
-  // Cancel keeps the previously saved Inactive value; nothing is persisted.
-  const cancelInactive = () => {
-    setInactiveConfirmOpen(false);
-    setDraftField("inactive", rec.inactive);
+    update((r) => ({ ...r, ...draft }));
+    toast.success("Changes saved", {
+      description: `${applicant.name}'s record has been updated.`,
+    });
   };
 
   const reviewDocument = (
@@ -554,12 +725,20 @@ export function TutorApplicantRecord({
 
   return (
     <div
-      className="h-full flex flex-col overflow-hidden"
-      style={{
-        backgroundColor: "var(--slds-g-color-background-alt-2)",
-      }}
+      // Embedded (US 20273): no full-height frame — only the content card.
+      className={
+        embeddedSection
+          ? undefined
+          : "h-full flex flex-col overflow-hidden"
+      }
+      style={
+        embeddedSection
+          ? undefined
+          : { backgroundColor: "var(--slds-g-color-background-alt-2)" }
+      }
     >
       {/* Header — SLDS v2 (breadcrumb, identity, actions, pipeline all in one block) */}
+      {!embeddedSection && (
       <div
         className="px-6 py-4 shadow-sm shrink-0"
         style={{
@@ -626,7 +805,7 @@ export function TutorApplicantRecord({
                 <span className="text-[#c9c7c5]">•</span>
                 <span className="flex items-center gap-1.5">
                   <Mail className="h-3.5 w-3.5 shrink-0" />{" "}
-                  {applicant.email}
+                  {details.email}
                 </span>
               </div>
             </div>
@@ -732,27 +911,40 @@ export function TutorApplicantRecord({
           />
         </div>
       </div>
+      )}
 
       {/* Content with left navigation */}
-      <div className="flex-1 overflow-y-auto">
-        <div className="flex h-full">
+      <div
+        className={
+          embeddedSection ? undefined : "flex-1 overflow-y-auto"
+        }
+      >
+        <div className={embeddedSection ? undefined : "flex h-full"}>
           {/* LEFT NAVIGATION */}
+          {!embeddedSection && (
           <SideNav className="w-64 shrink-0 overflow-y-auto border-0 border-r">
             <div className="py-2">
-              {SECTION_TABS.map((tab) => (
+              {TUTOR_RECORD_SECTIONS.map((tab) => (
                 <SideNavItem
                   key={tab.id}
                   active={activeSection === tab.id}
-                  onClick={() => setActiveSection(tab.id)}
+                  onClick={() => navigateSection(tab.id)}
                 >
                   {tab.label}
                 </SideNavItem>
               ))}
             </div>
           </SideNav>
+          )}
 
           {/* RIGHT CONTENT — single unified card */}
-          <div className="flex-1 overflow-y-auto p-3 sm:p-6 pb-14 sm:pb-16">
+          <div
+            className={
+              embeddedSection
+                ? undefined
+                : "flex-1 overflow-y-auto p-3 sm:p-6 pb-14 sm:pb-16"
+            }
+          >
             <div
               className="overflow-hidden w-full"
               style={{
@@ -892,30 +1084,6 @@ export function TutorApplicantRecord({
                           </SelectContent>
                         </Select>
                       </div>
-                      <div>
-                        <p
-                          id="tutor-inactive-label"
-                          className="slds-form-label text-[var(--slds-g-color-text-weak)] mb-2"
-                        >
-                          Inactive
-                        </p>
-                        <div className="flex items-center gap-2 h-9">
-                          <Switch
-                            id="tutor-inactive"
-                            aria-labelledby="tutor-inactive-label"
-                            checked={draft.inactive}
-                            onCheckedChange={(v) =>
-                              setDraftField("inactive", v)
-                            }
-                          />
-                          <label
-                            htmlFor="tutor-inactive"
-                            className="slds-text-4 text-[var(--slds-g-color-text-default)] cursor-pointer"
-                          >
-                            {draft.inactive ? "ON" : "OFF"}
-                          </label>
-                        </div>
-                      </div>
                     </div>
                   </Section>
 
@@ -991,122 +1159,55 @@ export function TutorApplicantRecord({
                 <>
                   <Section title="Personal Information" first>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4">
-                      <Field
-                        label="Legal First Name"
-                        value={
-                          applicant.applicationDetails
-                            .legalFirstName
-                        }
-                      />
-                      <Field
-                        label="Legal Middle Name"
-                        value={
-                          applicant.applicationDetails
-                            .legalMiddleName || "-"
-                        }
-                      />
-                      <Field
-                        label="Legal Last Name"
-                        value={
-                          applicant.applicationDetails
-                            .legalLastName
-                        }
-                      />
-                      <Field
-                        label="Date of Birth"
-                        value={
-                          applicant.applicationDetails
-                            .dateOfBirth
-                        }
-                      />
-                      <Field
-                        label="Email"
-                        value={applicant.email}
-                      />
-                      <Field
-                        label="Preferred Phone"
-                        value={
-                          applicant.applicationDetails
-                            .preferredPhone
-                        }
-                      />
-                      {applicant.applicationDetails.ssn && (
-                        <div>
-                          <p className="slds-form-label text-[var(--slds-g-color-text-weak)] mb-1">
-                            Social Security Number
-                          </p>
-                          <div className="flex items-center gap-2">
-                            <span className="slds-text-6 font-mono text-[var(--slds-g-color-text-default)]">
-                              {ssnRevealed
-                                ? applicant.applicationDetails
-                                    .ssn
-                                : applicant.applicationDetails.ssn.replace(
-                                    /\d/g,
-                                    "•",
-                                  )}
-                            </span>
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              onClick={() =>
-                                ssnRevealed
-                                  ? setSsnRevealed(false)
-                                  : setSsnAccessModalOpen(true)
-                              }
-                              className="text-[var(--slds-g-color-text-weak)]"
-                              title={
-                                ssnRevealed
-                                  ? "Hide SSN"
-                                  : "Reveal SSN"
-                              }
-                            >
-                              {ssnRevealed ? (
-                                <EyeOff className="h-3.5 w-3.5" />
-                              ) : (
-                                <Eye className="h-3.5 w-3.5" />
-                              )}
-                            </Button>
-                            {ssnRevealed && (
-                              <Badge variant="error">
-                                Visible — click to hide
-                              </Badge>
-                            )}
-                          </div>
-                          {!ssnRevealed && (
-                            <p className="slds-text-2 text-[var(--slds-g-color-text-weak)] mt-0.5">
-                              Access is logged and audited
-                            </p>
-                          )}
-                        </div>
-                      )}
+                      {detailInput("legalFirstName", "Legal First Name", {
+                        required: true,
+                      })}
+                      {detailInput("legalMiddleName", "Legal Middle Name")}
+                      {detailInput("legalLastName", "Legal Last Name", {
+                        required: true,
+                      })}
+                      <div>
+                        <label
+                          htmlFor="tutor-detail-dateOfBirth"
+                          className="slds-form-label text-[var(--slds-g-color-text-weak)] mb-1 block"
+                        >
+                          Date of Birth
+                        </label>
+                        <DateInput
+                          id="tutor-detail-dateOfBirth"
+                          value={detailDraft.dateOfBirth}
+                          onChange={(v) => setDetail("dateOfBirth", v)}
+                          aria-invalid={!!detailErrors.dateOfBirth}
+                          aria-describedby={
+                            detailErrors.dateOfBirth
+                              ? "tutor-detail-dateOfBirth-error"
+                              : undefined
+                          }
+                        />
+                        <ErrMsg
+                          id="tutor-detail-dateOfBirth"
+                          msg={detailErrors.dateOfBirth}
+                        />
+                      </div>
+                      {detailInput("email", "Email", {
+                        required: true,
+                        type: "email",
+                      })}
+                      {detailInput("preferredPhone", "Preferred Phone", {
+                        phone: true,
+                      })}
+                      {detailInput("ssn", "Social Security Number", {
+                        placeholder: "###-##-####",
+                      })}
                     </div>
                   </Section>
 
                   <Section title="Address">
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4">
-                      <Field
-                        label="Street Address"
-                        value={
-                          applicant.applicationDetails
-                            .streetAddress
-                        }
-                      />
-                      <Field
-                        label="City"
-                        value={
-                          applicant.applicationDetails.city
-                        }
-                      />
-                      <Field
-                        label="State"
-                        value={
-                          applicant.applicationDetails.state
-                        }
-                      />
-                      <Field
-                        label="ZIP Code"
-                        value={applicant.applicationDetails.zip}
-                      />
+                      {detailInput("streetAddress", "Street Address")}
+                      {detailInput("city", "City")}
+                      {detailInput("state", "State")}
+                      {detailInput("zip", "ZIP Code")}
                     </div>
                   </Section>
 
@@ -1120,181 +1221,88 @@ export function TutorApplicantRecord({
                         label="Preferred Campus"
                         value={applicant.campus}
                       />
-                      <Field
-                        label="Anticipated Length of Service"
-                        value={
-                          applicant.applicationDetails
-                            .anticipatedLengthOfService
-                        }
-                      />
-                      <Field
-                        label="How did you hear about us?"
-                        value={
-                          applicant.applicationDetails
-                            .howDidYouHear
-                        }
-                      />
+                      {detailInput(
+                        "anticipatedLengthOfService",
+                        "Anticipated Length of Service",
+                      )}
+                      {detailInput(
+                        "howDidYouHear",
+                        "How did you hear about us?",
+                      )}
                     </div>
                     <div className="mt-4">
-                      <p className="slds-form-label text-[var(--slds-g-color-text-weak)] mb-1.5">
-                        Days Available
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {applicant.applicationDetails.daysAvailable.map(
-                          (d) => (
-                            <Badge key={d} variant="neutral">
-                              {d}
-                            </Badge>
-                          ),
-                        )}
-                      </div>
+                      {detailInput("daysAvailable", "Days Available", {
+                        hint: "Separate days with commas.",
+                      })}
                     </div>
                   </Section>
 
                   <Section title="About the Applicant">
                     <div className="space-y-4">
-                      <div>
-                        <p className="slds-form-label text-[var(--slds-g-color-text-weak)] mb-1">
-                          Personal strengths
-                        </p>
-                        <p className="slds-text-5 text-[var(--slds-g-color-text-default)] leading-relaxed">
-                          {
-                            applicant.applicationDetails
-                              .personalStrengths
-                          }
-                        </p>
-                      </div>
-                      <div>
-                        <p className="slds-form-label text-[var(--slds-g-color-text-weak)] mb-1">
-                          Why do you want to tutor?
-                        </p>
-                        <p className="slds-text-5 text-[var(--slds-g-color-text-default)] leading-relaxed">
-                          {
-                            applicant.applicationDetails
-                              .whyTutor
-                          }
-                        </p>
-                      </div>
+                      {detailInput(
+                        "personalStrengths",
+                        "Personal strengths",
+                        { multiline: true },
+                      )}
+                      {detailInput(
+                        "whyTutor",
+                        "Why do you want to tutor?",
+                        { multiline: true },
+                      )}
                     </div>
                   </Section>
 
                   <Section title="Employment">
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4">
-                      <Field
-                        label="Employment Status"
-                        value={
-                          applicant.applicationDetails
-                            .employmentStatus
-                        }
-                      />
-                      <Field
-                        label="Current Employer"
-                        value={
-                          applicant.applicationDetails
-                            .currentEmployer
-                        }
-                      />
-                      <Field
-                        label="Job Title"
-                        value={
-                          applicant.applicationDetails.jobTitle
-                        }
-                      />
-                      <Field
-                        label="Profession"
-                        value={
-                          applicant.applicationDetails
-                            .profession
-                        }
-                      />
-                      <Field
-                        label="Length of Employment"
-                        value={
-                          applicant.applicationDetails
-                            .lengthOfEmployment
-                        }
-                      />
-                      <Field
-                        label="Employer Contact Information"
-                        value={
-                          applicant.applicationDetails
-                            .employerContact
-                        }
-                      />
+                      {detailInput("employmentStatus", "Employment Status")}
+                      {detailInput("currentEmployer", "Current Employer")}
+                      {detailInput("jobTitle", "Job Title")}
+                      {detailInput("profession", "Profession")}
+                      {detailInput(
+                        "lengthOfEmployment",
+                        "Length of Employment",
+                      )}
+                      {detailInput(
+                        "employerContact",
+                        "Employer Contact Information",
+                        { phone: true },
+                      )}
                     </div>
                   </Section>
 
                   <Section title="Volunteer History">
-                    <p className="slds-text-5 text-[var(--slds-g-color-text-default)] leading-relaxed">
-                      {
-                        applicant.applicationDetails
-                          .volunteerHistory
-                      }
-                    </p>
+                    {detailInput("volunteerHistory", "Volunteer History", {
+                      multiline: true,
+                    })}
                   </Section>
 
                   <Section title="Education & Academic Skills">
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4 mb-4">
-                      <Field
-                        label="Highest Level of Education"
-                        value={
-                          applicant.applicationDetails
-                            .highestEducation
-                        }
-                      />
-                      <Field
-                        label="Math Proficiency"
-                        value={
-                          applicant.applicationDetails
-                            .mathProficiency
-                        }
-                      />
-                      <Field
-                        label="Science Proficiency"
-                        value={
-                          applicant.applicationDetails
-                            .scienceProficiency
-                        }
-                      />
+                      {detailInput(
+                        "highestEducation",
+                        "Highest Level of Education",
+                      )}
+                      {detailInput("mathProficiency", "Math Proficiency")}
+                      {detailInput(
+                        "scienceProficiency",
+                        "Science Proficiency",
+                      )}
                     </div>
                     <div className="space-y-3">
-                      <div>
-                        <p className="slds-form-label text-[var(--slds-g-color-text-weak)] mb-1.5">
-                          Subject Areas
-                        </p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {applicant.applicationDetails.subjectAreas.map(
-                            (s) => (
-                              <Badge key={s} variant="neutral">
-                                {s}
-                              </Badge>
-                            ),
-                          )}
-                        </div>
-                      </div>
-                      <div>
-                        <p className="slds-form-label text-[var(--slds-g-color-text-weak)] mb-1.5">
-                          Preferred Age Groups
-                        </p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {applicant.applicationDetails.preferredAgeGroups.map(
-                            (s) => (
-                              <Badge key={s} variant="neutral">
-                                {s}
-                              </Badge>
-                            ),
-                          )}
-                        </div>
-                      </div>
+                      {detailInput("subjectAreas", "Subject Areas", {
+                        hint: "Separate subjects with commas.",
+                      })}
+                      {detailInput(
+                        "preferredAgeGroups",
+                        "Preferred Age Groups",
+                        { hint: "Separate age groups with commas." },
+                      )}
                       <div>
                         <p className="slds-form-label text-[var(--slds-g-color-text-weak)] mb-1.5">
                           Languages Fluent In
                         </p>
                         <LanguageProficiencyList
-                          languages={
-                            applicant.applicationDetails
-                              .languagesFluent
-                          }
+                          languages={details.languagesFluent}
                         />
                       </div>
                     </div>
@@ -1302,41 +1310,26 @@ export function TutorApplicantRecord({
 
                   <Section title="Experience with Youth">
                     <div className="space-y-4">
-                      <div>
-                        <p className="slds-form-label text-[var(--slds-g-color-text-weak)] mb-1">
-                          Describe a positive experience working
-                          with young people
-                        </p>
-                        <p className="slds-text-5 text-[var(--slds-g-color-text-default)] leading-relaxed">
-                          {
-                            applicant.applicationDetails
-                              .positiveExperience
-                          }
-                        </p>
-                      </div>
-                      <div>
-                        <p className="slds-form-label text-[var(--slds-g-color-text-weak)] mb-1">
-                          How do you handle a student who is
-                          struggling or disengaged?
-                        </p>
-                        <p className="slds-text-5 text-[var(--slds-g-color-text-default)] leading-relaxed">
-                          {
-                            applicant.applicationDetails
-                              .handlingStruggles
-                          }
-                        </p>
-                      </div>
+                      {detailInput(
+                        "positiveExperience",
+                        "Describe a positive experience working with young people",
+                        { multiline: true },
+                      )}
+                      {detailInput(
+                        "handlingStruggles",
+                        "How do you handle a student who is struggling or disengaged?",
+                        { multiline: true },
+                      )}
                     </div>
                   </Section>
 
                   <Section title="Background Disclosure">
-                    <Field
-                      label="Convicted of a crime?"
-                      value={
-                        applicant.applicationDetails
-                          .convictedOfCrime
-                      }
-                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-4">
+                      {detailInput(
+                        "convictedOfCrime",
+                        "Convicted of a crime?",
+                      )}
+                    </div>
                   </Section>
                 </>
               )}
@@ -1999,11 +1992,20 @@ export function TutorApplicantRecord({
                 </>
               )}
             </div>
-            <div className="flex justify-end mt-4">
-              <Button onClick={handleSave} disabled={!isDirty}>
-                Save
-              </Button>
-            </div>
+            {activeSection === "overview" && (
+              <div className="flex justify-end mt-4">
+                <Button onClick={handleSave} disabled={!isDirty}>
+                  Save
+                </Button>
+              </div>
+            )}
+            {activeSection === "application-details" && (
+              <div className="flex justify-end mt-4">
+                <Button onClick={saveDetails} disabled={!detailsDirty}>
+                  Save
+                </Button>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -2173,142 +2175,7 @@ export function TutorApplicantRecord({
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Inactive tutor confirmation */}
-      <AlertDialog
-        open={inactiveConfirmOpen}
-        onOpenChange={(open) => !open && cancelInactive()}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Mark Tutor Inactive?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              The tutor will be marked inactive and will not be
-              available for a new match while inactive. Also,
-              any existing tutor matches will be ended.
-            </AlertDialogDescription>
-            <AlertDialogDescription>
-              The applicant’s completed application and approval
-              information will remain unchanged.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(e) => {
-                // Close ourselves so onOpenChange (= Cancel) never fires.
-                e.preventDefault();
-                confirmInactive();
-              }}
-            >
-              Confirm
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Sensitive data access — SSN reveal */}
-      <Dialog
-        open={ssnAccessModalOpen}
-        onOpenChange={(open) => {
-          setSsnAccessModalOpen(open);
-          if (!open) setSsnAccessConfirmed(false);
-        }}
-      >
-        <DialogContent size="md">
-          <DialogHeader>
-            <DialogTitle>Sensitive Data Access</DialogTitle>
-            <DialogDescription>
-              Social Security Number
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-4">
-            <Alert variant="error">
-              <Shield />
-              <AlertDescription>
-                You are about to view a sensitive personal
-                identifier. Access to this field is{" "}
-                <span className="font-semibold text-[var(--slds-g-color-text-default)]">
-                  logged and audited
-                </span>{" "}
-                in compliance with Mercy Home data protection
-                policies.
-              </AlertDescription>
-            </Alert>
-
-            <div
-              className="flex flex-col gap-2 rounded-lg border px-4 py-3"
-              style={{
-                backgroundColor:
-                  "var(--slds-g-color-background-alt)",
-                borderColor:
-                  "var(--slds-g-color-border-base-1)",
-              }}
-            >
-              <div className="flex items-center justify-between slds-text-3">
-                <span className="text-[var(--slds-g-color-text-weak)]">
-                  Accessed by
-                </span>
-                <span className="font-semibold text-[var(--slds-g-color-text-default)]">
-                  Current User
-                </span>
-              </div>
-              <div className="flex items-center justify-between slds-text-3">
-                <span className="text-[var(--slds-g-color-text-weak)]">
-                  Timestamp
-                </span>
-                <span className="font-semibold text-[var(--slds-g-color-text-default)]">
-                  {ssnAccessTime}
-                </span>
-              </div>
-              <div className="flex items-center justify-between slds-text-3">
-                <span className="text-[var(--slds-g-color-text-weak)]">
-                  Field
-                </span>
-                <span className="font-semibold text-[var(--slds-g-color-text-default)] font-mono">
-                  SSN ·{" "}
-                  {applicant.applicationDetails.ssn?.replace(
-                    /\d/g,
-                    "•",
-                  )}
-                </span>
-              </div>
-            </div>
-
-            <label className="flex items-start gap-2.5 cursor-pointer">
-              <Checkbox
-                checked={ssnAccessConfirmed}
-                onCheckedChange={(v) =>
-                  setSsnAccessConfirmed(v === true)
-                }
-              />
-              <span className="slds-text-4 text-[var(--slds-g-color-text-default)]">
-                I understand that this access is being recorded
-                and that I am authorised to view this
-                applicant's Social Security Number for
-                legitimate program purposes.
-              </span>
-            </label>
-          </DialogBody>
-          <DialogFooter className="gap-2">
-            <DialogClose asChild>
-              <Button variant="outline">Cancel</Button>
-            </DialogClose>
-            <Button
-              disabled={!ssnAccessConfirmed}
-              style={{ backgroundColor: "#A82031" }}
-              onClick={() => {
-                setSsnRevealed(true);
-                setSsnAccessModalOpen(false);
-                setSsnAccessConfirmed(false);
-              }}
-            >
-              Reveal SSN
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {leaveGuard}
 
       {/* Reference response viewer */}
       <AlertDialog

@@ -98,6 +98,14 @@ import {
   type FFMentorRecordSectionId,
 } from "../ff-mentor/FFMentorApplicationRecord";
 import {
+  TUTOR_RECORD_SECTIONS,
+  TutorApplicantRecord,
+  type TutorRecordSectionId,
+} from "../TutorApplicantRecord";
+import { TutorInactiveToggle } from "../tutor/TutorInactiveToggle";
+import { getTutorApplicantById } from "../../data/mockTutorApplicantData";
+import { tutorApplicantIdFor } from "../../data/tutorConstituentLinks";
+import {
   CommunityCareSection,
   discardCommunityCareNotes,
   saveCommunityCareNotes,
@@ -224,7 +232,9 @@ type NavTab =
   // Constituent Pass (Youth / Community Care Member only)
   | "pass"
   // Friends First mentor: the Mentor Application group (US 20269)
-  | `mentor-app:${FFMentorRecordSectionId}`;
+  | `mentor-app:${FFMentorRecordSectionId}`
+  // Tutor: the Tutor Application group (US 20273)
+  | `tutor-app:${TutorRecordSectionId}`;
 
 const EDUCATION_CHILDREN: NavTab[] = [
   "academicCourses",
@@ -5156,6 +5166,14 @@ export function OrganizationConstituentDetailPage({
     mentorLookup.status === "found" ? mentorLookup : null;
   const [mentorAppExpanded, setMentorAppExpanded] = useState(false);
 
+  // Tutor (US 20273): the Tutor Application linked to this constituent
+  // (TUTOR_CONSTITUENT_LINKS — never matched by name).
+  const tutorApplicantId = tutorApplicantIdFor(constituent.id);
+  const tutorApplicant = tutorApplicantId
+    ? getTutorApplicantById(tutorApplicantId)
+    : undefined;
+  const [tutorAppExpanded, setTutorAppExpanded] = useState(false);
+
   const isIndividual = constituent.type === "Individual";
   const isCommunityCareMember =
     isIndividual && hasRole(constituent, "Community Care Member");
@@ -5367,6 +5385,11 @@ export function OrganizationConstituentDetailPage({
                   />
                   {constituent.status}
                 </span>
+                {/* Tutor Inactive toggle (US 20273, moved from the
+                    application record's Overview). */}
+                {tutorApplicant && hasRole(constituent, "Tutor") && (
+                  <TutorInactiveToggle applicant={tutorApplicant} />
+                )}
               </div>
 
               {/* Meta row */}
@@ -5793,6 +5816,41 @@ export function OrganizationConstituentDetailPage({
                     </div>
                   )}
 
+                  {/* Tutor Application — the tutor's own application
+                      subtabs (US 20273); same group markup as the
+                      Mentor Application group. */}
+                  {isIndividual && tutorApplicant && (
+                    <div className="pt-1" data-leave-guard>
+                      <button
+                        onClick={() =>
+                          setTutorAppExpanded((prev) => !prev)
+                        }
+                        aria-expanded={tutorAppExpanded}
+                        className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors ${
+                          activeTab.startsWith("tutor-app:")
+                            ? "bg-[#145F33] text-white"
+                            : "text-[#080707] hover:bg-[#f3f3f3]"
+                        }`}
+                      >
+                        <span className="text-left">
+                          Tutor Application
+                        </span>
+                        {tutorAppExpanded ? (
+                          <ChevronUp className="h-3.5 w-3.5 flex-shrink-0" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5 flex-shrink-0" />
+                        )}
+                      </button>
+                      {tutorAppExpanded && (
+                        <div className="mt-1 space-y-0.5">
+                          {TUTOR_RECORD_SECTIONS.map((s) =>
+                            navBtn(`tutor-app:${s.id}`, s.label, true),
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Mentor Application — a Friends First mentor's own
                       application tabs (US 20269); same group markup. */}
                   {isIndividual && mentorApp && (
@@ -6018,6 +6076,23 @@ export function OrganizationConstituentDetailPage({
                   onNavigateSection={(id) => {
                     setMentorAppExpanded(true);
                     setActiveTab(`mentor-app:${id}`);
+                  }}
+                />
+              )}
+              {/* Tutor Application (US 20273): the application record's own
+                  subtabs, embedded (no second copy of any panel). */}
+              {tutorApplicant && activeTab.startsWith("tutor-app:") && (
+                <TutorApplicantRecord
+                  key={tutorApplicant.id}
+                  applicant={tutorApplicant}
+                  embeddedSection={
+                    activeTab.slice(
+                      "tutor-app:".length,
+                    ) as TutorRecordSectionId
+                  }
+                  onNavigateSection={(id) => {
+                    setTutorAppExpanded(true);
+                    setActiveTab(`tutor-app:${id}`);
                   }}
                 />
               )}
