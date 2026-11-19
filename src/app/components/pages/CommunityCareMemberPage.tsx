@@ -92,6 +92,8 @@ import { getDemoUserName } from "../../lib/demoIdentity"
 import {
   connectionMember,
   useCommunityCareConnectionFilters,
+  CommunityCareViewingScope,
+  inViewingScope,
 } from "./useCommunityCareConnectionFilters"
 import { CommunityCareFinancialSupport } from "./CommunityCareFinancialSupport"
 import { COMMUNITY_NEED_OPTIONS } from "../../data/communityNeedsStore"
@@ -870,14 +872,66 @@ const MEMBER_GOALS_SEED: Record<number, any[]> = {
 // Session-only store (prototype): member goals survive tab/page switches.
 let memberGoalsCache: Record<number, any[]> | null = null
 
+/**
+ * Supervisor "Viewing" selection (Community care 001; moved to the page
+ * header by US 20293): "My Members" or the members of anyone who reports to
+ * the current user, directly or indirectly. It scopes the whole My Members
+ * page — the list, the summary cards and every side-panel section. Users
+ * without reports get no select.
+ */
+export function CommunityCareViewingSelect({
+  value,
+  onChange,
+}: {
+  value: number
+  onChange: (staffId: number) => void
+}) {
+  const myReports = reportsOf(CURRENT_COMMUNITY_CARE_STAFF_ID)
+  if (myReports.length === 0) return null
+  return (
+    <div className="flex items-center gap-2">
+      <Label
+        htmlFor="cc-viewing-staff"
+        className="text-[13px] font-medium"
+        style={{ color: "var(--slds-g-color-text-default)" }}
+      >
+        Viewing
+      </Label>
+      <Select value={String(value)} onValueChange={(v) => onChange(Number(v))}>
+        <SelectTrigger
+          id="cc-viewing-staff"
+          surface="base"
+          className="w-[220px] h-9"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={String(CURRENT_COMMUNITY_CARE_STAFF_ID)}>
+            My Members
+          </SelectItem>
+          {myReports.map((s) => (
+            <SelectItem key={s.constituentId} value={String(s.constituentId)}>
+              {`${s.firstName}'s Members`}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  )
+}
+
 export function CommunityCareMemberPage({
   embedded = false,
   memberId,
+  viewingStaffId: viewingStaffIdProp,
 }: {
   /** Rendered inside the Community Care "My Members" tab: no member header
    *  and no summary cards; the section list sits flush. */
   embedded?: boolean
   memberId?: number
+  /** US 20293: the "Viewing" selection made in the Community Care page
+   *  header. Omitted → this page shows the select in its own header. */
+  viewingStaffId?: number
 } = {}) {
   const navigate = useNavigate()
   const params = useParams()
@@ -909,12 +963,17 @@ export function CommunityCareMemberPage({
   const [page, setPage] = useState(1)
   // Supervisor view (Community care 001, PROTOTYPE team data): "My
   // Members" or the members of anyone who reports to the current user,
-  // directly or indirectly. Changes the member list/grid, STATS cards and
-  // Upcoming Birthdays only. No reports → no select.
-  const [viewingStaffId, setViewingStaffId] = useState(
+  // directly or indirectly. US 20293: chosen at the page level (Community
+  // Care page header, or this page's header when standalone) and applied
+  // to the list, STATS cards, Upcoming Birthdays AND every side-panel
+  // section (CommunityCareViewingScope).
+  const [ownViewingStaffId, setOwnViewingStaffId] = useState(
     CURRENT_COMMUNITY_CARE_STAFF_ID,
   )
-  const myReports = reportsOf(CURRENT_COMMUNITY_CARE_STAFF_ID)
+  const viewingStaffId = viewingStaffIdProp ?? ownViewingStaffId
+  useEffect(() => {
+    setPage(1)
+  }, [viewingStaffId])
   const viewingSelf = viewingStaffId === CURRENT_COMMUNITY_CARE_STAFF_ID
   const viewedStaff = COMMUNITY_CARE_TEAM.find(
     (s) => s.constituentId === viewingStaffId,
@@ -923,6 +982,8 @@ export function CommunityCareMemberPage({
   const viewedRows = viewingSelf
     ? MEMBER_ROWS
     : MEMBER_ROWS.filter((r) => viewedMemberIds.has(r.id))
+  // Names every side-panel table is limited to (null = My Members, all).
+  const viewingScope = viewingSelf ? null : viewedRows.map((r) => r.name)
   type SortKey = "name" | "role" | "program" | "dob" | "lastContact"
   const [sortKey, setSortKey] = useState<SortKey | null>(null)
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc")
@@ -1177,7 +1238,12 @@ export function CommunityCareMemberPage({
           : label === "MY MEMBERS" && !viewingSelf
             ? viewedRows.length
             : fallback
-  const connFilters = useCommunityCareConnectionFilters(connections, "ccm")
+  const connFilters = useCommunityCareConnectionFilters(
+    connections.filter((c) =>
+      inViewingScope(viewingScope, connectionMember(c)),
+    ),
+    "ccm",
+  )
   // A ref, not state: the dialog asks for many ids in one pass and each
   // must be unique (they are the participant rows' keys).
   const nextParticipantId = useRef(1000)
@@ -1286,6 +1352,7 @@ export function CommunityCareMemberPage({
           </span>
         </nav>
         {member && (
+          <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-4 min-w-0">
             <div
               className="h-12 w-12 flex-shrink-0 rounded-full flex items-center justify-center text-white shadow-sm"
@@ -1353,6 +1420,14 @@ export function CommunityCareMemberPage({
               </div>
             </div>
           </div>
+          {/* US 20293: Viewing at the page level (standalone page). */}
+          {viewingStaffIdProp === undefined && (
+            <CommunityCareViewingSelect
+              value={viewingStaffId}
+              onChange={setOwnViewingStaffId}
+            />
+          )}
+          </div>
         )}
       </header>
       )}
@@ -1388,6 +1463,7 @@ export function CommunityCareMemberPage({
         </aside>
 
         <div className="flex-1 overflow-y-auto p-6 pb-16">
+          <CommunityCareViewingScope.Provider value={viewingScope}>
           {!member ? (
             <p
               className="text-[13px]"
@@ -1450,7 +1526,7 @@ export function CommunityCareMemberPage({
             // My Members Goals button.
             <CommunityCareMemberGoals
               memberGoals={memberGoals}
-              memberRows={MEMBER_ROWS}
+              memberRows={viewedRows}
               onNewGoal={() => {
                 memberGoals.setViewingPerson(null)
                 setGoalsPickingMember(true)
@@ -1473,7 +1549,9 @@ export function CommunityCareMemberPage({
               </Button>
             </div>
             <CommunityCareObservationsFeed
-              observations={observations}
+              observations={observations.filter((o) =>
+                inViewingScope(viewingScope, o.memberName),
+              )}
               currentUser={getDemoUserName()}
               pageMemberName={member.name}
               onOpenObservation={(o) => {
@@ -1671,46 +1749,6 @@ export function CommunityCareMemberPage({
             </section>
           ) : (
             <div className="space-y-6">
-              {/* Supervisor view: only for users with reports. */}
-              {myReports.length > 0 && (
-                <div className="flex items-center gap-2">
-                  <Label
-                    htmlFor="cc-viewing-staff"
-                    className="text-[13px] font-medium"
-                    style={{ color: "var(--slds-g-color-text-default)" }}
-                  >
-                    Viewing
-                  </Label>
-                  <Select
-                    value={String(viewingStaffId)}
-                    onValueChange={(v) => {
-                      setViewingStaffId(Number(v))
-                      setPage(1)
-                    }}
-                  >
-                    <SelectTrigger
-                      id="cc-viewing-staff"
-                      surface="base"
-                      className="w-[220px] h-9"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={String(CURRENT_COMMUNITY_CARE_STAFF_ID)}>
-                        My Members
-                      </SelectItem>
-                      {myReports.map((s) => (
-                        <SelectItem
-                          key={s.constituentId}
-                          value={String(s.constituentId)}
-                        >
-                          {`${s.firstName}'s Members`}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {STATS.map((s, i) => {
                   const content = (
@@ -2059,6 +2097,7 @@ export function CommunityCareMemberPage({
               </section>
             </div>
           )}
+          </CommunityCareViewingScope.Provider>
         </div>
       </div>
       <ConnectionFormDialog

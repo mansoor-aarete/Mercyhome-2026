@@ -8,8 +8,13 @@
 // column (Connections, Relationships, Plans, Assessments, Referral,
 // Financial Support) uses the same filter UI, including a Members
 // multi-select.
+//
+// US 20293: the supervisor "Viewing" selection (My Members page header)
+// scopes every one of those tables through CommunityCareViewingScope — rows
+// show only when one of their Members is a viewed member, and the Members
+// filter lists only viewed members.
 
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { ChevronDown, ChevronUp, Search, SlidersHorizontal } from "@/app/lib/lucide-icons";
 import type { Connection } from "../admissions/ConnectionFormDialog";
 import { Input } from "../ui/input";
@@ -42,6 +47,28 @@ const dateToTime = (v: string) => {
 const uniq = (xs: string[]) => Array.from(new Set(xs.filter(Boolean))).sort();
 const splitMembers = (v: string) => v.split(", ").filter(Boolean);
 
+/**
+ * US 20293: the member names the supervisor "Viewing" selection shows
+ * (another staff member's members). null = no restriction (My Members).
+ * Provided around the My Members sections; every table built with
+ * useCommunityCareTableFilters reads it.
+ */
+export const CommunityCareViewingScope = createContext<string[] | null>(
+  null,
+);
+
+/** True when one name in "A, B" is a viewed member. Table values are a
+ *  plain name or "Name (Relationship)". No scope → always true. */
+export function inViewingScope(
+  scope: readonly string[] | null,
+  members: string,
+): boolean {
+  if (!scope) return true;
+  return splitMembers(members).some((m) =>
+    scope.some((name) => m === name || m.startsWith(`${name} (`)),
+  );
+}
+
 /** One filter in the bar. */
 export type TableFilterField<R> =
   /** "Start Date" / "End Date" pair: rows whose date is within the range. */
@@ -59,10 +86,19 @@ type Values = Record<string, string | string[]>;
 /** Filters toggle + collapsible filter bar (Submit / Clear / "Filters
  *  active") for any table; same markup as the Connections tab. */
 export function useCommunityCareTableFilters<R>(
-  rows: R[],
+  allRows: R[],
   idPrefix: string,
   fields: TableFilterField<R>[],
 ) {
+  // US 20293: only rows of the members the "Viewing" selection shows.
+  const scope = useContext(CommunityCareViewingScope);
+  const memberFields = fields.filter((f) => f.kind === "members");
+  const rows =
+    scope && memberFields.length > 0
+      ? allRows.filter((r) =>
+          memberFields.some((f) => inViewingScope(scope, f.get(r))),
+        )
+      : allRows;
   const empty = (): Values =>
     Object.fromEntries(
       fields.flatMap((f): [string, string | string[]][] =>
@@ -175,7 +211,9 @@ export function useCommunityCareTableFilters<R>(
               <MultiSelect
                 id={`${idPrefix}-${field.key}`}
                 aria-label={field.label}
-                options={uniq(rows.flatMap((r) => splitMembers(field.get(r))))}
+                options={uniq(
+                  rows.flatMap((r) => splitMembers(field.get(r))),
+                ).filter((m) => inViewingScope(scope, m))}
                 value={draft[field.key] as string[]}
                 onValueChange={(v) => set(field.key, v)}
                 placeholder="All"

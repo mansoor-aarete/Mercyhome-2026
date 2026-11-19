@@ -32,6 +32,7 @@ import { TableToolbar } from "../ui/table-toolbar"
 import {
   COMMUNITY_CARE_CONNECTION_TYPES,
   CommunityCareMemberPage,
+  CommunityCareViewingSelect,
   getMemberConnections,
   memberRowEmail,
   MY_MEMBERS_PAGE_MEMBER_ID,
@@ -66,6 +67,7 @@ import {
   hasRole,
 } from "../../data/mockConstituents"
 import { formatMdy } from "../../lib/dateFormat"
+import { CURRENT_COMMUNITY_CARE_STAFF_ID } from "../../data/communityCareTeam"
 // Brings constituents created from Mentor Applications into CONSTITUENTS,
 // exactly as the Constituents page does (side-effect import).
 import "../../data/ffMentorApplicationStore"
@@ -185,6 +187,11 @@ export function CommunityCarePage({
   const navigate = useNavigate()
   const communityCare = useAllCommunityCare()
   const [searchTerm, setSearchTerm] = useState("")
+  // US 20293: the supervisor "Viewing" selection lives in the page header
+  // (main level) and scopes the whole My Members tab, side panel included.
+  const [viewingStaffId, setViewingStaffId] = useState(
+    CURRENT_COMMUNITY_CARE_STAFF_ID,
+  )
   const [page, setPage] = useState(1)
   // Column header filters (Community care 001, ui/column-filter). Status
   // starts on Active, as the old Status dropdown did; empty = no filter.
@@ -352,6 +359,14 @@ export function CommunityCarePage({
                 {title}
               </h1>
             </div>
+            {view === "my-members" && (
+              <div className="ml-3">
+                <CommunityCareViewingSelect
+                  value={viewingStaffId}
+                  onChange={setViewingStaffId}
+                />
+              </div>
+            )}
           </div>
           <Button
             variant="ghost"
@@ -381,7 +396,11 @@ export function CommunityCarePage({
         >
           <TabsContent value="my-members" className="mt-0 h-full">
             {/* Same working sections, dialogs and filters as the member page. */}
-            <CommunityCareMemberPage embedded memberId={MY_MEMBERS_PAGE_ID} />
+            <CommunityCareMemberPage
+              embedded
+              memberId={MY_MEMBERS_PAGE_ID}
+              viewingStaffId={viewingStaffId}
+            />
           </TabsContent>
           <TabsContent value="compliance" className="mt-0">
             <CommunityCareCompliance />
