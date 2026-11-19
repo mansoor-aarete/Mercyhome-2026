@@ -14,6 +14,10 @@ import { PassLocationAutomation } from "./lib/passLocationAutomation"
 
 import { Toaster, toast } from "sonner"
 import { useAdmissionShadowTaskReminders } from "./lib/admissionShadowReportReminders"
+import {
+  friendsFirstMentorEmailToast,
+  useMentorTrainingReminders,
+} from "./lib/friendsFirstMentorEmails"
 import { ViewModeProvider } from "./contexts/ViewModeContext"
 import { PassDialogProvider } from "./contexts/PassDialogContext"
 
@@ -303,6 +307,13 @@ function AppContent() {
         `${e.notifications[0].content.title}: sent to ${e.notifications.map((n) => n.recipient.name).join(", ")}.`,
       ),
     ),
+  )
+
+  // Friends First Mentor Training reminder email (US 20267, E3): one
+  // app-wide evaluator; the toast shows the prototype what was sent and to
+  // whom.
+  useMentorTrainingReminders((emails) =>
+    emails.forEach((e) => toast.info(friendsFirstMentorEmailToast(e))),
   )
 
   // Determine active tab from route

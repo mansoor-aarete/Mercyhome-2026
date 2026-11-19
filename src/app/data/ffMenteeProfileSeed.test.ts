@@ -26,7 +26,7 @@ describe("seeded mentee profile data", () => {
     const conns = menteeConnectionsFor(c);
     expect(conns).toHaveLength(1);
     expect(conns[0]).toMatchObject({
-      type: "Community Care Contact",
+      type: "Mentee Schedule Intake",
       status: "Scheduled",
       startDate: "10/24/2025",
       attended: false,

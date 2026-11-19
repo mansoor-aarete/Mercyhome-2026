@@ -7,6 +7,7 @@
 
 import type { Constituent } from "./mockConstituents";
 import { getFFMentee, getFFReferral } from "./ffMenteeStore";
+import { MENTEE_SCHEDULE_INTAKE_TYPE } from "../lib/friendsFirstSession";
 import {
   getMentorMatches,
   mentorName,
@@ -38,8 +39,9 @@ export interface MenteeConnectionRow {
   summary?: string;
 }
 
-/** Existing Connection type used for the mentee's intake meetings. */
-const INTAKE_CONNECTION_TYPE = "Community Care Contact";
+/** Connection type shown for the mentee's intake meetings: Mentee Schedule
+ *  Intake (US 20268). */
+const INTAKE_CONNECTION_TYPE = MENTEE_SCHEDULE_INTAKE_TYPE;
 const PROGRAM = "Friends First";
 
 const mdyKey = (d: string) => {

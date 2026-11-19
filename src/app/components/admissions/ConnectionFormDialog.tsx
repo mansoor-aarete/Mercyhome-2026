@@ -107,14 +107,25 @@ import {
 import { ConnectionFormDialogModals } from "./ConnectionFormDialogModals";
 import {
   FRIENDS_FIRST_INFO_SESSION_TYPE,
+  FRIENDS_FIRST_MENTEE_ROLE,
+  MENTEE_SCHEDULE_INTAKE_TYPE,
+  MENTOR_INTERVIEW_TYPE,
+  MENTOR_TRAINING_SESSION_TYPE,
   firstFriendsFirstSessionError,
+  isFriendsFirstSessionType,
   validateFriendsFirstSession,
   type FFSessionErrors,
+  type FriendsFirstSessionType,
 } from "../../lib/friendsFirstSession";
 import {
   createFriendsFirstSession,
+  getFriendsFirstSession,
   updateFriendsFirstSession,
 } from "../../data/friendsFirstSessionStore";
+import {
+  friendsFirstMentorEmailToast,
+  sendSessionSaveEmails,
+} from "../../lib/friendsFirstMentorEmails";
 
 type ConnectionStatus =
   | "Scheduled"
@@ -311,6 +322,9 @@ const connectionTypeOptions = [
   "Integrated Substance Use Assessment",
   "Justice, Diversity, and Inclusion Event",
   "Medical Hospitalization",
+  MENTEE_SCHEDULE_INTAKE_TYPE,
+  MENTOR_INTERVIEW_TYPE,
+  MENTOR_TRAINING_SESSION_TYPE,
   "Mercy Home Activity",
   "Milieu meeting",
   "Nurse Visit",
@@ -745,6 +759,9 @@ const RECEIVE_A_REFERRAL_OUTCOME_OPTIONS: string[] = [
 /** Event-based types follow: Scheduled → Completed → Cancelled */
 const EVENT_BASED_TYPES = new Set([
   FRIENDS_FIRST_INFO_SESSION_TYPE,
+  MENTOR_INTERVIEW_TYPE,
+  MENTOR_TRAINING_SESSION_TYPE,
+  MENTEE_SCHEDULE_INTAKE_TYPE,
   "Group Info Session",
   "Individual Info Session",
   "Collaborative Event",
@@ -1054,6 +1071,10 @@ export interface ConnectionFormDialogProps {
    *  Connections, so Admissions, Community Care and other profiles keep
    *  their list. */
   offerTransitionPlanningMeeting?: boolean;
+  /** Optional, additive (US 20268): the Friends First mentee a NEW Mentee
+   *  Schedule Intake starts with (a Constituent "Friends First Mentee"
+   *  participant). Set by the mentee's Schedule Intake and Connections. */
+  menteeForIntake?: { id: string; name: string };
   /**
    * US 20093: saves an edited auto-created Tutor Session (it carries a
    * sourceMatchId) to its own store. On failure the dialog stays open with
@@ -1093,6 +1114,7 @@ export function ConnectionFormDialog({
   onEditFromView,
   onSaveGeneratedTutorSession,
   offerTransitionPlanningMeeting = false,
+  menteeForIntake,
 }: ConnectionFormDialogProps) {
   const formYouth = youth ?? CONNECTION_FORM_YOUTH;
   // Care Planning Meeting → "Add Transitioning Role" (Transitioning, Step
@@ -1151,11 +1173,40 @@ export function ConnectionFormDialog({
   // here, so Class Name is selectable on a new Connection.
   const isClassSession =
     connectionFormData.type === "Class Session";
-  // Friends First Info Session (US 20145): Connection + Details tabs only;
-  // saved to the shared session store, not to any youth's list.
-  const isFriendsFirstSession =
-    connectionFormData.type === FRIENDS_FIRST_INFO_SESSION_TYPE;
+  // Friends First sessions — Info Session (US 20145), Mentor Interview,
+  // Mentor Training Session and Mentee Schedule Intake (US 20266–20268):
+  // Connection + Details tabs only; saved to the shared session store, not
+  // to any youth's list.
+  const isFriendsFirstSession = isFriendsFirstSessionType(
+    connectionFormData.type,
+  );
   const [ffErrors, setFfErrors] = useState<FFSessionErrors>({});
+  // Constituent participants on a Friends First session may also be a
+  // "Friends First Mentee".
+  const constituentRoles = isFriendsFirstSession
+    ? [...constituentRoleOptions, FRIENDS_FIRST_MENTEE_ROLE]
+    : constituentRoleOptions;
+  // Mentee Schedule Intake (US 20268): a new record starts with the mentee
+  // (when given and not already a participant); staff can still remove the
+  // row or add others.
+  const withMenteeForIntake = (
+    list: ConnectionParticipant[],
+  ): ConnectionParticipant[] =>
+    !menteeForIntake ||
+    list.some((p) => p.entityId === menteeForIntake.id)
+      ? list
+      : [
+          ...list,
+          {
+            id: getNextParticipantId(),
+            constituentType: "Constituent",
+            entityId: menteeForIntake.id,
+            participant: menteeForIntake.name,
+            role: FRIENDS_FIRST_MENTEE_ROLE,
+            attended: null,
+            reasonMissed: "",
+          },
+        ];
   // Receive a Referral (Community Referral Organization Connections):
   // Caller / Candidate / Outcome / Details on the Details tab; no Service
   // Coordination; End Date/Time optional. Saving it runs no other workflow.
@@ -2139,10 +2190,9 @@ export function ConnectionFormDialog({
         }));
       }
     } else {
-      // Friends First Info Session: no "now" defaults — staff enter the real
+      // Friends First sessions: no "now" defaults — staff enter the real
       // schedule, and a session is normally created ahead of time.
-      const isNewFriendsFirst =
-        initialType === FRIENDS_FIRST_INFO_SESSION_TYPE;
+      const isNewFriendsFirst = isFriendsFirstSessionType(initialType);
       setConnectionFormData({
         type: initialType || "",
         status: "Scheduled" as ConnectionStatus,
@@ -2225,6 +2275,8 @@ export function ConnectionFormDialog({
           formYouth.id,
         );
       }
+      if (initialType === MENTEE_SCHEDULE_INTAKE_TYPE)
+        initialParticipants = withMenteeForIntake(initialParticipants);
       setConnectionParticipants(initialParticipants);
       setConnectionDetails({
         relatedAdmissionAttempt: "",
@@ -2373,13 +2425,21 @@ export function ConnectionFormDialog({
       comments: connectionFormData.comments ?? "",
       participantList: connectionParticipants,
     };
+    // The saved session before this write (US 20267 emails compare to it).
+    const before = editingConnection
+      ? getFriendsFirstSession(editingConnection.id)
+      : undefined;
     const result = editingConnection
       ? updateFriendsFirstSession(
           editingConnection.id,
           fields,
           (editingConnection as { version?: number }).version,
         )
-      : createFriendsFirstSession(fields);
+      : createFriendsFirstSession({
+          ...fields,
+          // Only Friends First types reach this save (isFriendsFirstSession).
+          type: connectionFormData.type as FriendsFirstSessionType,
+        });
     if (!result.ok) {
       toast.error("Session was not saved", {
         description: result.error,
@@ -2388,9 +2448,13 @@ export function ConnectionFormDialog({
     }
     toast.success(
       editingConnection
-        ? `Friends First Info Session ${result.session.id} updated.`
-        : `Friends First Info Session ${result.session.id} created.`,
+        ? `${result.session.type} ${result.session.id} updated.`
+        : `${result.session.type} ${result.session.id} created.`,
     );
+    // Mentor Training Session (US 20267): E2 registration confirmation /
+    // E4 training complete, after the write succeeded.
+    for (const email of sendSessionSaveEmails(before, result.session))
+      toast.info(friendsFirstMentorEmailToast(email));
     onOpenChange(false);
     setConnectionFormData({});
   };
@@ -3502,13 +3566,29 @@ export function ConnectionFormDialog({
       }
     }
 
-    // Friends First Info Session: no sample organizer/youth and no "now"
+    // Friends First sessions: no sample organizer/youth and no "now"
     // defaults — staff enter the real schedule and participants.
     if (
-      newType === FRIENDS_FIRST_INFO_SESSION_TYPE &&
+      isFriendsFirstSessionType(newType) &&
       !editingConnection
     ) {
-      setConnectionParticipants([]);
+      // From another Friends First type: keep what was entered.
+      if (isFriendsFirstSessionType(currentType)) {
+        if (newType === MENTEE_SCHEDULE_INTAKE_TYPE)
+          setConnectionParticipants(
+            withMenteeForIntake(connectionParticipants),
+          );
+        setConnectionFormData({
+          ...connectionFormData,
+          type: newType,
+        });
+        return;
+      }
+      setConnectionParticipants(
+        newType === MENTEE_SCHEDULE_INTAKE_TYPE
+          ? withMenteeForIntake([])
+          : [],
+      );
       setSelectedParticipantIds([]);
       setIsAddingInlineParticipant(false);
       setFfErrors({});
@@ -6055,7 +6135,7 @@ export function ConnectionFormDialog({
                                               <SelectContent>
                                                 {(inlineAddData.constituentType ===
                                                 "Constituent"
-                                                  ? constituentRoleOptions
+                                                  ? constituentRoles
                                                   : nonConstituentRoleOptions
                                                 ).map(
                                                   (role) => (
@@ -6403,7 +6483,7 @@ export function ConnectionFormDialog({
                                                     <SelectContent>
                                                       {(inlineEditData.constituentType ===
                                                       "Constituent"
-                                                        ? constituentRoleOptions
+                                                        ? constituentRoles
                                                         : nonConstituentRoleOptions
                                                       ).map(
                                                         (

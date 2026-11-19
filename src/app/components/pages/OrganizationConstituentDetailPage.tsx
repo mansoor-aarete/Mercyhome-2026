@@ -83,6 +83,11 @@ import {
   menteeConnectionsFor,
   menteeRelationshipsFor,
 } from "../../data/ffMenteeProfileSeed";
+import { useFriendsFirstSessions } from "../../data/friendsFirstSessionStore";
+import {
+  MENTEE_SCHEDULE_INTAKE_TYPE,
+  isFriendsFirstSessionType,
+} from "../../lib/friendsFirstSession";
 import {
   CommunityCareSection,
   discardCommunityCareNotes,
@@ -3702,6 +3707,7 @@ const ORG_CONN_TYPES = [
   "Employee Site Visit",
   "Family Event",
   "Family Partnership Meeting",
+  MENTEE_SCHEDULE_INTAKE_TYPE,
   "Staff Meeting",
   "Therapy Session",
   "Transition Meeting",
@@ -3953,6 +3959,19 @@ export function OrgConnectionsView({
 
   const [connections, setConnections] =
     useState<OrgConnRecord[]>(seedConns);
+  // Friends First sessions (US 20145, 20266–20268) this constituent is a
+  // participant of: their own shared store, listed with this view's rows
+  // (deduplicated by id) so search, filters and the count include them.
+  const ffSessions = useFriendsFirstSessions().filter((s) =>
+    s.participantList.some(
+      (p) => p.entityId === String(constituent.id),
+    ),
+  ) as unknown as OrgConnRecord[];
+  const ffIds = new Set(ffSessions.map((s) => s.id));
+  const listed = [
+    ...ffSessions,
+    ...connections.filter((c) => !ffIds.has(c.id)),
+  ];
   const [editingConnection, setEditingConnection] =
     useState<OrgConnRecord | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -4012,7 +4031,7 @@ export function OrgConnectionsView({
     Object.values(applied).some((v) => v !== "" && v !== "all");
 
   const filtered = applied
-    ? connections.filter((c) => {
+    ? listed.filter((c) => {
         if (
           applied.connection !== "all" &&
           c.type !== applied.connection
@@ -4046,7 +4065,7 @@ export function OrgConnectionsView({
         }
         return true;
       })
-    : connections;
+    : listed;
 
   const noResults = applied !== null && filtered.length === 0;
 
@@ -4330,7 +4349,7 @@ export function OrgConnectionsView({
       </div>
 
       {/* Grid / empty state */}
-      {connections.length === 0 ? (
+      {listed.length === 0 ? (
         <div className="py-16 flex flex-col items-center justify-center text-center px-6">
           <Link2
             className="h-9 w-9 mb-3"
@@ -4555,6 +4574,18 @@ export function OrgConnectionsView({
                         type="button"
                         title="Edit Connection"
                         onClick={() => {
+                          // A mentee's intake saved the old way (US 20040)
+                          // isn't in the session store: it is edited on the
+                          // mentee record.
+                          if (
+                            isFriendsFirstSessionType(c.type) &&
+                            !ffIds.has(c.id)
+                          ) {
+                            toast.info(
+                              "Edit this intake on the mentee record: Mentee Process → Schedule Intake",
+                            );
+                            return;
+                          }
                           setEditingConnection(c);
                           setFormOpen(true);
                         }}
@@ -4616,6 +4647,13 @@ export function OrgConnectionsView({
         referralOrganization={
           isCommunityReferralOrg
             ? { id: constituent.id, name: constituent.name }
+            : undefined
+        }
+        // Friends First mentee (US 20268): a new Mentee Schedule Intake
+        // starts with this mentee.
+        menteeForIntake={
+          constituent.ffMenteeId
+            ? { id: String(constituent.id), name: constituent.name }
             : undefined
         }
       />

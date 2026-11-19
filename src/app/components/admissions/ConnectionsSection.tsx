@@ -60,7 +60,13 @@ import {
   updateFriendsFirstSession,
   useFriendsFirstSessions,
 } from "../../data/friendsFirstSessionStore";
-import { FRIENDS_FIRST_INFO_SESSION_TYPE } from "../../lib/friendsFirstSession";
+import {
+  FRIENDS_FIRST_INFO_SESSION_TYPE,
+  MENTEE_SCHEDULE_INTAKE_TYPE,
+  MENTOR_INTERVIEW_TYPE,
+  MENTOR_TRAINING_SESSION_TYPE,
+  isFriendsFirstSessionType,
+} from "../../lib/friendsFirstSession";
 import { useAutomaticConnectionStatus } from "./connectionStatusRules";
 import { completeAdmissionShadowReportTask } from "../../lib/admissionShadowReportTask";
 import { createConnectionRescheduleTask } from "../../lib/connectionRescheduleTask";
@@ -215,6 +221,9 @@ const connectionTypeOptions = [
   "Integrated Substance Use Assessment",
   "Justice, Diversity, and Inclusion Event",
   "Medical Hospitalization",
+  MENTEE_SCHEDULE_INTAKE_TYPE,
+  MENTOR_INTERVIEW_TYPE,
+  MENTOR_TRAINING_SESSION_TYPE,
   "Mercy Home Activity",
   "Milieu meeting",
   "Nurse Visit",
@@ -690,6 +699,9 @@ const requestStatusOptions = [
 /** Event-based types follow: Scheduled → Completed → Cancelled */
 const EVENT_BASED_TYPES = new Set([
   FRIENDS_FIRST_INFO_SESSION_TYPE,
+  MENTOR_INTERVIEW_TYPE,
+  MENTOR_TRAINING_SESSION_TYPE,
+  MENTEE_SCHEDULE_INTAKE_TYPE,
   "Group Info Session",
   "Individual Info Session",
   "Collaborative Event",
@@ -1101,7 +1113,7 @@ export function ConnectionsSection({
         if (!old || old === c) continue;
         const owner = (c as { __ownerYouthId?: string })
           .__ownerYouthId;
-        if (c.type === FRIENDS_FIRST_INFO_SESSION_TYPE) {
+        if (isFriendsFirstSessionType(c.type)) {
           // Table status change; the session form writes the store itself.
           const result = updateFriendsFirstSession(c.id, {
             status: c.status as
@@ -1249,7 +1261,7 @@ export function ConnectionsSection({
   const handleEditConnection = (conn: Connection) => {
     if (
       isGlobal &&
-      conn.type !== FRIENDS_FIRST_INFO_SESSION_TYPE &&
+      !isFriendsFirstSessionType(conn.type) &&
       !(conn as { sourceMatchId?: string }).sourceMatchId
     ) {
       toast.info(
@@ -1276,8 +1288,9 @@ export function ConnectionsSection({
       // read-only, with its participants and Details > Match.
       (conn.type === "Tutor Session" &&
         "sourceMatchId" in conn) ||
-      // Friends First Info Session (US 20145): same two tabs, read-only.
-      conn.type === FRIENDS_FIRST_INFO_SESSION_TYPE
+      // Friends First sessions (US 20145, 20266–20268): same two tabs,
+      // read-only.
+      isFriendsFirstSessionType(conn.type)
     ) {
       setEditingConnection(conn);
       setConnectionReadOnly(true);
@@ -1345,9 +1358,10 @@ export function ConnectionsSection({
   const handleDeleteConnection = (id: string) => {
     if (isGlobal) {
       toast.info(
-        connections.find((c) => c.id === id)?.type ===
-          FRIENDS_FIRST_INFO_SESSION_TYPE
-          ? "Friends First Info Sessions are not deleted — set Status to Cancelled instead"
+        isFriendsFirstSessionType(
+          connections.find((c) => c.id === id)?.type,
+        )
+          ? "Friends First sessions are not deleted - set Status to Cancelled instead"
           : "Delete connections from the youth's profile",
       );
       return;
@@ -2637,8 +2651,7 @@ export function ConnectionsSection({
         mode={
           isGlobal
             ? !editingConnection ||
-              editingConnection.type ===
-                FRIENDS_FIRST_INFO_SESSION_TYPE
+              isFriendsFirstSessionType(editingConnection.type)
               ? "friends-first"
               : "default"
             : mode

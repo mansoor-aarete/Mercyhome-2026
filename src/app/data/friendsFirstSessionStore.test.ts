@@ -10,10 +10,16 @@ import {
   type FFSessionDraft,
 } from "./friendsFirstSessionStore";
 import {
+  FRIENDS_FIRST_INFO_SESSION_TYPE,
   FRIENDS_FIRST_MENTOR_ROLE,
+  MENTEE_SCHEDULE_INTAKE_TYPE,
+  MENTOR_INTERVIEW_TYPE,
+  MENTOR_TRAINING_SESSION_TYPE,
   hasQualifyingFriendsFirstAttendance,
+  isFriendsFirstSessionType,
   listEligibleFriendsFirstSessions,
   validateFriendsFirstSession,
+  type FriendsFirstSessionType,
 } from "../lib/friendsFirstSession";
 
 const NOW = new Date(2026, 9, 27, 12, 0); // Oct 27 2026, noon
@@ -182,6 +188,104 @@ describe("staff session creation", () => {
     expect(updateFriendsFirstSession("FFIS-9999", {}).ok).toBe(
       false,
     );
+  });
+});
+
+describe("Mentor Interview, Mentor Training Session, Mentee Schedule Intake (US 20266–20268)", () => {
+  const makeType = (
+    type: FriendsFirstSessionType,
+    over: FFSessionDraft = {},
+  ) => {
+    const r = createFriendsFirstSession({ ...valid, ...over, type });
+    if (!r.ok) throw new Error(r.error);
+    return r.session;
+  };
+
+  it("saves each new type with its own ID prefix on the shared counter", () => {
+    const mi = makeType(MENTOR_INTERVIEW_TYPE);
+    const mt = makeType(MENTOR_TRAINING_SESSION_TYPE);
+    const si = makeType(MENTEE_SCHEDULE_INTAKE_TYPE);
+    expect([mi.id, mt.id, si.id]).toEqual([
+      "FFMI-0001",
+      "FFMT-0002",
+      "FFSI-0003",
+    ]);
+    expect(
+      [mi.id, mt.id, si.id].map(
+        (id) => getFriendsFirstSession(id)!.type,
+      ),
+    ).toEqual([
+      MENTOR_INTERVIEW_TYPE,
+      MENTOR_TRAINING_SESSION_TYPE,
+      MENTEE_SCHEDULE_INTAKE_TYPE,
+    ]);
+  });
+
+  it("still creates an Info Session as FFIS-0001 when it is created first", () => {
+    const s = make();
+    expect(s.id).toBe("FFIS-0001");
+    expect(s.type).toBe(FRIENDS_FIRST_INFO_SESSION_TYPE);
+    expect(makeType(MENTOR_INTERVIEW_TYPE).id).toBe("FFMI-0002");
+  });
+
+  it("keeps the type on update", () => {
+    const s = makeType(MENTOR_TRAINING_SESSION_TYPE);
+    const r = updateFriendsFirstSession(s.id, {
+      comments: "Room 2",
+      status: "Completed",
+    });
+    expect(r.ok).toBe(true);
+    // a type slipped into the patch is ignored
+    updateFriendsFirstSession(s.id, {
+      type: MENTOR_INTERVIEW_TYPE,
+    } as unknown as FFSessionDraft);
+    expect(getFriendsFirstSession(s.id)).toMatchObject({
+      id: s.id,
+      type: MENTOR_TRAINING_SESSION_TYPE,
+      comments: "Room 2",
+    });
+  });
+
+  it("uses the Info Session validation for every type", () => {
+    const r = createFriendsFirstSession({
+      ...valid,
+      endTime: "5:00 PM",
+      type: MENTEE_SCHEDULE_INTAKE_TYPE,
+    });
+    expect(r.ok).toBe(false);
+    expect(getFriendsFirstSessions()).toHaveLength(0);
+  });
+
+  it("registerApplicantForFriendsFirstSession rejects a session that isn't an Info Session", () => {
+    const newTypes: FriendsFirstSessionType[] = [
+      MENTOR_INTERVIEW_TYPE,
+      MENTOR_TRAINING_SESSION_TYPE,
+      MENTEE_SCHEDULE_INTAKE_TYPE,
+    ];
+    for (const type of newTypes) {
+      const s = makeType(type);
+      expect(register(s.id).ok).toBe(false);
+      expect(
+        getFriendsFirstSession(s.id)!.participantList,
+      ).toHaveLength(0);
+    }
+    // the same schedule as an Info Session is open
+    expect(register(make().id).ok).toBe(true);
+  });
+
+  it("knows which Connection types are Friends First sessions", () => {
+    expect(
+      [
+        FRIENDS_FIRST_INFO_SESSION_TYPE,
+        MENTOR_INTERVIEW_TYPE,
+        MENTOR_TRAINING_SESSION_TYPE,
+        MENTEE_SCHEDULE_INTAKE_TYPE,
+      ].every((t) => isFriendsFirstSessionType(t)),
+    ).toBe(true);
+    expect(isFriendsFirstSessionType("Community Care Contact")).toBe(
+      false,
+    );
+    expect(isFriendsFirstSessionType(undefined)).toBe(false);
   });
 });
 

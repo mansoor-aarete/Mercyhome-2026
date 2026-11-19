@@ -2,9 +2,13 @@ import { useSyncExternalStore } from "react";
 import {
   FRIENDS_FIRST_INFO_SESSION_TYPE,
   FRIENDS_FIRST_MENTOR_ROLE,
+  MENTEE_SCHEDULE_INTAKE_TYPE,
+  MENTOR_INTERVIEW_TYPE,
+  MENTOR_TRAINING_SESSION_TYPE,
   firstFriendsFirstSessionError,
   isOpenForApplicantRegistration,
   validateFriendsFirstSession,
+  type FriendsFirstSessionType,
 } from "../lib/friendsFirstSession";
 
 // Friends First Info Sessions (US 20145) — one shared record per session,
@@ -12,6 +16,9 @@ import {
 // (Connections) and the applicant portal (VMS) must read and write this
 // same list, so a registration lands on the session staff see and mark
 // attendance on.
+// Mentor Interview (FFMI-), Mentor Training Session (FFMT-) and Mentee
+// Schedule Intake (FFSI-) sessions (US 20266–20268) are the same record on
+// the same ID counter; applicant registration stays Info Session only.
 //
 // PROTOTYPE STATE: in memory only — survives in-app navigation, not a page
 // reload, and is NOT shared with the separate VMS app. Replace the three
@@ -45,7 +52,7 @@ export interface FFSessionParticipant {
 /** Connection-shaped, so the Connections list/table renders it as-is. */
 export interface FriendsFirstSession {
   id: string;
-  type: typeof FRIENDS_FIRST_INFO_SESSION_TYPE;
+  type: FriendsFirstSessionType;
   status:
     "Scheduled" | "Completed" | "Cancelled" | "Incomplete";
   startDate: string;
@@ -155,9 +162,18 @@ function takeInjectedFailure(): string | null {
   return f;
 }
 
-/** Creates a session with a new stable ID. */
+/** ID prefix per session type; every type shares one counter. */
+const ID_PREFIX: Record<FriendsFirstSessionType, string> = {
+  [FRIENDS_FIRST_INFO_SESSION_TYPE]: "FFIS",
+  [MENTOR_INTERVIEW_TYPE]: "FFMI",
+  [MENTOR_TRAINING_SESSION_TYPE]: "FFMT",
+  [MENTEE_SCHEDULE_INTAKE_TYPE]: "FFSI",
+};
+
+/** Creates a session with a new stable ID. `type` defaults to Friends First
+ *  Info Session and is fixed once saved (an update never changes it). */
 export function createFriendsFirstSession(
-  draft: FFSessionDraft,
+  draft: FFSessionDraft & { type?: FriendsFirstSessionType },
 ): WriteResult {
   const injected = takeInjectedFailure();
   if (injected) return { ok: false, error: injected };
@@ -165,7 +181,8 @@ export function createFriendsFirstSession(
   const message = firstFriendsFirstSessionError(errors);
   if (message) return { ok: false, error: message };
 
-  const id = `FFIS-${String(nextSeq++).padStart(4, "0")}`;
+  const type = draft.type ?? FRIENDS_FIRST_INFO_SESSION_TYPE;
+  const id = `${ID_PREFIX[type]}-${String(nextSeq++).padStart(4, "0")}`;
   const list = normalizeParticipants(
     id,
     draft.participantList ?? [],
@@ -173,7 +190,7 @@ export function createFriendsFirstSession(
   );
   const session: FriendsFirstSession = {
     id,
-    type: FRIENDS_FIRST_INFO_SESSION_TYPE,
+    type,
     status: draft.status ?? "Scheduled",
     startDate: draft.startDate!,
     startTime: draft.startTime!,

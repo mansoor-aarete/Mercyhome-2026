@@ -1548,6 +1548,7 @@ export function FriendsFirstMenteeRecord({
                           <IntakeConnections
                             mentee={mentee}
                             referral={linkedReferral}
+                            constituent={constituent}
                           />
                           <div>
                             <FieldLabel htmlFor="mp-intake-comments">

@@ -2,8 +2,12 @@
 // current mentee id only; they are never linked to Admissions/Constituent
 // connections by name. Create/Edit uses the DLG-01 dialog structure and
 // saves straight to the mentee store; a successful save closes the dialog.
+// US 20268: Schedule Intake now opens the shared Connection modal (Mentee
+// Schedule Intake, saved to the Friends First session store, starting with
+// this mentee). Those sessions are listed first; rows saved the old way
+// still show below with their own Edit dialog.
 
-import { useState } from "react";
+import { useRef, useState, type ReactElement } from "react";
 import { CalendarPlus, Pencil } from "@/app/lib/lucide-icons";
 import { toast } from "sonner";
 import { Badge } from "../ui/badge";
@@ -13,6 +17,22 @@ import { DateInput } from "../ui/date-input";
 import { Input } from "../ui/input";
 import { MultiSelect } from "../ui/multi-select";
 import { TimeInput } from "../ui/time-input";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "../ui/tooltip";
+import {
+  ConnectionFormDialog,
+  type Connection,
+} from "../admissions/ConnectionFormDialog";
+import { parseConnectionStart } from "../admissions/connectionStatusRules";
+import type { Constituent } from "../../data/mockConstituents";
+import {
+  useFriendsFirstSessions,
+  type FriendsFirstSession,
+} from "../../data/friendsFirstSessionStore";
+import { MENTEE_SCHEDULE_INTAKE_TYPE } from "../../lib/friendsFirstSession";
 import {
   Dialog,
   DialogBody,
@@ -100,12 +120,41 @@ const EMPTY: Draft = {
 };
 type DraftErrors = Partial<Record<keyof Draft, string>>;
 
+/** A disabled control with the reason in a tooltip (Components showcase
+ *  TTP-01: the trigger wraps the disabled button in a focusable span).
+ *  Copied from TransitionPlanningPage. */
+function DisabledReason({
+  reason,
+  children,
+}: {
+  reason: string | null;
+  children: ReactElement;
+}) {
+  if (!reason) return children;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span tabIndex={0} className="inline-flex">
+          {children}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent tone="dark">{reason}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+const startOf = (s: { startDate: string; startTime: string }) =>
+  parseConnectionStart(s.startDate, s.startTime)?.getTime() ?? 0;
+
 export function IntakeConnections({
   mentee,
   referral,
+  constituent,
 }: {
   mentee: FFMentee;
   referral?: FFReferralRecord;
+  /** The mentee's own Constituent record; older mock mentees have none. */
+  constituent?: Constituent;
 }) {
   const rows = mentee.intakeConnections ?? [];
   const [open, setOpen] = useState(false);
@@ -113,6 +162,35 @@ export function IntakeConnections({
     useState<FFIntakeConnection | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [errors, setErrors] = useState<DraftErrors>({});
+
+  // Mentee Schedule Intake sessions (US 20268) this mentee is a participant
+  // of, latest Start first. Create/Edit use the shared Connection modal.
+  const constituentId = constituent ? String(constituent.id) : "";
+  const allSessions = useFriendsFirstSessions();
+  const sessions = constituentId
+    ? allSessions
+        .filter(
+          (s) =>
+            s.type === MENTEE_SCHEDULE_INTAKE_TYPE &&
+            s.participantList.some(
+              (p) => p.entityId === constituentId,
+            ),
+        )
+        .sort((a, b) => startOf(b) - startOf(a))
+    : [];
+  const [sessionOpen, setSessionOpen] = useState(false);
+  const [editingSession, setEditingSession] =
+    useState<Connection | null>(null);
+  const participantIdRef = useRef(100);
+  const getNextParticipantId = () => ++participantIdRef.current;
+  const openNewSession = () => {
+    setEditingSession(null);
+    setSessionOpen(true);
+  };
+  const openSession = (s: FriendsFirstSession) => {
+    setEditingSession(s as unknown as Connection);
+    setSessionOpen(true);
+  };
 
   // Grid shows the current name of a known identity (e.g. after a guardian
   // rename); otherwise the label saved with the connection.
@@ -147,12 +225,6 @@ export function IntakeConnections({
       : p.label;
   };
 
-  const openNew = () => {
-    setEditing(null);
-    setDraft(EMPTY);
-    setErrors({});
-    setOpen(true);
-  };
   const openEdit = (c: FFIntakeConnection) => {
     setEditing(c);
     setDraft({
@@ -252,6 +324,39 @@ export function IntakeConnections({
     "aria-describedby": errors[k] ? `ic-${k}-error` : undefined,
   });
 
+  // Grid rows (same columns): Mentee Schedule Intake sessions first, then
+  // the rows saved the old way, each with its own Edit.
+  const gridRows = [
+    ...sessions.map((s) => ({
+      id: s.id,
+      startDate: s.startDate,
+      startTime: s.startTime,
+      endDate: s.endDate,
+      endTime: s.endTime,
+      location:
+        s.location === "Other" ? (s.locationOther ?? "") : s.location,
+      participants: s.participants,
+      // Yes when the mentee's own participant row is attended.
+      attended: s.participantList.some(
+        (p) => p.entityId === constituentId && p.attended === true,
+      ),
+      onEdit: () => openSession(s),
+    })),
+    ...rows.map((c) => ({
+      id: c.id,
+      startDate: c.startDate,
+      startTime: c.startTime,
+      endDate: c.endDate,
+      endTime: c.endTime,
+      location: c.location,
+      participants: c.participants
+        .map((p) => currentLabel.get(p.id) ?? p.label)
+        .join(", "),
+      attended: c.attended,
+      onEdit: () => openEdit(c),
+    })),
+  ];
+
   return (
     <div>
       <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
@@ -262,15 +367,24 @@ export function IntakeConnections({
         >
           Intake Connections
         </p>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={openNew}
+        <DisabledReason
+          reason={
+            constituent
+              ? null
+              : "Available once this mentee has a constituent record"
+          }
         >
-          <CalendarPlus aria-hidden="true" />
-          Schedule Intake
-        </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={openNewSession}
+            disabled={!constituent}
+          >
+            <CalendarPlus aria-hidden="true" />
+            Schedule Intake
+          </Button>
+        </DisabledReason>
       </div>
       <div
         className="overflow-x-auto rounded-lg"
@@ -296,7 +410,7 @@ export function IntakeConnections({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {rows.length === 0 ? (
+            {gridRows.length === 0 ? (
               <TableRow hoverable={false}>
                 <TableCell
                   colSpan={6}
@@ -309,7 +423,7 @@ export function IntakeConnections({
                 </TableCell>
               </TableRow>
             ) : (
-              rows.map((c) => (
+              gridRows.map((c) => (
                 <TableRow key={c.id}>
                   <TableCell className="px-3 whitespace-nowrap">
                     {c.startDate} {c.startTime}
@@ -321,12 +435,7 @@ export function IntakeConnections({
                     {c.location}
                   </TableCell>
                   <TableCell wrap className="px-3">
-                    {c.participants
-                      .map(
-                        (p) =>
-                          currentLabel.get(p.id) ?? p.label,
-                      )
-                      .join(", ")}
+                    {c.participants}
                   </TableCell>
                   <TableCell className="px-3">
                     <Badge
@@ -343,7 +452,7 @@ export function IntakeConnections({
                       variant="ghost-primary"
                       size="icon-xs"
                       aria-label={`Edit intake connection ${c.startDate} ${c.startTime}`}
-                      onClick={() => openEdit(c)}
+                      onClick={c.onEdit}
                     >
                       <Pencil aria-hidden="true" />
                     </Button>
@@ -495,6 +604,26 @@ export function IntakeConnections({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {constituent && (
+        <ConnectionFormDialog
+          isOpen={sessionOpen}
+          onOpenChange={setSessionOpen}
+          editingConnection={editingSession}
+          setEditingConnection={setEditingSession}
+          // Friends First sessions save to their own store; the dialog
+          // never writes this list.
+          connections={sessions as unknown as Connection[]}
+          setConnections={() => undefined}
+          getNextParticipantId={getNextParticipantId}
+          initialType={MENTEE_SCHEDULE_INTAKE_TYPE}
+          lockType
+          menteeForIntake={{
+            id: String(constituent.id),
+            name: constituent.name,
+          }}
+        />
+      )}
     </div>
   );
 }

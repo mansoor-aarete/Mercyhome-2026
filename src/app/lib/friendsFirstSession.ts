@@ -6,9 +6,34 @@ import { parseConnectionStart } from "../components/admissions/connectionStatusR
 
 export const FRIENDS_FIRST_INFO_SESSION_TYPE =
   "Friends First Info Session";
+/** US 20266 / 20267 / 20268: built on the Info Session pattern (same form,
+ *  validation and store). The applicant rules below stay Info Session only. */
+export const MENTOR_INTERVIEW_TYPE = "Mentor Interview";
+export const MENTOR_TRAINING_SESSION_TYPE = "Mentor Training Session";
+export const MENTEE_SCHEDULE_INTAKE_TYPE = "Mentee Schedule Intake";
+
+/** Every Connection type saved as a shared Friends First session. */
+export const FRIENDS_FIRST_SESSION_TYPES = [
+  FRIENDS_FIRST_INFO_SESSION_TYPE,
+  MENTOR_INTERVIEW_TYPE,
+  MENTOR_TRAINING_SESSION_TYPE,
+  MENTEE_SCHEDULE_INTAKE_TYPE,
+] as const;
+export type FriendsFirstSessionType =
+  (typeof FRIENDS_FIRST_SESSION_TYPES)[number];
+
+export function isFriendsFirstSessionType(
+  type: string | undefined,
+): type is FriendsFirstSessionType {
+  return (FRIENDS_FIRST_SESSION_TYPES as readonly string[]).includes(
+    type ?? "",
+  );
+}
 
 /** Existing non-constituent role (connectionParticipantOptions). */
 export const FRIENDS_FIRST_MENTOR_ROLE = "Friends First Mentor";
+/** Existing role (connectionParticipantOptions; a Constituent role). */
+export const FRIENDS_FIRST_MENTEE_ROLE = "Friends First Mentee";
 
 export interface FFSessionDraftFields {
   startDate?: string;

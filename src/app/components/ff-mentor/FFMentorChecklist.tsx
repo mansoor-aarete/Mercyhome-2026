@@ -47,6 +47,10 @@ import {
   getFFActingUser,
   saveFFChecklistAssessments,
 } from "../../data/ffMentorApplicationStore";
+import {
+  friendsFirstMentorEmailToast,
+  sendChecklistSaveEmails,
+} from "../../lib/friendsFirstMentorEmails";
 
 const BORDER = "1px solid var(--slds-g-color-border-base-1)";
 const RESULTS: FFChecklistResult[] = [
@@ -112,6 +116,8 @@ export function FFMentorChecklist({
   };
   const save = () => {
     setError("");
+    // US 20267 (E1): the saved Background Check result before this save.
+    const backgroundCheckBefore = savedDraft().backgroundCheck?.result;
     const result = saveFFChecklistAssessments(
       app.applicationId,
       draft,
@@ -129,6 +135,12 @@ export function FFMentorChecklist({
     toast.success("Checklist saved", {
       description: "Staff assessments updated.",
     });
+    for (const email of sendChecklistSaveEmails({
+      backgroundCheckBefore,
+      backgroundCheckAfter: draft.backgroundCheck?.result,
+      applicant: app.answers.overview,
+    }))
+      toast.info(friendsFirstMentorEmailToast(email));
   };
   const leaveGuard = useUnsavedChangesGuard(dirty, cancel);
 
