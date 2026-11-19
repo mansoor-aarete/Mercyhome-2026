@@ -89,6 +89,17 @@ import {
 import { MultiSelect } from "../ui/multi-select";
 import { toast } from "sonner";
 import { getDemoUserName } from "../../lib/demoIdentity";
+import { resolveYouthConstituent } from "../../lib/youthIdentity";
+import {
+  MSG_CPM_NOT_LINKED,
+  TRANSITION_PLANNING_MEETING_TYPE,
+  applyCarePlanningMeetingTransition,
+  carePlanningMeetingTransitionMessages,
+  createStartTransitionSummaryTask,
+  shouldApplyCarePlanningMeetingTransition,
+  withTransitionPlanningMeeting,
+} from "../../lib/transitionTasks";
+import { isValidMdy } from "../../data/transitionSummaryStore";
 import {
   CONNECTION_FORM_YOUTH,
   getParentGuardianRelationships,
@@ -187,6 +198,14 @@ export interface Connection {
   relatedITP?: string;
   transitionPlanningDiscussion?: string;
   carePlanningMeetingSummary?: string;
+  /** Care Planning Meeting → Details "Add Transitioning Role"
+   *  (Transitioning, Step 01). Applied only on finalize. */
+  addTransitioningRole?: boolean;
+  /** Transition Planning Meeting → Details "Expected Transition Date"
+   *  (Transitioning, Step 02): MM/DD/YYYY, "" when cleared. */
+  expectedTransitionDate?: string;
+  /** ISO time that date was last entered, changed or cleared. */
+  expectedTransitionDateSetAt?: string;
   // Therapy Session Individual Variant - Skill Assessment fields
   skillAssessment?: {
     identifyExpressEmotions?: string;
@@ -1030,6 +1049,11 @@ export interface ConnectionFormDialogProps {
    *  and calendar sync the save creates. Omit only where no youth context
    *  exists; the prototype's sample youth is then used. */
   youth?: { id: string; name: string };
+  /** Optional, additive (Transitioning, Step 02): offer the Transition
+   *  Planning Meeting type. Set only by a Youth constituent profile's
+   *  Connections, so Admissions, Community Care and other profiles keep
+   *  their list. */
+  offerTransitionPlanningMeeting?: boolean;
   /**
    * US 20093: saves an edited auto-created Tutor Session (it carries a
    * sourceMatchId) to its own store. On failure the dialog stays open with
@@ -1068,8 +1092,23 @@ export function ConnectionFormDialog({
   hideMemberPicker = false,
   onEditFromView,
   onSaveGeneratedTutorSession,
+  offerTransitionPlanningMeeting = false,
 }: ConnectionFormDialogProps) {
   const formYouth = youth ?? CONNECTION_FORM_YOUTH;
+  // Care Planning Meeting → "Add Transitioning Role" (Transitioning, Step
+  // 01): editable until the meeting is finalized or cancelled. Only a
+  // record that belongs to a verified Youth constituent (never the
+  // prototype's sample youth) gets the role when finalized; any other
+  // record shows a note, and a warning on that save.
+  const transitioningYouth = youth
+    ? resolveYouthConstituent(youth.id)
+    : null;
+  const transitioningRoleState = {
+    linked: !!transitioningYouth,
+    locked:
+      editingConnection?.status === "Submitted/Finalized" ||
+      editingConnection?.status === "Cancelled",
+  };
   const isPhysicalHealth = mode === "physical-health";
   const isTransitionSummary = mode === "transition-summary";
   const isFriendsFirstMode = mode === "friends-first";
@@ -1095,7 +1134,9 @@ export function ConnectionFormDialog({
       ? PHYSICAL_HEALTH_CONNECTION_TYPES
       : isTransitionSummary
         ? TRANSITION_SUMMARY_CONNECTION_TYPES
-        : connectionTypeOptions;
+        : offerTransitionPlanningMeeting
+          ? withTransitionPlanningMeeting(connectionTypeOptions)
+          : connectionTypeOptions;
   const [connectionFormData, setConnectionFormData] = useState<
     Partial<Connection>
   >({});
@@ -2535,6 +2576,24 @@ export function ConnectionFormDialog({
       }
     }
 
+    // Transition Planning Meeting (Step 02): Expected Transition Date is
+    // optional, but must be a real date when entered.
+    if (
+      connectionFormData.type === TRANSITION_PLANNING_MEETING_TYPE &&
+      connectionFormData.expectedTransitionDate &&
+      !isValidMdy(connectionFormData.expectedTransitionDate)
+    ) {
+      setActiveTab("details");
+      requestAnimationFrame(() =>
+        setTimeout(() =>
+          showFormError(
+            "Expected Transition Date must be a valid date (MM/DD/YYYY).",
+          ),
+        ),
+      );
+      return;
+    }
+
     // Therapy Session specific validation
     if (connectionFormData.type === "Therapy Session") {
       if (!connectionFormData.sessionType) {
@@ -2635,6 +2694,19 @@ export function ConnectionFormDialog({
         // saved and reopened unchanged and unrelated fields stay untouched.
         ...(connectionFormData.type === "Therapy Session" && {
           goals: therapyGoals,
+        }),
+        // Transition Planning Meeting (Step 02): note when the Expected
+        // Transition Date was entered, changed or cleared ("latest change
+        // wins" on the Transition Planning page).
+        ...(connectionFormData.type ===
+          TRANSITION_PLANNING_MEETING_TYPE && {
+          expectedTransitionDate:
+            connectionFormData.expectedTransitionDate ?? "",
+          expectedTransitionDateSetAt:
+            (connectionFormData.expectedTransitionDate ?? "") !==
+            (editingConnection.expectedTransitionDate ?? "")
+              ? new Date().toISOString()
+              : (editingConnection.expectedTransitionDateSetAt ?? ""),
         }),
         ...(connectionFormData.type === "Advocate Meeting" && {
           advocateGoals,
@@ -2771,6 +2843,22 @@ export function ConnectionFormDialog({
         locationOther: locationOther || "",
         serviceCoordination:
           connectionFormData.serviceCoordination || false,
+        // Care Planning Meeting: keep "Add Transitioning Role" on create
+        // (it is applied only when the meeting is finalized later).
+        ...(connectionFormData.type === "Care Planning Meeting" && {
+          addTransitioningRole:
+            !!connectionFormData.addTransitioningRole,
+        }),
+        // Transition Planning Meeting (Step 02): keep the Expected
+        // Transition Date on create; entering one counts as a change.
+        ...(connectionFormData.type ===
+          TRANSITION_PLANNING_MEETING_TYPE && {
+          expectedTransitionDate:
+            connectionFormData.expectedTransitionDate ?? "",
+          expectedTransitionDateSetAt: connectionFormData.expectedTransitionDate
+            ? new Date().toISOString()
+            : "",
+        }),
         department: connectionFormData.department || "",
         language: connectionFormData.language || "",
         languageOther: connectionFormData.languageOther || "",
@@ -3211,6 +3299,52 @@ export function ConnectionFormDialog({
             ),
           );
       }
+
+      // Care Planning Meeting saved INTO Submitted/Finalized with "Add
+      // Transitioning Role" checked → Transitioning role + Pending transition
+      // request + Community Care leadership notice (Transitioning, Step 01).
+      // A plain save or an unchecked box does nothing.
+      const meetingOrganizer =
+        connectionParticipants.find(
+          (p) => p.isOrganizer || p.role === "Organizer",
+        )?.participant || getDemoUserName();
+      const cpmTransition = applyCarePlanningMeetingTransition({
+        previousStatus,
+        connection: savedConnection,
+        youthId: transitioningYouth?.id,
+        organizer: meetingOrganizer,
+      });
+      if (cpmTransition)
+        for (const m of carePlanningMeetingTransitionMessages(
+          cpmTransition,
+        ))
+          toast[m.kind](m.title, { description: m.description });
+      // Checked + finalized on a record with no linked Youth constituent
+      // (e.g. an Admissions record): no role or request; say so. The
+      // meeting still saves with the box checked.
+      else if (
+        !transitioningYouth &&
+        shouldApplyCarePlanningMeetingTransition({
+          previousStatus,
+          connection: savedConnection,
+        })
+      )
+        toast.warning("Transitioning role not added", {
+          description: MSG_CPM_NOT_LINKED,
+        });
+
+      // Transition Planning Meeting saved INTO Submitted/Finalized → task
+      // for its Organizer to start the Transition Summary (Step 02).
+      const startSummaryTask = createStartTransitionSummaryTask({
+        previousStatus,
+        connection: savedConnection,
+        youthId: transitioningYouth?.id,
+        organizer: meetingOrganizer,
+      });
+      if (startSummaryTask)
+        toast.success(
+          `Task "${startSummaryTask.subject}" assigned to ${startSummaryTask.assignedTo.name}.`,
+        );
     }
 
     onOpenChange(false);
@@ -7266,6 +7400,7 @@ export function ConnectionFormDialog({
                     relatedAdmissionAttemptOptions={
                       relatedAdmissionAttemptOptions
                     }
+                    transitioningRole={transitioningRoleState}
                     connectionFormData={connectionFormData}
                     setConnectionFormData={
                       setConnectionFormData

@@ -127,6 +127,9 @@ export interface DetailsTabContentProps {
     /** Alternate Admissions Profiles for the same youth (US 19983). Related
      *  Admission Attempt is shown only when this is non-empty. */
     relatedAdmissionAttemptOptions?: { value: string; label: string }[];
+    /** Care Planning Meeting → "Add Transitioning Role" (Transitioning,
+     *  Step 01); same as DetailsTabContent's prop. */
+    transitioningRole?: { linked: boolean; locked: boolean };
     // Core form state
     connectionFormData: Partial<any>;
     setConnectionFormData: React.Dispatch<React.SetStateAction<Partial<any>>>;
@@ -361,6 +364,7 @@ export function DetailsTabContentBodyA(props: DetailsTabContentProps) {
     const {
         relatedAdmissionAttemptOptions = [],
         hideEventParticipantNotes = false,
+        transitioningRole,
         connectionFormData, setConnectionFormData,
         connectionDetails, setConnectionDetails,
         connectionParticipants,
@@ -1090,7 +1094,48 @@ export function DetailsTabContentBodyA(props: DetailsTabContentProps) {
                                               placeholder="Enter transition planning discussion notes"
                                             />
                                         </div>
+
+                                        {/* Add Transitioning Role (Transitioning, Step 01): saved with
+                                            the meeting; applied only when the meeting moves into
+                                            Submitted/Finalized (see lib/transitionTasks). */}
+                                        <div className="space-y-1.5">
+                                            <div className="flex items-center gap-2">
+                                                <Checkbox
+                                                  id="cpm-add-transitioning-role"
+                                                  checked={!!connectionFormData.addTransitioningRole}
+                                                  disabled={!!transitioningRole?.locked}
+                                                  onCheckedChange={(checked) => setConnectionFormData({ ...connectionFormData, addTransitioningRole: checked === true })}
+                                                  aria-describedby="cpm-add-transitioning-role-help"
+                                                />
+                                                <Label htmlFor="cpm-add-transitioning-role" className="text-[13px] cursor-pointer" style={{ color: 'var(--slds-g-color-text-default)' }}>
+                                                    Add Transitioning Role
+                                                </Label>
+                                            </div>
+                                            <div id="cpm-add-transitioning-role-help" className="space-y-1">
+                                                <p className="slds-text-3" style={{ color: 'var(--slds-g-color-text-weak)' }}>
+                                                    Selecting this adds the Transitioning role to the youth's constituent profile (the Youth role stays) and lets Community Care view the youth's record and begin transition involvement.
+                                                </p>
+                                                {!transitioningRole?.linked && (
+                                                    <p className="slds-text-3 italic" style={{ color: 'var(--slds-g-color-text-weak)' }}>
+                                                        This record isn't linked to a youth constituent, so finalizing it won't add the role.
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
                                     </>
+                                )}
+
+                                {/* Transition Planning Meeting Details (Transitioning, Step 02):
+                                    optional Expected Transition Date only. */}
+                                {connectionFormData.type === "Transition Planning Meeting" && (
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="tpm-expected-transition-date" className="slds-form-label" style={{ color: 'var(--slds-g-color-text-weak)' }}>Expected Transition Date</Label>
+                                        <DateInput
+                                          id="tpm-expected-transition-date"
+                                          value={connectionFormData.expectedTransitionDate || ""}
+                                          onChange={(v) => setConnectionFormData({ ...connectionFormData, expectedTransitionDate: v })}
+                                        />
+                                    </div>
                                 )}
 
                                 {/* Language Field - For Info Sessions */}

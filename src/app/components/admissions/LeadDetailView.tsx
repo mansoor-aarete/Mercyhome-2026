@@ -119,7 +119,7 @@ import { RecommendationsSection } from "./RecommendationsSection";
 import { ConstituentDetailsSection } from "./ConstituentDetailsSection";
 import { CPIEligibilitySection } from "./CPIEligibilitySection";
 import { ProfileAdmissionsAttempts, ProfileProgramEnrollment } from "./ProfileProgramAndAdmissions";
-import { TransitionSummaryWorkspace } from "./TransitionSummaryWorkspace";
+import { TransitionPlanningPage } from "./TransitionPlanningPage";
 import { IndividualTreatmentPlanSection } from "../youth/IndividualTreatmentPlanSection";
 import { CommunityCareMemberProfileNav } from "./CommunityCareMemberProfileNav";
 import { addIncidentReportRecord } from "../../data/incidentReportStore";
@@ -12927,8 +12927,10 @@ Contact Information:
             {showMemberExtras && activeTab === "referrals" && (
               <DeterminationView referralsOnly />
             )}
+            {/* Treatment > Transition Planning (same "transitionSummary"
+                tab key): role + requests for Youth, then the summaries. */}
             {useMemberProfileNav && activeTab === "transitionSummary" && (
-              <TransitionSummaryWorkspace
+              <TransitionPlanningPage
                 key={String(lead.id)}
                 youth={
                   isCommunityCareMemberNav

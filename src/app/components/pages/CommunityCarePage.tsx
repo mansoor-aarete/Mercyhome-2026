@@ -10,7 +10,12 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useNavigate } from "react-router"
-import { BookUser, ListChecks, RefreshCw } from "@/app/lib/lucide-icons"
+import {
+  ArrowRightLeft,
+  BookUser,
+  ListChecks,
+  RefreshCw,
+} from "@/app/lib/lucide-icons"
 import { ColumnFilter } from "../ui/column-filter"
 import {
   ChevronLeft,
@@ -39,6 +44,7 @@ import {
 import { CommunityCareMyTasks } from "./CommunityCareMyTasks"
 import { CommunityCareCompliance } from "./CommunityCareCompliance"
 import { CommunityCareTeam } from "./CommunityCareTeam"
+import { CommunityCareTransitioning } from "./CommunityCareTransitioning"
 import { UsersRound } from "lucide-react"
 import { Button } from "../ui/button"
 import { Badge } from "../ui/badge"
@@ -168,6 +174,7 @@ export type CommunityCareView =
   | "my-members"
   | "compliance"
   | "team"
+  | "transitioning"
   | "my-tasks"
 
 export function CommunityCarePage({
@@ -289,7 +296,9 @@ export function CommunityCarePage({
           ? "Compliance & Auditing"
           : view === "team"
             ? "Community Care Team"
-            : "Community Care"
+            : view === "transitioning"
+              ? "Transitioning"
+              : "Community Care"
   const HeaderIcon =
     view === "my-tasks"
       ? ListChecks
@@ -299,7 +308,9 @@ export function CommunityCarePage({
           ? ShieldCheck
           : view === "team"
             ? UsersRound
-            : Users
+            : view === "transitioning"
+              ? ArrowRightLeft
+              : Users
 
   return (
     <div
@@ -377,6 +388,9 @@ export function CommunityCarePage({
           </TabsContent>
           <TabsContent value="team" className="mt-0">
             <CommunityCareTeam />
+          </TabsContent>
+          <TabsContent value="transitioning" className="mt-0">
+            <CommunityCareTransitioning />
           </TabsContent>
           <TabsContent value="my-tasks" className="mt-0">
             <CommunityCareMyTasks />

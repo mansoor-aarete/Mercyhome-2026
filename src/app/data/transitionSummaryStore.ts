@@ -25,6 +25,7 @@
 
 import { useSyncExternalStore } from "react";
 import { resolveYouthConstituent } from "../lib/youthIdentity";
+import { DEMO_TRANSITION_SUMMARIES } from "./transitioningDemoData";
 import type {
   TransitionSummary,
   TransitionSummaryStatus,
@@ -519,6 +520,20 @@ const emptySnapshot = (): Snapshot => ({
   records: {},
 });
 
+/**
+ * PROTOTYPE sample summaries (transitioningDemoData.ts, Transitioning): the
+ * sample records whose id isn't saved yet are added in memory as defaults —
+ * nothing is written on load, and a saved record is never replaced. They are
+ * stored with the next change like any other record (summaries are never
+ * deleted, so a sample one can't come back after removal).
+ */
+function withDemoSummaries(s: Snapshot): Snapshot {
+  const records = { ...s.records };
+  for (const r of DEMO_TRANSITION_SUMMARIES)
+    if (!records[r.id]) records[r.id] = r;
+  return { version: 1, records };
+}
+
 function load(): {
   snapshot: Snapshot;
   issue: TransitionSummaryLoadIssue | null;
@@ -531,7 +546,7 @@ function load(): {
     raw = null;
   }
   if (raw === null)
-    return { snapshot: emptySnapshot(), issue: null };
+    return { snapshot: withDemoSummaries(emptySnapshot()), issue: null };
 
   let parsed: unknown;
   try {
@@ -571,10 +586,10 @@ function load(): {
     };
   }
   return {
-    snapshot: {
+    snapshot: withDemoSummaries({
       version: 1,
       records: records as Snapshot["records"],
-    },
+    }),
     issue: null,
   };
 }
@@ -583,6 +598,12 @@ const loaded = load();
 let state: Snapshot = loaded.snapshot;
 const loadIssue = loaded.issue;
 const listeners = new Set<() => void>();
+
+/** Test seam: start from no summaries (without the PROTOTYPE samples). */
+export function __resetTransitionSummariesForTest(): void {
+  state = emptySnapshot();
+  listeners.forEach((l) => l());
+}
 
 /** Test seam: simulate a storage write failure on subsequent saves. */
 let persistenceFault = false;

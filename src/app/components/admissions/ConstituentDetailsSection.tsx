@@ -27,6 +27,11 @@ import { Pencil, Trash2, Plus } from "@/app/lib/lucide-icons";
 import { toast } from "sonner@2.0.3";
 import { HouseholdDetailsSection } from "./HouseholdDetailsSection";
 import {
+  latestTransitioningRoleEvent,
+  useTransitioningRoleSnapshot,
+} from "../../data/transitioningRoleStore";
+import { formatMdy } from "../../lib/dateFormat";
+import {
   getBirthName,
   saveBirthName,
   type BirthNameOwner,
@@ -356,6 +361,16 @@ export function ConstituentDetailsSection({
       details: "Housing support coordinator",
     },
   ]);
+  // Transitioning (Transition Planning): an additional role saved by
+  // Constituent ID, listed here while active. Read-only in this card — it
+  // is added by submitting a transition request (Treatment > Transition
+  // Planning) or by a finalized Care Planning Meeting. Only profiles
+  // with a Constituent ID (not Admissions records) can have it.
+  const transitioningSnapshot = useTransitioningRoleSnapshot();
+  const transitioningEvent = constituentId
+    ? latestTransitioningRoleEvent(constituentId, transitioningSnapshot)
+    : undefined;
+  const transitioningActive = transitioningEvent?.action === "Added";
   const [roleDialogOpen, setRoleDialogOpen] = useState(false);
   const [editingRole, setEditingRole] =
     useState<ConstituentRole | null>(null);
@@ -2451,7 +2466,7 @@ export function ConstituentDetailsSection({
           </button>
         </div>
         <div className="overflow-x-auto">
-          {roles.length > 0 ? (
+          {roles.length > 0 || transitioningActive ? (
             <table className="w-full">
               <thead>
                 <tr
@@ -2600,6 +2615,30 @@ export function ConstituentDetailsSection({
                     </td>
                   </tr>
                 ))}
+                {transitioningActive && transitioningEvent && (
+                  <tr key="transitioning">
+                    {[
+                      "Transitioning",
+                      formatMdy(transitioningEvent.at),
+                      "-",
+                      `Source: ${transitioningEvent.source}`,
+                      "",
+                    ].map((value, i) => (
+                      <td
+                        key={i}
+                        className="px-4 py-3 text-[13px]"
+                        style={{
+                          color:
+                            "var(--slds-g-color-text-default)",
+                          borderBottom:
+                            "1px solid var(--slds-g-color-border-base-1)",
+                        }}
+                      >
+                        {value}
+                      </td>
+                    ))}
+                  </tr>
+                )}
               </tbody>
             </table>
           ) : (

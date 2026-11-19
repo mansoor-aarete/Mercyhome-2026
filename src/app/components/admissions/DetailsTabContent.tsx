@@ -121,6 +121,12 @@ export interface DetailsTabContentProps {
     /** Alternate Admissions Profiles for the same youth (US 19983). Related
      *  Admission Attempt is shown only when this is non-empty. */
     relatedAdmissionAttemptOptions?: { value: string; label: string }[];
+    /** Care Planning Meeting → "Add Transitioning Role" (Transitioning,
+     *  Step 01). linked: the record belongs to a verified Youth
+     *  constituent (otherwise a note says finalizing won't add the role);
+     *  locked: the meeting is already Submitted/Finalized or Cancelled
+     *  (the checkbox is read-only). */
+    transitioningRole?: { linked: boolean; locked: boolean };
     // Core form state
     connectionFormData: Partial<any>;
     setConnectionFormData: React.Dispatch<React.SetStateAction<Partial<any>>>;

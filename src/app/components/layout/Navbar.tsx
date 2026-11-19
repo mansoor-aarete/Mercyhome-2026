@@ -81,6 +81,14 @@ const NAV_ITEMS = [
     hasDropdown: false,
   },
   {
+    label: "Transitioning",
+    id: "CC Transitioning",
+    active: false,
+    disabled: false,
+    module: "community-care",
+    hasDropdown: false,
+  },
+  {
     label: "My Tasks",
     id: "CC My Tasks",
     active: false,

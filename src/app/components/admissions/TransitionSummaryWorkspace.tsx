@@ -152,11 +152,16 @@ function StatusBadge({ status }: { status: string }) {
 export function TransitionSummaryWorkspace({
   youth,
   initialSummaryId,
+  initialTransitionDate,
 }: {
   /** null when the profile can't be verified as a Youth Constituent. */
   youth: YouthRef | null;
   /** Deep link to an External summary; ownership/type rechecked on open. */
   initialSummaryId?: string;
+  /** Optional, additive (Transitioning, Step 02): the youth's Expected
+   *  Transition Date (MM/DD/YYYY), pre-filled as the Transition Date of a
+   *  NEW summary only; it stays editable there. */
+  initialTransitionDate?: string;
 }) {
   if (!youth) {
     return (
@@ -172,6 +177,7 @@ export function TransitionSummaryWorkspace({
     <Workspace
       youth={youth}
       initialSummaryId={initialSummaryId}
+      initialTransitionDate={initialTransitionDate}
     />
   );
 }
@@ -179,9 +185,11 @@ export function TransitionSummaryWorkspace({
 function Workspace({
   youth,
   initialSummaryId,
+  initialTransitionDate,
 }: {
   youth: YouthRef;
   initialSummaryId?: string;
+  initialTransitionDate?: string;
 }) {
   const snapshot = useTransitionSummarySnapshot();
   const loadIssue = getTransitionSummaryLoadIssue();
@@ -211,19 +219,30 @@ function Workspace({
   const confirmCreate = () => {
     if (!createType) return;
     const id = newTransitionSummaryId();
+    // Expected Transition Date → the new summary's Transition Date (Step
+    // 02), only when it is a real date; it stays editable afterwards.
+    const startDate =
+      initialTransitionDate && isValidMdy(initialTransitionDate)
+        ? initialTransitionDate
+        : "";
     const result =
       createType === "External"
         ? createTransitionSummary({
             id,
             youthId: youth.id,
             type: "External",
-            content: emptyExternalContent(youth),
+            content: {
+              ...emptyExternalContent(youth),
+              transitionDate: startDate,
+            },
           })
         : createTransitionSummary({
             id,
             youthId: youth.id,
             type: "Internal",
-            content: {},
+            content: startDate
+              ? { details: { transitionDate: startDate } }
+              : {},
           });
     if (!result.ok) {
       // Keep the dialog and the chosen type so the user can retry.

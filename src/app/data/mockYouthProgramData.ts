@@ -19,6 +19,13 @@ import {
   type Constituent,
   getConstituentStatus,
 } from "./mockConstituents";
+import {
+  getTransitionSummaryLoadIssue,
+  getTransitionSummarySnapshot,
+  isValidMdy,
+  transitionSummariesForYouth,
+  type TransitionSummaryRecord,
+} from "./transitionSummaryStore";
 
 export interface YouthProgramEnrollment {
   constituentId: number;
@@ -112,6 +119,13 @@ const SEED_ENROLLMENTS: YouthProgramEnrollment[] = [
   // Program 1 so the Constituent Pass tab has an explicit, ID-based
   // Constituent → Program relationship to resolve.
   { constituentId: 9301, programId: 1, active: true },
+  // PROTOTYPE (Transitioning sample data, transitioningDemoData.ts): Seton,
+  // Bosco and Cooke are Active Programs with no youth, so one youth each
+  // (with no Program before) is enrolled to give their dashboards an
+  // active youth with a Transition Summary.
+  { constituentId: 9403, programId: 5, active: true }, // Marcus Bell → Seton
+  { constituentId: 9404, programId: 6, active: true }, // Sofia Ramirez → Bosco
+  { constituentId: 9410, programId: 8, active: true }, // Grace Kim → Cooke
 ];
 
 const SEED_DOCUMENTS: YouthDocument[] = [
@@ -837,6 +851,77 @@ export function getUnfinalizedConnectionsForProgram(
     .sort((a, b) =>
       b.startDateTime.localeCompare(a.startDateTime),
     );
+}
+
+/** One row of the Program dashboard's "Transition Summaries" card
+ *  (Transitioning, Step 04 partial). */
+export interface TransitionSummaryMonitorRow {
+  /** Transition Summary id. */
+  id: string;
+  constituentId: number;
+  youthName: string;
+  programName: string;
+  /** The summary's Transition Date, MM/DD/YYYY; "" when not entered.
+   *  Summaries store no time. */
+  transitionDate: string;
+  /** Open = Draft; Awaiting Review = Ready for Review / Reviewed. */
+  status: "Open" | "Awaiting Review";
+  /** ISO timestamp of the last save. */
+  updatedAt: string;
+}
+
+/** A summary's Transition Date: Internal → Details, External → report. */
+function summaryTransitionDate(r: TransitionSummaryRecord): string {
+  const d =
+    r.type === "External"
+      ? r.content.transitionDate
+      : (r.content.details?.transitionDate ?? "");
+  return d && isValidMdy(d) ? d : "";
+}
+
+/** MM/DD/YYYY → YYYYMMDD, so dates sort chronologically. */
+const mdySortKey = (d: string) =>
+  `${d.slice(6, 10)}${d.slice(0, 2)}${d.slice(3, 5)}`;
+
+/** Program → active Youth → Transition Summaries that are not Finalized,
+ *  read from the saved summaries themselves (not from anyone's task list),
+ *  so a summary shows as soon as it is saved and drops off once Finalized.
+ *  Soonest Transition Date first; summaries without one last, newest
+ *  updated first. Contributor / reviewer assignment and deadlines are a
+ *  later story, so nothing here is "overdue". */
+export function getUnfinalizedTransitionSummariesForProgram(
+  programId: number,
+): TransitionSummaryMonitorRow[] {
+  if (getTransitionSummaryLoadIssue()) return [];
+  const programName = getProgramById(programId)?.name ?? "";
+  const snapshot = getTransitionSummarySnapshot();
+  return getActiveYouthForProgram(programId)
+    .flatMap((y) =>
+      transitionSummariesForYouth(snapshot, String(y.constituentId))
+        .filter((r) => r.status !== FINALIZED_STATUS)
+        .map(
+          (r): TransitionSummaryMonitorRow => ({
+            id: r.id,
+            constituentId: y.constituentId,
+            youthName: y.name,
+            programName,
+            transitionDate: summaryTransitionDate(r),
+            status: r.status === "Draft" ? "Open" : "Awaiting Review",
+            updatedAt: r.updatedAt,
+          }),
+        ),
+    )
+    .sort((a, b) => {
+      if (a.transitionDate && b.transitionDate)
+        return (
+          mdySortKey(a.transitionDate).localeCompare(
+            mdySortKey(b.transitionDate),
+          ) || b.updatedAt.localeCompare(a.updatedAt)
+        );
+      if (a.transitionDate) return -1;
+      if (b.transitionDate) return 1;
+      return b.updatedAt.localeCompare(a.updatedAt);
+    });
 }
 
 /** Program → active Youth → ITPs whose Status is not Finalized (no date

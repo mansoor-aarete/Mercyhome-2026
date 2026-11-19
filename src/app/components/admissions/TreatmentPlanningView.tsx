@@ -55,7 +55,7 @@ import {
 import { DateInput } from "../ui/date-input"
 import { isoToMdy, mdyToIso, formatMdy } from "../../lib/dateFormat"
 import type { YouthRef } from "../../lib/youthIdentity"
-import { TransitionSummaryWorkspace } from "./TransitionSummaryWorkspace"
+import { TransitionPlanningPage } from "./TransitionPlanningPage"
 import { toast } from "sonner@2.0.3"
 import {
   createPtp,
@@ -2990,7 +2990,7 @@ export function TreatmentPlanningView({
                       : {}
                   }
                 >
-                  Transition Summary
+                  Transition Planning
                 </button>
               )}
             </div>
@@ -2998,11 +2998,12 @@ export function TreatmentPlanningView({
 
           {/* Tab Content */}
           <div className={supplementalOnly ? "" : "p-6"}>
-            {/* Transition Summary — keyed by youth so its selection
+            {/* Transition Planning (same "transitionSummary" key, so deep
+                        links still work) — keyed by youth so its selection
                         resets for another youth without touching other tabs. */}
             {activeSubSection === "transitionSummary" &&
               transitionSummaryYouth !== undefined && (
-                <TransitionSummaryWorkspace
+                <TransitionPlanningPage
                   key={transitionSummaryYouth?.id ?? "unverified"}
                   youth={transitionSummaryYouth}
                   initialSummaryId={initialTransitionSummaryId}

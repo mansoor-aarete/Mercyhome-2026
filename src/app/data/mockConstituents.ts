@@ -1,3 +1,5 @@
+import { isTransitioningRoleActive } from "./transitioningRoleStore";
+
 export interface Constituent {
   id: number;
   name: string;
@@ -22,7 +24,10 @@ export interface Constituent {
     | "Masters Level Administrative Staff"
     | "Nurse"
     | "Residential Program Authorization Agent"
-    | "Tutor";
+    | "Tutor"
+    // Transitioning (Transition Planning): only ever held as an ADDITIONAL
+    // role, kept in data/transitioningRoleStore.ts (see hasRole below).
+    | "Transitioning";
   /** Extra roles held alongside `role` (e.g. a Youth who is also a
    *  Community Care Member). */
   additionalRoles?: Constituent["role"][];
@@ -63,9 +68,15 @@ export interface ConstituentMentorDetails {
   };
 }
 
-/** True when the constituent holds `role` as main or additional role. */
+/** True when the constituent holds `role` as main or additional role.
+ *  "Transitioning" is an additional role saved in transitioningRoleStore
+ *  (by Constituent ID), so the youth keeps their Youth role. */
 export function hasRole(c: Constituent, role: Constituent["role"]): boolean {
-  return c.role === role || !!c.additionalRoles?.includes(role);
+  return (
+    c.role === role ||
+    !!c.additionalRoles?.includes(role) ||
+    (role === "Transitioning" && isTransitioningRoleActive(String(c.id)))
+  );
 }
 
 export function getConstituentStatus(

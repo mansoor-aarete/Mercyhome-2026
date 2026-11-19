@@ -185,6 +185,7 @@ import {
   getRecentIncidentsForProgram,
   getUnfinalizedConnectionsForProgram,
   getUnfinalizedItpsForProgram,
+  getUnfinalizedTransitionSummariesForProgram,
   getAssignedMedErrorsForProgram,
   getMissingMedDocumentationForProgram,
   getYouthNames,
@@ -1368,6 +1369,11 @@ export function ProgramRecordPage() {
   );
   const openItps = useSnapshot(
     () => getUnfinalizedItpsForProgram(scopedId),
+    scopedId,
+  );
+  // Transitioning (Step 04 partial): summaries that aren't Finalized.
+  const openTransitionSummaries = useSnapshot(
+    () => getUnfinalizedTransitionSummariesForProgram(scopedId),
     scopedId,
   );
   const openMedErrors = useSnapshot(
@@ -2691,6 +2697,104 @@ export function ProgramRecordPage() {
                         </SectionCard>
                       </Tabs>
                       </MasonryItem>
+
+                    {/* Transition Summaries (Transitioning, Step 04 partial)
+                        — every summary of this Program's active youth that
+                        isn't Finalized, beside the Unfinalized IRs /
+                        Connections card. Contributors, reviewer and their
+                        due dates are a later story ("—"); no Overdue. */}
+                    <MasonryItem column={2}>
+                      <SectionCard
+                        title="Transition Summaries"
+                        headerAction={
+                          <SnapshotHeaderAction
+                            count={openTransitionSummaries.data.length}
+                            updatedAt={openTransitionSummaries.updatedAt}
+                            onRefresh={openTransitionSummaries.refresh}
+                            sectionLabel="Transition Summaries"
+                          />
+                        }
+                      >
+                        <p
+                          className="slds-text-3"
+                          style={{ color: sldsWeak }}
+                        >
+                          Overdue tracking will be available once
+                          contributor and reviewer deadlines are defined.
+                        </p>
+                        {openTransitionSummaries.data.length === 0 ? (
+                          <EmptyState
+                            icon={FileText}
+                            tone="success"
+                            title="No open Transition Summaries"
+                            description="No active youth in this Program have a Transition Summary that isn't finalized."
+                          />
+                        ) : (
+                          <RecordTable
+                            headers={[
+                              "YOUTH NAME",
+                              "PROGRAM",
+                              "ACTUAL TRANSITION DATE & TIME",
+                              "STATUS",
+                              "CONTRIBUTORS",
+                              "CONTRIBUTOR DUE DATE",
+                              "REVIEWER",
+                              "REVIEWER DUE DATE",
+                            ]}
+                          >
+                            {openTransitionSummaries.data.map((s) => (
+                              <TableRow key={s.id}>
+                                <TableCell className={cellClass}>
+                                  <Button
+                                    type="button"
+                                    variant="link-info"
+                                    size="sm"
+                                    onClick={() =>
+                                      navigate(
+                                        `/constituents/${s.constituentId}`,
+                                      )
+                                    }
+                                  >
+                                    {s.youthName}
+                                  </Button>
+                                </TableCell>
+                                <TableCell
+                                  className={cellClass}
+                                  style={{ color: sldsDefault }}
+                                >
+                                  {s.programName || "—"}
+                                </TableCell>
+                                <TableCell
+                                  className={cellClass}
+                                  style={{ color: sldsDefault }}
+                                >
+                                  {s.transitionDate || "—"}
+                                </TableCell>
+                                <TableCell className="px-3 py-2.5">
+                                  <Badge variant="neutral">
+                                    {s.status}
+                                  </Badge>
+                                </TableCell>
+                                {[
+                                  "contributors",
+                                  "contributor-due",
+                                  "reviewer",
+                                  "reviewer-due",
+                                ].map((k) => (
+                                  <TableCell
+                                    key={k}
+                                    className={cellClass}
+                                    style={{ color: sldsWeak }}
+                                  >
+                                    —
+                                  </TableCell>
+                                ))}
+                              </TableRow>
+                            ))}
+                          </RecordTable>
+                        )}
+                      </SectionCard>
+                    </MasonryItem>
 
                     <MasonryItem column={2}>
                       <SectionCard

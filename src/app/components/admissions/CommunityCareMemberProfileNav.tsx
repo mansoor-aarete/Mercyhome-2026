@@ -183,8 +183,10 @@ export function CommunityCareMemberProfileNav({
           onSelect: go("itp"),
         },
         {
+          // Transitioning: renamed from "Transition Summary"; same key so
+          // deep links (?section=transition-summary) still work.
           key: "transitionSummary",
-          label: "Transition Summary",
+          label: "Transition Planning",
           selected: tab("transitionSummary"),
           onSelect: go("transitionSummary"),
         },

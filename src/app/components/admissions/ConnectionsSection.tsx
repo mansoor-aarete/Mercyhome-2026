@@ -64,6 +64,7 @@ import { FRIENDS_FIRST_INFO_SESSION_TYPE } from "../../lib/friendsFirstSession";
 import { useAutomaticConnectionStatus } from "./connectionStatusRules";
 import { completeAdmissionShadowReportTask } from "../../lib/admissionShadowReportTask";
 import { createConnectionRescheduleTask } from "../../lib/connectionRescheduleTask";
+import { withTransitionPlanningMeeting } from "../../lib/transitionTasks";
 import { cancelConnectionCalendarEvents } from "../../lib/outlookConnectionCalendarSync";
 import { CONNECTION_FORM_YOUTH } from "../../data/mockYouthProgramData";
 import { CONSTITUENTS } from "../../data/mockConstituents";
@@ -131,6 +132,9 @@ interface Connection {
   relatedITP?: string;
   transitionPlanningDiscussion?: string;
   carePlanningMeetingSummary?: string;
+  /** Care Planning Meeting → "Add Transitioning Role" (Transitioning,
+   *  Step 01). Applied only when the meeting is finalized. */
+  addTransitioningRole?: boolean;
   // Therapy Session Individual Variant - Skill Assessment fields
   skillAssessment?: {
     identifyExpressEmotions?: string;
@@ -922,9 +926,16 @@ export function ConnectionsSection({
   // Friends First Info Sessions (US 20145) belong to no youth: they live in
   // their own store. A youth's list shows only those the youth is a
   // participant of (by Constituent ID); Overall Connections lists all.
+  // Transition Planning Meeting (Transitioning, Step 02): a Youth
+  // constituent profile's type — offered there and filterable there and on
+  // Overall Connections; never on an Admissions record.
+  const offerTransitionPlanningMeeting =
+    !!youthId && !admissionProfileId && !isGlobal && !isPhysicalHealth;
   const typeOptions = isPhysicalHealth
     ? PHYSICAL_HEALTH_CONNECTION_TYPES
-    : connectionTypeOptions;
+    : admissionProfileId
+      ? connectionTypeOptions
+      : withTransitionPlanningMeeting(connectionTypeOptions);
   const relatedAdmissionAttemptOptions = useMemo(
     () =>
       admissionProfileId
@@ -2516,6 +2527,28 @@ export function ConnectionsSection({
                       Service Coordination
                     </Label>
                   </div>
+                  {/* Care Planning Meeting → Details "Add Transitioning
+                      Role" (Transitioning, Step 01), read-only here. */}
+                  {viewingConnection.type ===
+                    "Care Planning Meeting" && (
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="view-add-transitioning-role"
+                        type="checkbox"
+                        checked={
+                          !!viewingConnection.addTransitioningRole
+                        }
+                        disabled
+                        className="h-4 w-4 accent-[var(--color-brand-primary)]"
+                      />
+                      <Label
+                        htmlFor="view-add-transitioning-role"
+                        className="text-[13px]"
+                      >
+                        Add Transitioning Role
+                      </Label>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -2600,6 +2633,7 @@ export function ConnectionsSection({
         }
         readOnly={connectionReadOnly}
         youth={youthId ? sectionYouth : undefined}
+        offerTransitionPlanningMeeting={offerTransitionPlanningMeeting}
         mode={
           isGlobal
             ? !editingConnection ||
