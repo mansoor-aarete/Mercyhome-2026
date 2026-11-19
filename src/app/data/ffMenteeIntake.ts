@@ -21,6 +21,7 @@ import {
   type FFSubProgramme,
   type FFYouthIntake,
 } from "./mockFriendsFirstData";
+import { FF_SUPPORT_LEVELS } from "./ffMentorInterview";
 
 export type FFProg = "CB" | "WB" | "SB";
 
@@ -784,6 +785,39 @@ export const YOUTH_GROUPS: QGroup[] = [
       f(
         "y_programQuestions",
         "What do you want to know about our program or what it's like having a mentor?",
+      ),
+      // US 20269: all optional. DEFAULT: the four mentor-preference
+      // questions are free text (the story gives no choices).
+      f(
+        "y_supportLevel",
+        "What level of mentor support does this mentee need?",
+        {
+          type: "picklist",
+          options: FF_SUPPORT_LEVELS,
+          required: false,
+        },
+      ),
+      f("y_supportLevelNotes", "Explain more if needed", {
+        type: "large",
+        required: false,
+      }),
+      f("y_prefMentorAge", "What is your preferred age of mentor?", {
+        required: false,
+      }),
+      f(
+        "y_prefMentorTransportation",
+        "What is your preferred transportation mode for mentor?",
+        { required: false },
+      ),
+      f(
+        "y_prefMentorEthnicity",
+        "What is your preferred ethnicity of mentor?",
+        { required: false },
+      ),
+      f(
+        "y_prefMentorReligion",
+        "What is your preferred religion of mentor?",
+        { required: false },
       ),
     ],
   },

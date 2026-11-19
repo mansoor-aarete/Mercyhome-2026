@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { Section } from "../FriendsFirstMentorRecord";
 import { ErrMsg } from "../FriendsFirstMenteeRecord";
 import { Button } from "../ui/button";
+import { Checkbox } from "../ui/checkbox";
 import { EmptyState } from "../ui/empty-state";
 import { Label } from "../ui/label";
 import { RadioGroup, RadioGroupItem } from "../ui/radio-group";
@@ -21,6 +22,8 @@ import type { FFMentorApplication } from "../../data/ffMentorApplication";
 import {
   FF_INTERVIEW_SECTIONS,
   applicableInterviewQuestions,
+  formatFFMultiSelect,
+  parseFFMultiSelect,
   validateInterviewAnswers,
   type FFInterviewAnswers,
   type FFInterviewQuestion,
@@ -202,6 +205,55 @@ export function InterviewSummaryPanel({
           </RadioGroup>
         </fieldset>
       );
+    if (q.input === "multiSelect") {
+      // US 20269: checkbox row (Available Days pattern), saved in list order.
+      const options = q.options ?? [];
+      const chosen = parseFFMultiSelect(draft[q.id], options);
+      const boxId = (i: number) => (i === 0 ? id : `${id}-${i}`);
+      return (
+        <fieldset className="min-w-0">
+          <QuestionLabel id={id} required={q.mandatory}>
+            {q.label}
+          </QuestionLabel>
+          {q.hint && (
+            <p
+              id={`${id}-hint`}
+              className="mb-2 text-[12px]"
+              style={{ color: "var(--slds-g-color-text-weak)" }}
+            >
+              {q.hint}
+            </p>
+          )}
+          <div
+            role="group"
+            aria-labelledby={`${id}-label`}
+            aria-describedby={q.hint ? `${id}-hint` : undefined}
+            className="flex flex-wrap gap-x-6 gap-y-2"
+          >
+            {options.map((opt, i) => (
+              <div key={opt} className="flex items-center gap-2">
+                <Checkbox
+                  id={boxId(i)}
+                  checked={chosen.includes(opt)}
+                  onCheckedChange={(c) =>
+                    set(
+                      q.id,
+                      formatFFMultiSelect(
+                        options.filter((o) =>
+                          o === opt ? c === true : chosen.includes(o),
+                        ),
+                        options,
+                      ),
+                    )
+                  }
+                />
+                <Label htmlFor={boxId(i)}>{opt}</Label>
+              </div>
+            ))}
+          </div>
+        </fieldset>
+      );
+    }
     return (
       <div className="min-w-0">
         <label htmlFor={id}>
@@ -281,9 +333,14 @@ export function InterviewSummaryPanel({
                         : saved[q.id] === "no"
                           ? "No"
                           : "Not answered"
-                      : saved[q.id]?.trim()
-                        ? saved[q.id]
-                        : "Not answered"}
+                      : q.input === "multiSelect"
+                        ? parseFFMultiSelect(
+                            saved[q.id],
+                            q.options ?? [],
+                          ).join(", ") || "Not answered"
+                        : saved[q.id]?.trim()
+                          ? saved[q.id]
+                          : "Not answered"}
                   </p>
                 </div>
               ),

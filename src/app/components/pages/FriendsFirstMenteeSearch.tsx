@@ -52,9 +52,11 @@ import {
 import {
   listFFReferrals,
   refreshFFStoreFromStorage,
+  updateFFMentee,
   useFFMentees,
   useFFReferralWork,
 } from "../../data/ffMenteeStore";
+import { Checkbox } from "../ui/checkbox";
 import { buildMenteeSearchRows } from "../../data/ffMenteeSearch";
 import { exportToCSV } from "../../lib/exportCsv";
 import {
@@ -87,8 +89,48 @@ const COLUMNS: { key: MenteeColumnKey; label: string }[] = [
   { key: "dob", label: "Date of Birth" },
   { key: "referralDate", label: "Date of Referral" },
   { key: "promotionDate", label: "Promotion Date" },
+  // US 20269
+  { key: "prefMentorAge", label: "Preferred Mentor Age" },
+  { key: "prefMentorEthnicity", label: "Preferred Mentor Ethnicity" },
+  { key: "prefMentorReligion", label: "Preferred Mentor Religion" },
+  {
+    key: "prefMentorTransportation",
+    label: "Preferred Mentor Transportation",
+  },
+  { key: "supportNeeded", label: "Level of Support Needed" },
+  { key: "youthIntakeChecked", label: "Youth Intake" },
+  { key: "guardianIntakeChecked", label: "Guardian Intake" },
+  { key: "consentsChecked", label: "Consents" },
   { key: "stage", label: "Pipeline Stage" },
 ];
+
+/** Staff's manual checklist columns (US 20269): ticked here and saved on
+ *  the mentee immediately. */
+const STAFF_CHECKLIST_COLUMNS = [
+  { key: "youthIntakeChecked", field: "youthIntake", label: "Youth Intake" },
+  {
+    key: "guardianIntakeChecked",
+    field: "guardianIntake",
+    label: "Guardian Intake",
+  },
+  { key: "consentsChecked", field: "consents", label: "Consents" },
+] as const;
+
+function saveStaffChecklist(
+  menteeId: string,
+  column: (typeof STAFF_CHECKLIST_COLUMNS)[number],
+  value: boolean,
+) {
+  const saved = updateFFMentee(menteeId, (m) => ({
+    ...m,
+    staffChecklist: { ...m.staffChecklist, [column.field]: value },
+  }));
+  // Not saved: the box keeps showing the saved value (it reverts).
+  if (!saved)
+    toast.error(`${column.label} not saved`, {
+      description: "The change could not be saved. Please try again.",
+    });
+}
 
 function PlainCell({
   value,
@@ -360,7 +402,7 @@ export function FriendsFirstMenteeSearch() {
               reachable. */}
           <Table
             containerClassName="max-h-[calc(100vh-430px)] min-h-[280px] overflow-auto"
-            className="min-w-[1900px]"
+            className="min-w-[2900px]"
           >
             <TableHeader>
               <TableRow hoverable={false}>
@@ -450,6 +492,22 @@ export function FriendsFirstMenteeSearch() {
                   <PlainCell value={m.dob} />
                   <PlainCell value={m.referralDate} />
                   <PlainCell value={m.promotionDate} />
+                  <PlainCell value={m.prefMentorAge} />
+                  <PlainCell value={m.prefMentorEthnicity} />
+                  <PlainCell value={m.prefMentorReligion} />
+                  <PlainCell value={m.prefMentorTransportation} />
+                  <PlainCell value={m.supportNeeded} />
+                  {STAFF_CHECKLIST_COLUMNS.map((c) => (
+                    <TableCell key={c.key}>
+                      <Checkbox
+                        checked={m[c.key]}
+                        aria-label={`${c.label} for ${m.name}`}
+                        onCheckedChange={(v) =>
+                          saveStaffChecklist(m.id, c, v === true)
+                        }
+                      />
+                    </TableCell>
+                  ))}
                   <TableCell>
                     <Badge
                       variant={

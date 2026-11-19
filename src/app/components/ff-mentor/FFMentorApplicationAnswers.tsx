@@ -10,7 +10,7 @@
 // branch), and follow-up answers show only when their triggering answer
 // asks for them. Only the availability Save writes, and only staff processing.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pencil } from "@/app/lib/lucide-icons";
 import { toast } from "sonner";
 import { Field, Section } from "../FriendsFirstMentorRecord";
@@ -471,13 +471,16 @@ export function YouthExperienceAndBackground({
 export function MentorProfileSection({
   app,
   first,
+  action,
 }: {
   app: FFMentorApplication;
   first?: boolean;
+  /** Optional header action (US 20269: Download Mentor Profile). */
+  action?: ReactNode;
 }) {
   const y = app.answers.aboutYou;
   return (
-    <Section title="Mentor Profile" first={first}>
+    <Section title="Mentor Profile" first={first} action={action}>
       <div className={NARRATIVE_GRID}>
         <Field
           label="Why do you want to mentor?"
@@ -879,6 +882,10 @@ export function MatchingPreferencesView({
         <Field
           label="Travel Area Preferences"
           value={m.travelAreaDetails}
+        />
+        <Field
+          label="Please indicate the longest one-way commute time (in minutes, without traffic) you would be willing to travel to pick up your mentee from home."
+          value={m.longestCommuteMinutes ?? ""}
         />
         <Field
           label="Previously Matched Youth Preference"

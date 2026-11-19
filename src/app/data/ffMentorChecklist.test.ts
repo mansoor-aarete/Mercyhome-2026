@@ -230,3 +230,21 @@ describe("eligibility", () => {
     expect(fx.staff.stage).toBe("Ready for Match");
   });
 });
+describe("Mentor Contract (US 20269)", () => {
+  it("is a required Pre-Match document: missing or not approved blocks readiness", () => {
+    const fx = completeApplication("MC", ["work"]);
+    expect(run(fx).eligible).toBe(true);
+    // Uploaded but still waiting for review: Documents Approved isn't met.
+    delete fx.staff.documentReviews.mentorContract;
+    let r = run(fx);
+    expect(item(r, "documentsUploaded").result).toBe("Passed");
+    expect(item(r, "documentsApproved").result).not.toBe("Passed");
+    expect(r.eligible).toBe(false);
+    // Not uploaded at all: Documents Uploaded isn't met either.
+    delete (fx.app.certificates as Record<string, unknown>)
+      .mentorContract;
+    r = run(fx);
+    expect(item(r, "documentsUploaded").result).not.toBe("Passed");
+    expect(r.eligible).toBe(false);
+  });
+});

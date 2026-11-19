@@ -19,7 +19,10 @@ import {
   newFFEventId,
   recordFFReferenceRequest,
 } from "../data/ffMentorApplicationStore";
-import type { FFActor } from "../data/ffMentorApplication";
+import {
+  ffReferenceContactBlock,
+  type FFActor,
+} from "../data/ffMentorApplication";
 import { localStamp } from "../data/ffMenteeIntake";
 
 export interface FFReferenceRequestMessage {
@@ -55,27 +58,21 @@ export function isFFReferenceDeliveryConfigured(): boolean {
   return adapter !== null;
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 export type FFResendBlock =
   | "declined"
   | "not_configured"
   | "no-permission"
   | "invalid-email";
 
-/** Why a reference can't be resent right now, if it can't. */
+/** Why a reference can't be resent right now, if it can't: the shared
+ *  contact rule (declined / no permission / invalid email), then the
+ *  delivery service. */
 export function ffResendBlock(ref: {
   permissionGranted?: boolean;
   email?: string;
   responseStatus?: string;
 }): FFResendBlock | null {
-  // No workflow is defined for re-requesting a declined reference.
-  if (ref.responseStatus === "declined") return "declined";
-  if (ref.permissionGranted !== true) return "no-permission";
-  if (!EMAIL_RE.test((ref.email ?? "").trim()))
-    return "invalid-email";
-  if (!adapter) return "not_configured";
-  return null;
+  return ffReferenceContactBlock(ref) ?? (adapter ? null : "not_configured");
 }
 
 export type FFResendResult =

@@ -3,6 +3,8 @@ import {
   BLANK_CRITERIA,
   BLANK_FILTER_VALUE,
   ageFromBirthDate,
+  cellText,
+  cellValues,
   columnFilterOptions,
   filterMentors,
   sortMentors,
@@ -29,6 +31,10 @@ const mk = (o: Partial<MentorSearchRow>): MentorSearchRow => ({
   ethnicity: "",
   religion: "",
   promotionDate: "",
+  constituentId: null,
+  preferredMenteeLocations: [],
+  preferredMenteeAge: "",
+  supportNeeded: [],
   demo: false,
   ...o,
 });
@@ -157,5 +163,45 @@ describe("splitInterests", () => {
       "chess",
       "art",
     ]);
+  });
+});
+describe("Preferred Mentee Location / Age and Level of Support Needed (US 20269)", () => {
+  const r = mk({
+    id: "9",
+    preferredMenteeLocations: ["North Side", "Loop"],
+    preferredMenteeAge: "11-14",
+    supportNeeded: ["Low", "High"],
+  });
+  const blank = mk({ id: "8", preferredMenteeAge: "15-18" });
+
+  it("cells, export text and filter choices work like the other columns", () => {
+    expect(cellValues(r, "preferredMenteeLocations")).toEqual([
+      "North Side",
+      "Loop",
+    ]);
+    expect(cellText(r, "preferredMenteeLocations")).toBe(
+      "North Side; Loop",
+    );
+    expect(cellValues(r, "supportNeeded")).toEqual(["Low", "High"]);
+    expect(cellText(r, "supportNeeded")).toBe("Low; High");
+    expect(cellText(r, "preferredMenteeAge")).toBe("11-14");
+    expect(columnFilterOptions([r, blank], "supportNeeded")).toEqual([
+      BLANK_FILTER_VALUE,
+      "High",
+      "Low",
+    ]);
+  });
+
+  it("filters and sorts by the new columns", () => {
+    expect(
+      filterMentors([r, blank], BLANK_CRITERIA, {
+        supportNeeded: ["High"],
+      }).map((m) => m.id),
+    ).toEqual(["9"]);
+    expect(
+      sortMentors([blank, r], "preferredMenteeAge", "asc").map(
+        (m) => m.id,
+      ),
+    ).toEqual(["9", "8"]);
   });
 });

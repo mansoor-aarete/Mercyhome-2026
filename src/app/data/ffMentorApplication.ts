@@ -196,6 +196,9 @@ export interface FFMatchPrefsAnswers {
   travelAreas: string[];
   ageRanks: Record<string, string>;
   otherRanks: Record<string, string>;
+  /** US 20269: longest one-way commute (minutes, without traffic) to pick up
+   *  the mentee — answered in VMS. */
+  longestCommuteMinutes?: string;
 }
 
 export interface FFConsentAnswers {
@@ -270,6 +273,25 @@ export function isReferenceReceived(
   return r.responseStatus === "submitted";
 }
 
+export type FFReferenceContactBlock =
+  | "declined"
+  | "no-permission"
+  | "invalid-email";
+
+/** Why a reference can't be emailed, if it can't — used by the reference
+ *  request email (US 20269) and by resending a request (ffResendBlock). */
+export function ffReferenceContactBlock(ref: {
+  permissionGranted?: boolean;
+  email?: string;
+  responseStatus?: string;
+}): FFReferenceContactBlock | null {
+  // No workflow is defined for re-requesting a declined reference.
+  if (ref.responseStatus === "declined") return "declined";
+  if (ref.permissionGranted !== true) return "no-permission";
+  if (!EMAIL.test((ref.email ?? "").trim())) return "invalid-email";
+  return null;
+}
+
 export function referenceResponseLabel(
   r: FFApplicationReference,
 ): FFReferenceResponseLabel {
@@ -316,7 +338,7 @@ export interface FFReferenceRequestRecord {
 
 /** Post-submission training certificates (VMS Upload Certificates). */
 export type FFCertificateKey =
-  "virtus" | "dcfs" | "fingerprint" | "cpi";
+  "virtus" | "dcfs" | "fingerprint" | "cpi" | "mentorContract";
 // (fingerprint receipts stay stored; they are no longer an active document)
 
 /** The applicant's submitted application — the single source for answers. */

@@ -3,7 +3,7 @@
 // Match ID through the match repository; logging never touches the match.
 
 import { useRef, useState, useSyncExternalStore } from "react";
-import { Plus } from "@/app/lib/lucide-icons";
+import { Pencil, Plus } from "@/app/lib/lucide-icons";
 import { toast } from "sonner";
 import {
   ErrMsg,
@@ -60,6 +60,7 @@ import {
   getMatchActivities,
   logMatchActivity,
   subscribeMatchActivities,
+  updateMatchActivity,
   validateMatchActivity,
   type MatchActivity,
   type MatchActivityErrors,
@@ -86,6 +87,18 @@ const freshDraft = (): MatchActivityInput => ({
   mentorEngagement: null,
   menteeEngagement: null,
   notes: "",
+});
+
+/** Edit (US 20269): the dialog starts from the saved activity. */
+const draftFrom = (a: MatchActivity): MatchActivityInput => ({
+  outing: a.outing,
+  activityDate: a.activityDate,
+  type: a.type,
+  method: a.method,
+  duration: a.durationHours === null ? "" : String(a.durationHours),
+  mentorEngagement: a.mentorEngagement,
+  menteeEngagement: a.menteeEngagement,
+  notes: a.notes,
 });
 
 // Field order for focusing the first invalid field.
@@ -157,7 +170,14 @@ function RatingField({
   );
 }
 
-function LogActivityDialog({ matchId }: { matchId: string }) {
+function LogActivityDialog({
+  matchId,
+  activity,
+}: {
+  matchId: string;
+  /** Set: the same dialog edits this saved activity (US 20269). */
+  activity?: MatchActivity;
+}) {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] =
     useState<MatchActivityInput>(freshDraft);
@@ -173,7 +193,7 @@ function LogActivityDialog({ matchId }: { matchId: string }) {
     if (savingRef.current) return;
     if (next) {
       savedRef.current = false;
-      setDraft(freshDraft());
+      setDraft(activity ? draftFrom(activity) : freshDraft());
       setErrors({});
       setSaveError("");
     }
@@ -204,11 +224,13 @@ function LogActivityDialog({ matchId }: { matchId: string }) {
     savingRef.current = true;
     setSaving(true);
     try {
-      const r = logMatchActivity(matchId, draft);
+      const r = activity
+        ? updateMatchActivity(matchId, activity.id, draft)
+        : logMatchActivity(matchId, draft);
       if (r.ok) {
         savedRef.current = true;
         setOpen(false);
-        toast.success("Activity logged", {
+        toast.success(activity ? "Activity updated" : "Activity logged", {
           description: `${r.activity.type} on ${r.activity.activityDate}`,
         });
         return;
@@ -220,7 +242,9 @@ function LogActivityDialog({ matchId }: { matchId: string }) {
       }
       setSaveError(
         r.reason === "missing"
-          ? "This match could not be found. The activity wasn't saved."
+          ? activity
+            ? "This match or activity could not be found. The change wasn't saved."
+            : "This match could not be found. The activity wasn't saved."
           : r.reason === "actor"
             ? "Your user account couldn't be identified, so the activity wasn't saved."
             : r.reason === "unavailable"
@@ -238,15 +262,25 @@ function LogActivityDialog({ matchId }: { matchId: string }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
-        <Button size="sm">
-          <Plus />
-          Log Activity
-        </Button>
+        {activity ? (
+          <Button
+            variant="ghost-primary"
+            size="icon-xs"
+            aria-label={`Edit activity ${activity.activityDate} ${activity.type}`}
+          >
+            <Pencil aria-hidden="true" />
+          </Button>
+        ) : (
+          <Button size="sm">
+            <Plus />
+            Log Activity
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent size="xl">
         <DialogHeader>
           <DialogTitle>
-            Log Community-Based Activity
+            {activity ? "Edit Activity" : "Log Community-Based Activity"}
           </DialogTitle>
           <DialogDescription>
             Record the session details for this mentoring
@@ -458,7 +492,7 @@ function LogActivityDialog({ matchId }: { matchId: string }) {
             </Button>
           </DialogClose>
           <Button onClick={save} disabled={saving}>
-            Log Activity
+            {activity ? "Save" : "Log Activity"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -551,6 +585,9 @@ export function FFMatchActivityLog({
                   <TableHead>Mentee Engagement</TableHead>
                   <TableHead>Method</TableHead>
                   <TableHead>Notes</TableHead>
+                  <TableHead className="w-12">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -595,6 +632,13 @@ export function FFMatchActivityLog({
                       <span className="whitespace-pre-wrap break-words">
                         {a.notes || "—"}
                       </span>
+                    </TableCell>
+                    <TableCell>
+                      {/* US 20269: staff can edit a logged activity. */}
+                      <LogActivityDialog
+                        matchId={matchId}
+                        activity={a}
+                      />
                     </TableCell>
                   </TableRow>
                 ))}

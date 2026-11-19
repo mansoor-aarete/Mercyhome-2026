@@ -1,7 +1,6 @@
 import { useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
-  Download,
   Heart,
   RefreshCw,
   Search,
@@ -30,8 +29,17 @@ import {
 } from "../ui/table";
 import { Badge } from "../ui/badge";
 import { PaginationInfo } from "../ui/pagination";
-import { printMentorProfile } from "../../lib/printMentorProfile";
 import { TablePaginationBar } from "../ui/table-toolbar";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "../ui/tooltip";
+import {
+  FF_CHECKLIST_GROUPS,
+  evaluateFFMentorReadiness,
+  type FFChecklistGroup,
+} from "../../data/ffMentorChecklist";
 import {
   SUB_PROGRAMMES,
   SUB_PROGRAMME_BADGE_VARIANT,
@@ -45,10 +53,26 @@ import {
 } from "../../data/ffMentorApplication";
 import {
   coordinatorName,
-  getFFMentorApplication,
   getFFMentorApplicationStaff,
   useFFStaffApplications,
 } from "../../data/ffMentorApplicationStore";
+
+/** One checklist group's counter (US 20269): items that apply to this
+ *  application, and how many of them have passed. */
+interface ChecklistCount {
+  group: FFChecklistGroup;
+  passed: number;
+  total: number;
+  items: { label: string; passed: boolean }[];
+}
+
+/** Column header for each Match Readiness Checklist group. */
+const CHECKLIST_HEADER: Record<FFChecklistGroup, string> = {
+  "Application Requirements": "APPLICATION",
+  "Screening Requirements": "SCREENING",
+  "Training Requirements": "TRAINING",
+  "Documents & Agreements": "DOCUMENTS",
+};
 
 /** One list row — a Mentor Application, opened by its own id. */
 interface ApplicationRow {
@@ -61,6 +85,8 @@ interface ApplicationRow {
   statusKey: string;
   stageLabel: string;
   stageVariant: BadgeVariant;
+  /** In FF_CHECKLIST_GROUPS order. */
+  checklist: ChecklistCount[];
 }
 
 /** Filters and page, kept on this list's history entry while a record is open. */
@@ -91,7 +117,7 @@ export function FriendsFirstApplications() {
   );
   const [page, setPage] = useState(restored?.page ?? 1);
 
-  const openRecord = (id: string) => {
+  const openRecord = (id: string, section?: "checklist") => {
     const listState: ListState = {
       search,
       subProgramme,
@@ -103,14 +129,11 @@ export function FriendsFirstApplications() {
       state: { listState },
     });
     navigate(`/friends-first-mentor/${id}`, {
-      state: { backLabel: "Applications" },
+      state: {
+        backLabel: "Applications",
+        ...(section ? { section } : {}),
+      },
     });
-  };
-
-  const downloadMentorProfile = (id: string) => {
-    const found = getFFMentorApplication(id);
-    if (found.status === "found")
-      printMentorProfile(found.application);
   };
 
   const storeApps = useFFStaffApplications();
@@ -121,6 +144,7 @@ export function FriendsFirstApplications() {
           a.applicationId,
         );
         const o = a.answers.overview;
+        const readiness = evaluateFFMentorReadiness(a, staff);
         return {
           id: a.applicationId,
           name:
@@ -137,6 +161,24 @@ export function FriendsFirstApplications() {
           statusKey: `submission:${a.applicantStatus}`,
           stageLabel: staff.stage ?? "Not set",
           stageVariant: "neutral",
+          checklist: FF_CHECKLIST_GROUPS.map((group) => {
+            const items = readiness.items
+              .filter(
+                (i) =>
+                  i.group === group &&
+                  i.applicability !== "not-applicable",
+              )
+              .map((i) => ({
+                label: i.label,
+                passed: i.result === "Passed",
+              }));
+            return {
+              group,
+              passed: items.filter((i) => i.passed).length,
+              total: items.length,
+              items,
+            };
+          }),
         };
       }),
     [storeApps],
@@ -460,7 +502,7 @@ export function FriendsFirstApplications() {
                 <div className="overflow-x-auto">
                   <Table
                     className="w-full"
-                    style={{ minWidth: "1100px" }}
+                    style={{ minWidth: "1250px" }}
                   >
                     <TableHeader
                       className="sticky top-0 z-10"
@@ -483,7 +525,9 @@ export function FriendsFirstApplications() {
                           "COORDINATOR",
                           "SUBMITTED",
                           "STAGE",
-                          "ACTIONS",
+                          ...FF_CHECKLIST_GROUPS.map(
+                            (g) => CHECKLIST_HEADER[g],
+                          ),
                         ].map((h, i) => (
                           <TableHead
                             key={h}
@@ -588,18 +632,58 @@ export function FriendsFirstApplications() {
                               {m.stageLabel}
                             </Badge>
                           </TableCell>
-                          <TableCell className="px-2 py-3">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() =>
-                                downloadMentorProfile(m.id)
-                              }
+                          {/* US 20269: Checklist counters — passed / applicable
+                              items per group; hover lists them, click opens
+                              the record on its Checklist. */}
+                          {m.checklist.map((c) => (
+                            <TableCell
+                              key={c.group}
+                              className="px-2 py-3 whitespace-nowrap"
                             >
-                              <Download className="h-4 w-4" />
-                              Download Mentor Profile
-                            </Button>
-                          </TableCell>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    type="button"
+                                    variant="link-info"
+                                    size="inline"
+                                    aria-label={`${c.group}: ${c.passed} of ${c.total} passed for ${m.name}. Open the Checklist.`}
+                                    onClick={() =>
+                                      openRecord(m.id, "checklist")
+                                    }
+                                  >
+                                    {c.passed}/{c.total}
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  <p
+                                    style={{
+                                      fontWeight:
+                                        "var(--font-weight-bold)",
+                                    }}
+                                  >
+                                    {c.group}
+                                  </p>
+                                  <ul>
+                                    {c.items.map((it) => (
+                                      <li
+                                        key={it.label}
+                                        // Not passed yet: de-emphasized
+                                        // (weak) text on the tooltip.
+                                        className={
+                                          it.passed
+                                            ? undefined
+                                            : "opacity-75"
+                                        }
+                                      >
+                                        {it.passed ? "✓" : "○"}{" "}
+                                        {it.label}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </TooltipContent>
+                              </Tooltip>
+                            </TableCell>
+                          ))}
                         </TableRow>
                       ))}
                     </TableBody>

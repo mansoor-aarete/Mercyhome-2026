@@ -65,6 +65,7 @@ import {
   LEGACY_MENTOR_STAFF,
 } from "./ffLegacyMentorApplications";
 import { localStamp } from "./ffMenteeIntake";
+import { sendReferenceRequestEmails } from "../lib/friendsFirstMentorEmails";
 // Loads the mentee store first so constituents created from Mentee Referrals
 // are in CONSTITUENTS before a new mentor constituent id is chosen.
 import "./ffMenteeStore";
@@ -656,9 +657,11 @@ export function recordFFMentorApplicationSubmission(
       [app.applicationId]: saved,
     },
   };
-  return commit(next)
-    ? { ok: true }
-    : { ok: false, reason: "storage" };
+  if (!commit(next)) return { ok: false, reason: "storage" };
+  // US 20269 (E5): a NEW application asks each reference that can be
+  // contacted for a reference; saving the same id again sends none.
+  if (!existing) sendReferenceRequestEmails(saved);
+  return { ok: true };
 }
 
 /** Post-submission certificate upload, on the applicant's own application. */
@@ -1466,6 +1469,69 @@ export function changeFFMentorStage(
   return commit({ ...state, staff: nextStaff })
     ? { ok: true, changed: true }
     : { ok: false, reason: "storage" };
+}
+
+/** Mentor Search directory stages (inline: ffMentorDirectory imports this
+ *  store, so its FF_DIRECTORY_STAGES can't be imported here). */
+const DIRECTORY_STAGES: readonly string[] = [
+  "Ready for Match",
+  "Matched",
+  "Active",
+];
+
+/**
+ * PROTOTYPE demo data (US 20269): mentors in Mentor Search that were seeded
+ * before Ready for Match created a Mentor Constituent. For each application
+ * that is found, Approved, at Ready for Match / Matched / Active, not
+ * Inactive, and whose applicant has NO constituent link (valid or broken),
+ * creates exactly what Ready for Match creates — the record and its link —
+ * one per applicant, in ONE write. Nothing qualifies, or no acting user, means
+ * no write. Sends no emails. Returns the new constituent ids.
+ */
+export function ensureFFDirectoryMentorConstituents(
+  applicationIds: readonly string[],
+  actor: FFActor | null = getFFActingUser(),
+  now: Date = new Date(),
+): number[] {
+  if (!actor?.id?.trim() || !actor.name?.trim()) return [];
+  if (!refreshFromStorage()) return [];
+  const { date, time } = localStamp(now);
+  const constituents = { ...(state.constituents ?? {}) };
+  const links = { ...(state.constituentLinks ?? {}) };
+  let nextId = nextConstituentId();
+  const created: number[] = [];
+  for (const applicationId of applicationIds) {
+    const app = findApplication(applicationId);
+    if (!app || app.applicantStatus !== "approved") continue;
+    const stage = findStaff(applicationId).stage;
+    if (!stage || !DIRECTORY_STAGES.includes(stage)) continue;
+    if (getFFMentorAvailability(app.applicantId).inactive) continue;
+    // Any existing link — valid, broken, or made earlier in this call.
+    if (links[app.applicantId]) continue;
+    const id = nextId++;
+    constituents[String(id)] = constituentFromApplication(
+      app,
+      null,
+      id,
+      now,
+    );
+    links[app.applicantId] = {
+      constituentId: id,
+      applicationIds: [applicationId],
+      createdAt: `${date} ${time}`,
+      createdBy: actor.name,
+      createdById: actor.id,
+    };
+    created.push(id);
+  }
+  if (!created.length) return [];
+  return commit({
+    ...state,
+    constituents,
+    constituentLinks: links,
+  })
+    ? created
+    : [];
 }
 
 // ─── Reference requests ─────────────────────────────────────────────────────

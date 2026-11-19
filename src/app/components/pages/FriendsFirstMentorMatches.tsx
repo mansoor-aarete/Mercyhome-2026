@@ -68,6 +68,11 @@ import {
   isFFMentorMatchCandidate,
   listFFMentorCandidates,
 } from "../../data/ffMentorCandidates"
+import {
+  friendsFirstMentorEmailToast,
+  sendMatchCreatedEmail,
+} from "../../lib/friendsFirstMentorEmails"
+import { mentorMatchRecipient } from "../../lib/friendsFirstMatchReminders"
 
 // ─── Date / time helpers ───────────────────────────────────────────────────
 
@@ -412,6 +417,18 @@ function MentorMatchModal({
         return
       }
       onSaved(created.match, true)
+      // US 20269 (E9): the mentor hears about the new match (create only).
+      const { to, applicationId } = mentorMatchRecipient(created.match)
+      toast.info(
+        friendsFirstMentorEmailToast(
+          sendMatchCreatedEmail({
+            to,
+            menteeName: menteeName(created.match.menteeId),
+            matchId: created.match.id,
+            applicationId,
+          }),
+        ),
+      )
     }
   }
 

@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
   AlertTriangle,
@@ -54,11 +54,20 @@ import {
   listFFMentorDirectory,
 } from "../../data/ffMentorDirectory";
 import {
+  ensureFFDirectoryMentorConstituents,
+  ffMentorIdOf,
   getFFMentorApplication,
   getFFMentorApplicationStaff,
+  getFFMentorConstituentLink,
+  getFFMentorInterview,
   isFFMentorApplicationDataAvailable,
   useFFMentorApplications,
 } from "../../data/ffMentorApplicationStore";
+import {
+  FF_SUPPORT_LEVELS,
+  FF_SUPPORT_LEVELS_QUESTION_ID,
+  parseFFMultiSelect,
+} from "../../data/ffMentorInterview";
 import {
   FF_APPLICANT_STATUS_LABEL,
   FF_SUB_PROGRAM_NAME,
@@ -136,8 +145,23 @@ const COLUMNS: { key: MentorColumnKey; label: string }[] = [
   { key: "ethnicity", label: "Ethnicity" },
   { key: "religion", label: "Religion" },
   { key: "promotionDate", label: "Promotion Date" },
+  {
+    key: "preferredMenteeLocations",
+    label: "Preferred Mentee Location",
+  },
+  { key: "preferredMenteeAge", label: "Preferred Mentee Age" },
+  { key: "supportNeeded", label: "Level of Support Needed" },
   { key: "pipelineStage", label: "Pipeline Stage" },
 ];
+
+/** Interview "levels of mentor support" (US 20269), in list order. */
+const supportLevelsOf = (applicationId: string) =>
+  parseFFMultiSelect(
+    getFFMentorInterview(applicationId)?.answers[
+      FF_SUPPORT_LEVELS_QUESTION_ID
+    ],
+    FF_SUPPORT_LEVELS,
+  );
 
 /** The search as the user left it, kept on this list's history entry. */
 interface SearchState {
@@ -240,6 +264,14 @@ export function FriendsFirstMentorSearch() {
           ethnicity: o?.ethnicity ?? "",
           religion: o?.religion ?? "",
           promotionDate: "",
+          constituentId:
+            getFFMentorConstituentLink(c.mentorId)?.constituentId ??
+            null,
+          preferredMenteeLocations:
+            submitted?.answers.matchPrefs?.menteeLocations ?? [],
+          preferredMenteeAge:
+            submitted?.answers.matchPrefs?.agePreference ?? "",
+          supportNeeded: supportLevelsOf(c.applicationId),
           readinessWarnings: c.readinessWarnings,
           demo: false,
         };
@@ -309,12 +341,37 @@ export function FriendsFirstMentorSearch() {
           ethnicity: o?.ethnicity ?? "",
           religion: o?.religion ?? "",
           promotionDate: "",
+          // From the saved application only; blank without one.
+          constituentId: resolved.application
+            ? (getFFMentorConstituentLink(
+                ffMentorIdOf(resolved.application),
+              )?.constituentId ?? null)
+            : null,
+          preferredMenteeLocations:
+            resolved.application?.answers.matchPrefs
+              ?.menteeLocations ?? [],
+          preferredMenteeAge:
+            resolved.application?.answers.matchPrefs
+              ?.agePreference ?? "",
+          supportNeeded: resolved.application
+            ? supportLevelsOf(resolved.application.applicationId)
+            : [],
           readinessWarnings: [],
           demo: true,
         };
       });
     return [...candidates, ...demos];
   }, [savedApps, dataAvailable]);
+
+  // PROTOTYPE (US 20269): mentors seeded before Ready for Match created a
+  // Mentor Constituent get the record Ready for Match would have created,
+  // so their name opens it. Idempotent — nothing to create, no write.
+  useEffect(() => {
+    const missing = pool
+      .filter((r) => r.constituentId === null)
+      .map((r) => r.id);
+    if (missing.length) ensureFFDirectoryMentorConstituents(missing);
+  }, [pool]);
 
   // Badge colour comes from the same saved value shown in the grid.
   const statusVariantFor = (
@@ -548,7 +605,7 @@ export function FriendsFirstMentorSearch() {
                   column is reachable. */}
               <Table
                 containerClassName="max-h-[calc(100vh-430px)] min-h-[280px] overflow-auto"
-                className="min-w-[1850px]"
+                className="min-w-[2300px]"
               >
                 <TableHeader>
                   <TableRow hoverable={false}>
@@ -643,7 +700,13 @@ export function FriendsFirstMentorSearch() {
                                 size="inline"
                               >
                                 <Link
-                                  to={`/friends-first-mentor/${m.id}`}
+                                  // US 20269: the mentor's Constituent
+                                  // record when there is one.
+                                  to={
+                                    m.constituentId !== null
+                                      ? `/constituents/${m.constituentId}`
+                                      : `/friends-first-mentor/${m.id}`
+                                  }
                                   state={{
                                     backLabel: "Mentor Search",
                                   }}
@@ -738,6 +801,12 @@ export function FriendsFirstMentorSearch() {
                       <PlainCell value={m.ethnicity} />
                       <PlainCell value={m.religion} />
                       <PlainCell value={m.promotionDate} />
+                      <PlainCell
+                        value={m.preferredMenteeLocations.join(", ")}
+                        wrap
+                      />
+                      <PlainCell value={m.preferredMenteeAge} />
+                      <PlainCell value={m.supportNeeded.join(", ")} />
                       <TableCell>
                         {m.pipelineStage ? (
                           <Badge

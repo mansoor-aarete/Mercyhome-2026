@@ -15,38 +15,11 @@ import {
   getMentorMatch,
   getMentorMatchSourceStatus,
   menteeName,
+  mentorMatchStatus,
   mentorName,
   subscribeMentorMatches,
   type MentorMatch,
 } from "../../data/mockMentorMatchData";
-
-const toDate = (date: string, time: string) => {
-  const dm = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(date);
-  const tm = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(
-    time?.trim() ?? "",
-  );
-  if (!dm) return null;
-  let h = tm ? Number(tm[1]) % 12 : 0;
-  if (tm && tm[3].toUpperCase() === "PM") h += 12;
-  return new Date(
-    +dm[3],
-    +dm[1] - 1,
-    +dm[2],
-    h,
-    tm ? +tm[2] : 0,
-  );
-};
-
-function matchStatus(
-  m: MentorMatch,
-  now = new Date(),
-): "Active" | "Ended" | "Scheduled" {
-  const start = toDate(m.startDate, m.startTime);
-  const end = toDate(m.endDate, m.endTime);
-  if (end && end <= now) return "Ended";
-  if (start && start > now) return "Scheduled";
-  return "Active";
-}
 
 let cacheKey = "";
 let cacheValue: MentorMatch | undefined;
@@ -86,7 +59,7 @@ export function FriendsFirstMatchRecordPage() {
       </div>
     );
 
-  const status = matchStatus(match);
+  const status = mentorMatchStatus(match);
   return (
     <div
       className="flex flex-col h-full overflow-y-auto"

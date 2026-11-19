@@ -17,7 +17,12 @@ import {
 import {
   FF_CHILDREN_QUESTION_ID,
   FF_INTERVIEW_QUESTIONS,
+  FF_SUPPORT_LEVELS,
+  FF_SUPPORT_LEVELS_QUESTION_ID,
   applicableInterviewQuestions,
+  formatFFMultiSelect,
+  interviewPayloadProblems,
+  parseFFMultiSelect,
   validateInterviewAnswers,
 } from "./ffMentorInterview";
 import type { FFSubProgramId } from "./ffMentorApplication";
@@ -72,14 +77,29 @@ describe("question schema", () => {
     const textQ = FF_INTERVIEW_QUESTIONS.filter(
       (q) => q.input === "text",
     );
-    expect(textQ.length).toBe(48);
+    // US 20269: + "Explain more if needed" (text) and the support-level
+    // multi-select, both optional, scope "all".
+    expect(textQ.length).toBe(49);
     expect(
       FF_INTERVIEW_QUESTIONS.filter((q) => q.input === "yesNo"),
     ).toHaveLength(1);
     expect(textQ.filter((q) => q.mandatory)).toHaveLength(48);
     expect(textQ.filter((q) => q.scope === "all")).toHaveLength(
-      6,
+      7,
     );
+    const multi = FF_INTERVIEW_QUESTIONS.filter(
+      (q) => q.input === "multiSelect",
+    );
+    expect(multi.map((q) => q.id)).toEqual([
+      FF_SUPPORT_LEVELS_QUESTION_ID,
+    ]);
+    expect(multi[0]).toMatchObject({
+      section: "I",
+      scope: "all",
+      mandatory: false,
+      options: ["Low", "Medium", "High"],
+      hint: "Mark all that apply",
+    });
     expect(
       textQ.filter((q) => q.scope === "community"),
     ).toHaveLength(29);
@@ -94,20 +114,21 @@ describe("question schema", () => {
   });
 
   it("applies the union of program scopes with the stated counts", () => {
-    expect(text(["community"], undefined)).toHaveLength(31);
-    expect(text(["community"], "no")).toHaveLength(31);
-    expect(text(["community"], "yes")).toHaveLength(35);
-    expect(text(["school"], undefined)).toHaveLength(19);
-    expect(text(["work"], undefined)).toHaveLength(19);
+    // US 20269: one more text question ("Explain more if needed") each.
+    expect(text(["community"], undefined)).toHaveLength(32);
+    expect(text(["community"], "no")).toHaveLength(32);
+    expect(text(["community"], "yes")).toHaveLength(36);
+    expect(text(["school"], undefined)).toHaveLength(20);
+    expect(text(["work"], undefined)).toHaveLength(20);
     expect(text(["school", "work"], undefined)).toHaveLength(
-      19,
+      20,
     );
     expect(text(["community", "school"], "yes")).toHaveLength(
-      48,
+      49,
     );
     expect(
       text(["community", "school", "work"], "yes"),
-    ).toHaveLength(48);
+    ).toHaveLength(49);
     // Section J is absent for Community-only and present with School/Work.
     expect(
       text(["community"], "yes").some((q) => q.section === "J"),
@@ -436,7 +457,7 @@ describe("program changes and children answer retain hidden answers", () => {
     );
     expect(
       Object.keys(getFFMentorInterview("FF-WB-101")!.answers),
-    ).toHaveLength(19);
+    ).toHaveLength(20);
     expect(
       setSubs("FF-CB-101", ["community", "school", "work"]).ok,
     ).toBe(true);
@@ -448,7 +469,7 @@ describe("program changes and children answer retain hidden answers", () => {
     ).toBe(true);
     expect(
       Object.keys(getFFMentorInterview("FF-CB-101")!.answers),
-    ).toHaveLength(49);
+    ).toHaveLength(50);
   });
 });
 
@@ -465,5 +486,50 @@ describe("applicant-facing reads", () => {
       "answer A.all",
     );
     expect(JSON.stringify(vms)).not.toMatch(/interview/i);
+  });
+});
+describe("support levels multi-select (US 20269)", () => {
+  const Q = FF_SUPPORT_LEVELS_QUESTION_ID;
+
+  it("saves the chosen levels in list order, joined \"; \"", () => {
+    expect(
+      formatFFMultiSelect(["High", "Low"], FF_SUPPORT_LEVELS),
+    ).toBe("Low; High");
+    expect(formatFFMultiSelect([], FF_SUPPORT_LEVELS)).toBe("");
+    expect(
+      parseFFMultiSelect("High; Low", FF_SUPPORT_LEVELS),
+    ).toEqual(["Low", "High"]);
+    expect(parseFFMultiSelect(undefined, FF_SUPPORT_LEVELS)).toEqual(
+      [],
+    );
+  });
+
+  it("accepts only listed options, without duplicates", () => {
+    const bad = (v: unknown) =>
+      interviewPayloadProblems({ [Q]: v }).badValue;
+    expect(bad("Low; High")).toEqual([]);
+    expect(bad("Medium")).toEqual([]);
+    expect(bad("")).toEqual([]);
+    expect(bad("Low; Low")).toEqual([Q]);
+    expect(bad("Extreme")).toEqual([Q]);
+    expect(bad("Low; ")).toEqual([Q]);
+    expect(bad(5)).toEqual([Q]);
+  });
+
+  it("is optional and saves with the interview", () => {
+    expect(
+      validateInterviewAnswers(["community"], fill(["community"], "no")),
+    ).toEqual({});
+    const r = save("FF-CB-101", {
+      ...fill(["community"], "no"),
+      [Q]: "Low; High",
+    });
+    expect(r.ok).toBe(true);
+    expect(getFFMentorInterview("FF-CB-101")!.answers[Q]).toBe(
+      "Low; High",
+    );
+    expect(
+      save("FF-CB-101", { [Q]: "Low; Extreme" }).ok,
+    ).toBe(false);
   });
 });

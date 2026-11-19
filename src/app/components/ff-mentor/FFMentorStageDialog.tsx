@@ -33,9 +33,15 @@ import {
 import {
   changeFFMentorStage,
   getFFActingUser,
+  getFFMentorApplication,
   previewFFReadyForMatch,
   type FFReadyForMatchPreview,
 } from "../../data/ffMentorApplicationStore";
+import {
+  friendsFirstMentorEmailToast,
+  sendMentorApprovedEmail,
+  sendStageChangeEmails,
+} from "../../lib/friendsFirstMentorEmails";
 
 const BORDER = "1px solid var(--slds-g-color-border-base-1)";
 
@@ -109,6 +115,15 @@ export function FFMentorStageSelect({
         }. Review it and choose again.`
       : MESSAGES[result.reason];
 
+  // US 20269: the applicant a stage email goes to (the application's
+  // overview name and email).
+  const applicantOf = () => {
+    const found = getFFMentorApplication(applicationId);
+    return found.status === "found"
+      ? found.application.answers.overview
+      : null;
+  };
+
   const onChange = (next: string) => {
     if (savingRef.current || next === savedStage) return;
     if (next === "Ready for Match") {
@@ -142,6 +157,18 @@ export function FFMentorStageSelect({
         toast.error("Stage not changed", {
           description: failMessage(result),
         });
+      else if (result.ok && result.changed) {
+        // E7: a move into Rejected tells the applicant.
+        const applicant = applicantOf();
+        if (applicant)
+          for (const email of sendStageChangeEmails({
+            stageBefore: savedStage,
+            stageAfter: next,
+            applicant,
+            applicationId,
+          }))
+            toast.info(friendsFirstMentorEmailToast(email));
+      }
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -166,6 +193,15 @@ export function FFMentorStageSelect({
       }
       setConfirm(null);
       report(result, "Ready for Match");
+      // E8: only when this move created the mentor's Constituent record
+      // (not when an existing record was reused).
+      const applicant = applicantOf();
+      if (result.constituent?.created && applicant)
+        toast.info(
+          friendsFirstMentorEmailToast(
+            sendMentorApprovedEmail({ applicant, applicationId }),
+          ),
+        );
     } finally {
       savingRef.current = false;
       setSaving(false);

@@ -1,25 +1,40 @@
 /**
- * Friends First Mentor emails — integration point (US 20267, Mentor
- * Training Session).
+ * Friends First Mentor emails — integration point (US 20267 Mentor
+ * Training Session, US 20269 Friends First CR).
  *
  * Same approach as transitionTasks.ts and academicSnapshotTask.ts: there is
- * no email service, applicant portal or scheduler yet, so each email is
- * built here with its exact subject and body, handed to a stub that returns
- * "not_configured", and recorded in an in-memory log. No real email is
- * sent; callers show a toast naming the recipient.
+ * no email service, applicant portal, reference form or scheduler yet, so
+ * each email is built here with its exact subject and body, handed to a stub
+ * that returns "not_configured", and recorded in an in-memory log. No real
+ * email is sent; callers show a toast naming the recipient. Every email is
+ * sent from FRIENDS_FIRST_MENTOR_EMAIL_FROM.
  *
  *   - sendFriendsFirstMentorEmail      → replace with the email API
- *   - "click here" (E2) / "Click here" (E4) → the applicant portal link
- *                                        (plain text until the portal exists)
+ *   - every "here" / "click here"      → the applicant portal or Reference
+ *                                        Form link (plain text until they
+ *                                        exist)
  *   - useMentorTrainingReminders (E3)  → a scheduled backend job
+ *   - sendReferenceSubmittedEmail (E6) → called by the external Reference
+ *                                        Form on submit (no Homebase caller)
+ *   - E10 (lib/friendsFirstMatchReminders.ts) → a monthly scheduled job
  *
- *   E1 Sign up for Mentor Training   Checklist: Background Check → Passed
- *   E2 Registration confirmation     a mentor is added to a session
- *   E3 Reminder                      the session starts within 24 hours
- *   E4 Training complete             a mentor's attendance becomes Yes
+ *   E1  Sign up for Mentor Training   Checklist: Background Check → Passed
+ *   E2  Registration confirmation     a mentor is added to a session
+ *   E3  Reminder                      the session starts within 24 hours
+ *   E4  Training complete             a mentor's attendance becomes Yes
+ *   E5  Reference request             a NEW application is submitted (one
+ *                                     per reference that can be contacted)
+ *   E6  Reference submitted           the Reference Form is submitted
+ *   E7  Application status            stage changes to Rejected
+ *   E8  Approved                      Ready for Match creates the
+ *                                     mentor's Constituent record
+ *   E9  Match created                 a new Mentor Match is created
+ *   E10 Activity Log reminder         monthly, while a match is Active
  *
  * E2–E4 come only from Mentor Training Sessions that aren't Cancelled —
  * never from Mentor Interview, Mentee Schedule Intake or Info Sessions.
+ * This file must not import ffReferenceRequests or ffMentorApplicationStore
+ * (the store sends E5 through it).
  */
 
 import { useEffect } from "react";
@@ -30,15 +45,29 @@ import {
   type FriendsFirstSession,
 } from "../data/friendsFirstSessionStore";
 import {
+  FF_MENTOR_REJECTED_STAGE,
+  ffReferenceContactBlock,
+  type FFMentorApplication,
+} from "../data/ffMentorApplication";
+import {
   FRIENDS_FIRST_MENTOR_ROLE,
   MENTOR_TRAINING_SESSION_TYPE,
 } from "./friendsFirstSession";
+
+/** One sender for every Friends First mentor email (US 20269). */
+export const FRIENDS_FIRST_MENTOR_EMAIL_FROM = "friendsfirst@mercyhome.org";
 
 export type FriendsFirstMentorEmailKind =
   | "trainingSignUp" // E1
   | "registrationConfirmation" // E2
   | "reminder" // E3
-  | "trainingComplete"; // E4
+  | "trainingComplete" // E4
+  | "referenceRequest" // E5
+  | "referenceSubmitted" // E6
+  | "applicationStatus" // E7
+  | "mentorApproved" // E8
+  | "matchCreated" // E9
+  | "activityLogReminder"; // E10
 
 export const FRIENDS_FIRST_MENTOR_EMAIL_SUBJECTS: Record<
   FriendsFirstMentorEmailKind,
@@ -51,6 +80,13 @@ export const FRIENDS_FIRST_MENTOR_EMAIL_SUBJECTS: Record<
   reminder: "REMINDER – FRIENDS FIRST MENTOR TRAINING IS TOMORROW",
   trainingComplete:
     "FRIENDS FIRST MENTORSHIP – MENTOR TRAINING COMPLETE",
+  referenceRequest: "FRIENDS FIRST MENTOR REFERENCE REQUEST",
+  referenceSubmitted: "FRIENDS FIRST MENTOR REFERENCE SUBMITTED",
+  // Plain hyphen, exactly as the story.
+  applicationStatus: "FRIENDS FIRST MENTORSHIP - STATUS",
+  mentorApproved: "Mentor Match",
+  matchCreated: "Mentor Match",
+  activityLogReminder: "Activity Log",
 };
 
 export interface FriendsFirstMentorEmailRecipient {
@@ -61,12 +97,17 @@ export interface FriendsFirstMentorEmailRecipient {
 
 export interface FriendsFirstMentorEmail {
   kind: FriendsFirstMentorEmailKind;
+  from: string;
   to: FriendsFirstMentorEmailRecipient;
   subject: string;
   /** Plain text, one line per "\n" ("" is a blank line). */
   body: string;
   /** E2–E4: the Mentor Training Session the email is about. */
   sessionId?: string;
+  /** E5–E10: the Mentor Application / reference / Mentor Match it is about. */
+  applicationId?: string;
+  referenceId?: string;
+  matchId?: string;
 }
 
 export interface FriendsFirstMentorEmailResult {
@@ -90,16 +131,22 @@ function sessionLines(s: FriendsFirstSession): string[] {
   ];
 }
 
-/** E1 goes to the application's applicant. */
-function applicantRecipient(o: {
+type ApplicantOverview = {
   firstName: string;
   lastName: string;
   email: string;
-}): FriendsFirstMentorEmailRecipient {
-  return {
-    name: `${o.firstName.trim()} ${o.lastName.trim()}`.trim(),
-    email: o.email.trim(),
-  };
+};
+
+/** The application's overview first + last name. */
+export function applicantFullName(o: ApplicantOverview): string {
+  return `${(o.firstName ?? "").trim()} ${(o.lastName ?? "").trim()}`.trim();
+}
+
+/** E1 and E7–E10 go to the application's applicant. */
+export function applicantRecipient(
+  o: ApplicantOverview,
+): FriendsFirstMentorEmailRecipient {
+  return { name: applicantFullName(o), email: (o.email ?? "").trim() };
 }
 
 /** E2–E4 go to the participant's typed name. Integration point: applicant
@@ -116,6 +163,7 @@ export function buildMentorTrainingSignUpEmail(
 ): FriendsFirstMentorEmail {
   return {
     kind: "trainingSignUp",
+    from: FRIENDS_FIRST_MENTOR_EMAIL_FROM,
     to,
     subject: FRIENDS_FIRST_MENTOR_EMAIL_SUBJECTS.trainingSignUp,
     body: [
@@ -135,6 +183,7 @@ export function buildMentorTrainingRegistrationEmail(
 ): FriendsFirstMentorEmail {
   return {
     kind: "registrationConfirmation",
+    from: FRIENDS_FIRST_MENTOR_EMAIL_FROM,
     to,
     subject:
       FRIENDS_FIRST_MENTOR_EMAIL_SUBJECTS.registrationConfirmation,
@@ -160,6 +209,7 @@ export function buildMentorTrainingReminderEmail(
 ): FriendsFirstMentorEmail {
   return {
     kind: "reminder",
+    from: FRIENDS_FIRST_MENTOR_EMAIL_FROM,
     to,
     subject: FRIENDS_FIRST_MENTOR_EMAIL_SUBJECTS.reminder,
     body: [
@@ -181,6 +231,7 @@ export function buildMentorTrainingCompleteEmail(
 ): FriendsFirstMentorEmail {
   return {
     kind: "trainingComplete",
+    from: FRIENDS_FIRST_MENTOR_EMAIL_FROM,
     to,
     subject: FRIENDS_FIRST_MENTOR_EMAIL_SUBJECTS.trainingComplete,
     body: [
@@ -193,6 +244,164 @@ export function buildMentorTrainingCompleteEmail(
       ...SIGN_OFF,
     ].join("\n"),
     sessionId: session.id,
+  };
+}
+
+// ─── US 20269: references, status, approval, match, activity log ────────
+// Every "here" stays plain text: no Reference Form / applicant portal link
+// exists yet (the story's "<here>" marks where the link goes).
+
+type ReferenceContact = { name: string; email: string };
+
+/** E5 / E6 go to the reference (its own name, trimmed, and address). */
+function referenceRecipient(
+  ref: ReferenceContact,
+): FriendsFirstMentorEmailRecipient {
+  return { name: (ref.name ?? "").trim(), email: (ref.email ?? "").trim() };
+}
+
+export function buildReferenceRequestEmail(input: {
+  reference: ReferenceContact & { id: string };
+  applicant: ApplicantOverview;
+  applicationId: string;
+}): FriendsFirstMentorEmail {
+  const to = referenceRecipient(input.reference);
+  return {
+    kind: "referenceRequest",
+    from: FRIENDS_FIRST_MENTOR_EMAIL_FROM,
+    to,
+    subject: FRIENDS_FIRST_MENTOR_EMAIL_SUBJECTS.referenceRequest,
+    body: [
+      `Dear ${to.name},`,
+      "",
+      `${applicantFullName(input.applicant)} is applying to the Friends First program at Mercy Home for Boys and Girls in Chicago and has listed you as a reference. Please click on the link below and complete the form to the best of your ability.`,
+      "",
+      "If you have any questions about the reference form or the Friends First program, please email us at friendsfirst@mercyhome.org.",
+      "",
+      "Click here to begin Reference Form",
+      "",
+      "Thank you for taking the time to complete this reference form.",
+      "",
+      ...SIGN_OFF,
+    ].join("\n"),
+    applicationId: input.applicationId,
+    referenceId: input.reference.id,
+  };
+}
+
+export function buildReferenceSubmittedEmail(input: {
+  reference: ReferenceContact;
+  applicant: ApplicantOverview;
+  applicationId: string;
+  referenceId: string;
+}): FriendsFirstMentorEmail {
+  const to = referenceRecipient(input.reference);
+  return {
+    kind: "referenceSubmitted",
+    from: FRIENDS_FIRST_MENTOR_EMAIL_FROM,
+    to,
+    subject: FRIENDS_FIRST_MENTOR_EMAIL_SUBJECTS.referenceSubmitted,
+    body: [
+      `Dear ${to.name},`,
+      "",
+      `Thank you for submitting the reference form for ${applicantFullName(input.applicant)}. We appreciate your honest and thoughtful feedback about this applicant.`,
+      "",
+      "If you have any questions about the reference form or the Friends First program, please email us at friendsfirst@mercyhome.org.",
+      "",
+      ...SIGN_OFF,
+    ].join("\n"),
+    applicationId: input.applicationId,
+    referenceId: input.referenceId,
+  };
+}
+
+export function buildApplicationStatusEmail(
+  to: FriendsFirstMentorEmailRecipient,
+  applicationId: string,
+): FriendsFirstMentorEmail {
+  return {
+    kind: "applicationStatus",
+    from: FRIENDS_FIRST_MENTOR_EMAIL_FROM,
+    to,
+    subject: FRIENDS_FIRST_MENTOR_EMAIL_SUBJECTS.applicationStatus,
+    body: [
+      "Dear Applicant,",
+      "",
+      "Thank you so much for your interest in being a mentor with the Friends First team. We appreciate you taking the time to complete the application.",
+      "",
+      "We regret to inform you that our team did not select you for further consideration.",
+      "",
+      "Thank you again for your interest in the Friends First Mentor Program.",
+      "",
+      ...SIGN_OFF,
+    ].join("\n"),
+    applicationId,
+  };
+}
+
+export function buildMentorApprovedEmail(
+  to: FriendsFirstMentorEmailRecipient,
+  applicationId: string,
+): FriendsFirstMentorEmail {
+  return {
+    kind: "mentorApproved",
+    from: FRIENDS_FIRST_MENTOR_EMAIL_FROM,
+    to,
+    subject: FRIENDS_FIRST_MENTOR_EMAIL_SUBJECTS.mentorApproved,
+    body: [
+      "Dear Applicant,",
+      "",
+      "You're now approved to be a Friends First Mentor with Mercy Home for Boys and Girls in Chicago. Congratulations!",
+      "Thank you for your patience throughout the approval process.",
+      "As next steps, we'll notify you when a match with a suitable mentee has been made.",
+      "",
+      ...SIGN_OFF,
+    ].join("\n"),
+    applicationId,
+  };
+}
+
+export function buildMatchCreatedEmail(input: {
+  to: FriendsFirstMentorEmailRecipient;
+  menteeName: string;
+  matchId: string;
+  applicationId?: string;
+}): FriendsFirstMentorEmail {
+  return {
+    kind: "matchCreated",
+    from: FRIENDS_FIRST_MENTOR_EMAIL_FROM,
+    to: input.to,
+    subject: FRIENDS_FIRST_MENTOR_EMAIL_SUBJECTS.matchCreated,
+    body: [
+      "Dear Applicant,",
+      `We're pleased to inform you that we've made a suitable mentee match for you with ${input.menteeName}. As next steps, you would need to login here and log your activities with the mentee on a monthly basis, we'll be sending out monthly reminder emails for the same.`,
+      "",
+      ...SIGN_OFF,
+    ].join("\n"),
+    matchId: input.matchId,
+    applicationId: input.applicationId,
+  };
+}
+
+export function buildActivityLogReminderEmail(input: {
+  to: FriendsFirstMentorEmailRecipient;
+  matchId: string;
+  applicationId?: string;
+}): FriendsFirstMentorEmail {
+  return {
+    kind: "activityLogReminder",
+    from: FRIENDS_FIRST_MENTOR_EMAIL_FROM,
+    to: input.to,
+    subject: FRIENDS_FIRST_MENTOR_EMAIL_SUBJECTS.activityLogReminder,
+    body: [
+      "Dear Applicant,",
+      "",
+      "Reminder - Request you to login here and log your activities with the mentee, kindly ignore if you have already done so.",
+      "",
+      ...SIGN_OFF,
+    ].join("\n"),
+    matchId: input.matchId,
+    applicationId: input.applicationId,
   };
 }
 
@@ -286,6 +495,80 @@ export function sendSessionSaveEmails(
       );
   }
   return out;
+}
+
+/** E5 — a NEW application was saved (VMS submission entry point): one
+ *  request per reference that can be contacted (ffReferenceContactBlock). */
+export function sendReferenceRequestEmails(
+  app: FFMentorApplication,
+): FriendsFirstMentorEmail[] {
+  return (app.references ?? [])
+    .filter((reference) => ffReferenceContactBlock(reference) === null)
+    .map((reference) =>
+      send(
+        buildReferenceRequestEmail({
+          reference,
+          applicant: app.answers.overview,
+          applicationId: app.applicationId,
+        }),
+      ),
+    );
+}
+
+/** E6 — integration point for the external Reference Form: call it when a
+ *  reference submits the form. No Homebase screen calls it. */
+export function sendReferenceSubmittedEmail(input: {
+  reference: ReferenceContact;
+  applicant: ApplicantOverview;
+  applicationId: string;
+  referenceId: string;
+}): FriendsFirstMentorEmail {
+  return send(buildReferenceSubmittedEmail(input));
+}
+
+/** E7 — only a change INTO Rejected (the "closed/rejected" status). */
+export function sendStageChangeEmails(input: {
+  stageBefore: string | null | undefined;
+  stageAfter: string;
+  applicant: ApplicantOverview;
+  applicationId: string;
+}): FriendsFirstMentorEmail[] {
+  if (
+    input.stageAfter !== FF_MENTOR_REJECTED_STAGE ||
+    input.stageBefore === FF_MENTOR_REJECTED_STAGE
+  )
+    return [];
+  return [
+    send(
+      buildApplicationStatusEmail(
+        applicantRecipient(input.applicant),
+        input.applicationId,
+      ),
+    ),
+  ];
+}
+
+/** E8 — Ready for Match created the mentor's Constituent record. */
+export function sendMentorApprovedEmail(input: {
+  applicant: ApplicantOverview;
+  applicationId: string;
+}): FriendsFirstMentorEmail {
+  return send(
+    buildMentorApprovedEmail(
+      applicantRecipient(input.applicant),
+      input.applicationId,
+    ),
+  );
+}
+
+/** E9 — a new Mentor Match was created. */
+export function sendMatchCreatedEmail(input: {
+  to: FriendsFirstMentorEmailRecipient;
+  menteeName: string;
+  matchId: string;
+  applicationId?: string;
+}): FriendsFirstMentorEmail {
+  return send(buildMatchCreatedEmail(input));
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

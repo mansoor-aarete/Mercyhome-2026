@@ -125,3 +125,50 @@ describe("buildMenteeSearchRows", () => {
     expect(r.location).toBe("");
   });
 });
+describe("US 20269 columns", () => {
+  it("reads the youth intake preferences and the staff checklist", () => {
+    const [row] = buildMenteeSearchRows(
+      [
+        mentee({
+          youthIntake: {
+            answers: {
+              y_prefMentorAge: " 25-35 ",
+              y_prefMentorEthnicity: "No preference",
+              y_prefMentorReligion: "",
+              y_prefMentorTransportation: "Car",
+              y_supportLevel: "High",
+            },
+          } as unknown as FFMentee["youthIntake"],
+          staffChecklist: { youthIntake: true, consents: false },
+        }),
+      ],
+      [referral({})],
+      today,
+    );
+    expect(row).toMatchObject({
+      prefMentorAge: "25-35",
+      prefMentorEthnicity: "No preference",
+      prefMentorReligion: "",
+      prefMentorTransportation: "Car",
+      supportNeeded: "High",
+      youthIntakeChecked: true,
+      guardianIntakeChecked: false,
+      consentsChecked: false,
+    });
+  });
+
+  it("is blank / unticked without intake answers or ticks", () => {
+    const [row] = buildMenteeSearchRows(
+      [mentee({})],
+      [referral({})],
+      today,
+    );
+    expect(row).toMatchObject({
+      prefMentorAge: "",
+      supportNeeded: "",
+      youthIntakeChecked: false,
+      guardianIntakeChecked: false,
+      consentsChecked: false,
+    });
+  });
+});

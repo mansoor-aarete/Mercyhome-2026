@@ -14,6 +14,12 @@
 //   Religion            no saved field exists anywhere — always blank.
 //   Date of Referral    the linked referral's explicit Referral Date.
 //   Promotion Date      the mentee's stored first-promotion date.
+//   Preferred Mentor Age / Ethnicity / Religion / Transportation and Level
+//                       of Support Needed (US 20269): youth intake → Youth
+//                       Matching Questions (y_prefMentorAge, …,
+//                       y_supportLevel).
+//   Youth Intake / Guardian Intake / Consents (US 20269): the staff's manual
+//                       ticks saved on the mentee (staffChecklist).
 // The join is the mentee's stable referralId; nothing is matched by name.
 
 import type {
@@ -65,6 +71,21 @@ export function buildMenteeSearchRows(
       dob: formatDisplayDate(m.dob),
       referralDate: formatDisplayDate(ref?.referralDate),
       promotionDate: formatDisplayDate(m.promotionDate),
+      prefMentorAge: (youth?.answers?.y_prefMentorAge ?? "").trim(),
+      prefMentorEthnicity: (
+        youth?.answers?.y_prefMentorEthnicity ?? ""
+      ).trim(),
+      prefMentorReligion: (
+        youth?.answers?.y_prefMentorReligion ?? ""
+      ).trim(),
+      prefMentorTransportation: (
+        youth?.answers?.y_prefMentorTransportation ?? ""
+      ).trim(),
+      supportNeeded: (youth?.answers?.y_supportLevel ?? "").trim(),
+      youthIntakeChecked: m.staffChecklist?.youthIntake === true,
+      guardianIntakeChecked:
+        m.staffChecklist?.guardianIntake === true,
+      consentsChecked: m.staffChecklist?.consents === true,
     });
   }
   return [...byId.values()];

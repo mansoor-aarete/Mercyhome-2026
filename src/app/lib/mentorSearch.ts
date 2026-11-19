@@ -17,6 +17,10 @@ export type MentorColumnKey =
   | "ethnicity"
   | "religion"
   | "promotionDate"
+  // US 20269
+  | "preferredMenteeLocations"
+  | "preferredMenteeAge"
+  | "supportNeeded"
   | "pipelineStage";
 
 export interface MentorSearchRow {
@@ -46,6 +50,15 @@ export interface MentorSearchRow {
   religion: string;
   /** MM/DD/YYYY or "" when the source has none. */
   promotionDate: string;
+  /** The mentor's Constituent record (verified link), or null — the name
+   *  then opens the application record (US 20269). */
+  constituentId: number | null;
+  /** Matching Preferences: preferred mentee location(s). */
+  preferredMenteeLocations: string[];
+  /** Matching Preferences: preferred mentee age group. */
+  preferredMenteeAge: string;
+  /** Interview: levels of mentor support recommended for. */
+  supportNeeded: string[];
   /** Current readiness problems (a warning; never removes the row). */
   readinessWarnings: string[];
   /** Prototype fixture row. */
@@ -165,6 +178,10 @@ export function cellValues(
       return row.subProgrammes;
     case "interests":
       return row.interests;
+    case "preferredMenteeLocations":
+      return row.preferredMenteeLocations;
+    case "supportNeeded":
+      return row.supportNeeded;
     case "age":
       return row.age === null ? [] : [String(row.age)];
     default: {
@@ -186,6 +203,10 @@ export function cellText(
       return row.subProgrammes.join("; ");
     case "interests":
       return row.interests.join("; ");
+    case "preferredMenteeLocations":
+      return row.preferredMenteeLocations.join("; ");
+    case "supportNeeded":
+      return row.supportNeeded.join("; ");
     case "age":
       return row.age === null ? "" : String(row.age);
     default:

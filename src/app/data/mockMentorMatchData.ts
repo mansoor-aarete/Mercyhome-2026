@@ -608,6 +608,38 @@ export function updateMentorMatch(
   return { ok: true, match: saved };
 }
 
+// ─── Match status (match record + Activity Log reminder, US 20269) ─────────
+// Moved unchanged from FriendsFirstMatchRecordPage: a missing or invalid time
+// counts as the start of that day.
+
+const statusMoment = (date: string, time: string) => {
+  const dm = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(date);
+  const tm = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(
+    time?.trim() ?? "",
+  );
+  if (!dm) return null;
+  let h = tm ? Number(tm[1]) % 12 : 0;
+  if (tm && tm[3].toUpperCase() === "PM") h += 12;
+  return new Date(
+    +dm[3],
+    +dm[1] - 1,
+    +dm[2],
+    h,
+    tm ? +tm[2] : 0,
+  );
+};
+
+export function mentorMatchStatus(
+  m: MentorMatch,
+  now = new Date(),
+): "Active" | "Ended" | "Scheduled" {
+  const start = statusMoment(m.startDate, m.startTime);
+  const end = statusMoment(m.endDate, m.endTime);
+  if (end && end <= now) return "Ended";
+  if (start && start > now) return "Scheduled";
+  return "Active";
+}
+
 // ─── Ending matches on inactivation ────────────────────────────────────────
 
 const toDate = (date: string, time: string) => {
@@ -730,6 +762,11 @@ export interface MatchActivity {
   recordedAtIso: string;
   recordedBy: string;
   recordedById: string;
+  /** Last staff edit (US 20269); absent until the activity is edited. */
+  updatedAt?: string;
+  updatedAtIso?: string;
+  updatedBy?: string;
+  updatedById?: string;
 }
 
 interface ActivityData {
@@ -942,6 +979,8 @@ export type LogMatchActivityResult =
  * Appends one activity to one match. Re-reads the saved matches and
  * activities first; writes only the activity list. Logging is allowed on
  * any existing match (ended matches and unavailable mentors included).
+ * Integration point (US 20269): activities a mentor logs in VMS would come
+ * in through this same function.
  */
 export function logMatchActivity(
   matchId: string,
@@ -989,6 +1028,74 @@ export function logMatchActivity(
         ...(fresh.data.activities[matchId] ?? []),
         activity,
       ],
+    },
+  };
+  try {
+    localStorage.setItem(ACTIVITY_KEY, JSON.stringify(next));
+  } catch {
+    return { ok: false, reason: "storage" };
+  }
+  activityState = { status: "ok", data: next };
+  activityCache.clear();
+  activityListeners.forEach((l) => l());
+  return { ok: true, activity };
+}
+
+/**
+ * US 20269: staff edit one logged activity. Same rules as logging
+ * (validateMatchActivity); keeps the id, the match and who recorded it and
+ * when, and records who last changed it. Re-reads saved matches and
+ * activities first; writes only the activity list.
+ */
+export function updateMatchActivity(
+  matchId: string,
+  activityId: string,
+  input: MatchActivityInput,
+  actor: FFActor | null = getFFActingUser(),
+  now: Date = new Date(),
+): LogMatchActivityResult {
+  const errors = validateMatchActivity(input, now);
+  if (Object.keys(errors).length)
+    return { ok: false, reason: "invalid", errors };
+  if (!actor?.id?.trim() || !actor.name?.trim())
+    return { ok: false, reason: "actor" };
+  if (refreshMentorMatchesFromStorage() !== "ok")
+    return { ok: false, reason: "unavailable" };
+  if (!getMentorMatch(matchId))
+    return { ok: false, reason: "missing" };
+  const fresh = loadActivities();
+  if (fresh.status !== "ok")
+    return { ok: false, reason: "unavailable" };
+  const list = fresh.data.activities[matchId] ?? [];
+  const current = list.find((a) => a.id === activityId);
+  if (!current) return { ok: false, reason: "missing" };
+  const { date, time } = localStamp(now);
+  const happened = input.outing !== "no";
+  const activity: MatchActivity = {
+    // id, matchId and the recorded* fields are kept as they are.
+    ...current,
+    activityDate: input.activityDate.trim(),
+    outing: input.outing as FFOutingStatus,
+    type: input.type,
+    method: input.method,
+    durationHours: happened
+      ? parseDurationHours(input.duration)
+      : null,
+    mentorEngagement: input.mentorEngagement ?? null,
+    menteeEngagement: input.menteeEngagement ?? null,
+    notes: input.notes ?? "",
+    updatedAt: `${date} ${time}`,
+    updatedAtIso: now.toISOString(),
+    updatedBy: actor.name,
+    updatedById: actor.id,
+  };
+  const next: ActivityData = {
+    version: 1,
+    activities: {
+      ...fresh.data.activities,
+      [matchId]: list.map((a) =>
+        a.id === activityId ? activity : a,
+      ),
     },
   };
   try {

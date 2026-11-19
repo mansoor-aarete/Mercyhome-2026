@@ -1336,6 +1336,12 @@ export interface FFMentee {
   inactiveChangedAt?: string | null;
   intakeConnections?: FFIntakeConnection[];
   documents?: Record<string, FFDocumentStatus>;
+  /** Staff's manual checklist ticks (US 20269), from Mentee Search. */
+  staffChecklist?: {
+    youthIntake?: boolean;
+    guardianIntake?: boolean;
+    consents?: boolean;
+  };
 }
 
 export const MOCK_FF_MENTEES: FFMentee[] = [

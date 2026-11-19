@@ -16,13 +16,17 @@ export type FFInterviewScope =
   | "community" //      Community-Based only
   | "schoolWork"; //    School-Based and Work-Based only
 
-export type FFInterviewInput = "text" | "yesNo";
+export type FFInterviewInput = "text" | "yesNo" | "multiSelect";
 
 export interface FFInterviewQuestion {
   id: string;
   section: FFInterviewSectionId;
   label: string;
   input: FFInterviewInput;
+  /** multiSelect: the choices, in display (and saved) order. */
+  options?: readonly string[];
+  /** Short helper text under the label (e.g. "Mark all that apply"). */
+  hint?: string;
   scope: FFInterviewScope;
   /** Shown (and required) only when Community Based is selected AND the
    *  children question is answered Yes. */
@@ -57,6 +61,30 @@ export type FFInterviewSectionId =
   (typeof FF_INTERVIEW_SECTIONS)[number]["id"];
 
 export const FF_CHILDREN_QUESTION_ID = "A.cb.hasChildren";
+
+/** Levels of mentor support (US 20269): the interview multi-select, the
+ *  mentee's intake picklist and the Mentor / Mentee Search columns. */
+export const FF_SUPPORT_LEVELS = ["Low", "Medium", "High"] as const;
+export const FF_SUPPORT_LEVELS_QUESTION_ID = "I.all.supportLevels";
+
+/** A multi-select answer is saved as one string: the chosen options in
+ *  their list order, joined "; " ("" = none chosen). */
+export function formatFFMultiSelect(
+  selected: readonly string[],
+  options: readonly string[],
+): string {
+  return options.filter((o) => selected.includes(o)).join("; ");
+}
+
+/** The chosen options of a saved multi-select answer, in list order
+ *  (unknown parts are ignored). */
+export function parseFFMultiSelect(
+  value: string | undefined,
+  options: readonly string[],
+): string[] {
+  const parts = (value ?? "").split(";").map((p) => p.trim());
+  return options.filter((o) => parts.includes(o));
+}
 
 const t = (
   id: string,
@@ -377,6 +405,22 @@ export const FF_INTERVIEW_QUESTIONS: readonly FFInterviewQuestion[] =
       "all",
       "What questions do you have for me, about the program or about being a mentor?",
     ),
+    // US 20269: optional, at the end of the last section every program shows.
+    t(
+      FF_SUPPORT_LEVELS_QUESTION_ID,
+      "I",
+      "all",
+      "What levels of mentor support is this mentor recommended for?",
+      {
+        input: "multiSelect",
+        options: FF_SUPPORT_LEVELS,
+        hint: "Mark all that apply",
+        mandatory: false,
+      },
+    ),
+    t("I.all.supportLevelsNotes", "I", "all", "Explain more if needed", {
+      mandatory: false,
+    }),
 
     // J. Schedule & Availability (never for Community-only applications)
     t(
@@ -464,6 +508,21 @@ export function validateInterviewAnswers(
   return errors;
 }
 
+/** A saved multi-select value: "" (none), or "; "-separated parts that are
+ *  each one of the options, with no part repeated. */
+function isMultiSelectValue(
+  v: unknown,
+  options: readonly string[],
+): boolean {
+  if (typeof v !== "string") return false;
+  if (v === "") return true;
+  const parts = v.split(";").map((p) => p.trim());
+  return (
+    parts.every((p) => options.includes(p)) &&
+    new Set(parts).size === parts.length
+  );
+}
+
 /** Ids a payload may not contain: unknown, or the wrong value type. */
 export function interviewPayloadProblems(
   payload: Record<string, unknown>,
@@ -476,7 +535,9 @@ export function interviewPayloadProblems(
     else if (
       q.input === "yesNo"
         ? v !== "yes" && v !== "no"
-        : typeof v !== "string"
+        : q.input === "multiSelect"
+          ? !isMultiSelectValue(v, q.options ?? [])
+          : typeof v !== "string"
     )
       badValue.push(id);
   }

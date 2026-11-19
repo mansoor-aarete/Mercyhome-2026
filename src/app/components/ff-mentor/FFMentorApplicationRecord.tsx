@@ -11,11 +11,13 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import {
   ChevronRight,
+  Download,
   History,
   Mail,
   Pencil,
   Phone,
 } from "@/app/lib/lucide-icons";
+import { printMentorProfile } from "../../lib/printMentorProfile";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback } from "../ui/avatar";
 import { Badge } from "../ui/badge";
@@ -104,7 +106,21 @@ const SECTION_TABS = [
   { id: "consents-documents", label: "Consents & Documents" },
   { id: "checklist", label: "Checklist" },
 ] as const;
-type SectionId = (typeof SECTION_TABS)[number]["id"];
+export type FFMentorRecordSectionId =
+  (typeof SECTION_TABS)[number]["id"];
+type SectionId = FFMentorRecordSectionId;
+
+/** The record's tabs for this application (Matching Preferences only for
+ *  Community-Based) — also the Mentor Application group on the mentor's
+ *  Constituent record (US 20269). */
+export function ffMentorRecordSections(
+  app: FFMentorApplication,
+): { id: FFMentorRecordSectionId; label: string }[] {
+  return SECTION_TABS.filter(
+    (tab) =>
+      !("cbOnly" in tab) || app.subPrograms.includes("community"),
+  );
+}
 
 function SubProgramBadges({
   app,
@@ -133,9 +149,19 @@ function SubProgramBadges({
 interface Props {
   application: FFMentorApplication;
   staff: FFMentorApplicationStaff;
-  onBack: () => void;
+  /** Standalone record: the breadcrumb's back action. */
+  onBack?: () => void;
   /** Name of the list the user came from (breadcrumb). */
   backLabel?: string;
+  /** Tab shown first (e.g. Checklist, from the Applications counters). */
+  initialSection?: FFMentorRecordSectionId;
+  /** Embedded in the mentor's Constituent record (US 20269): only this
+   *  tab's content card is rendered — no header, pipeline, stage select or
+   *  section nav; the host's left nav picks the tab. */
+  embeddedSection?: FFMentorRecordSectionId;
+  /** Embedded: a link inside the content (Checklist "Go to …") asks the
+   *  host to open that tab. */
+  onNavigateSection?: (id: FFMentorRecordSectionId) => void;
 }
 
 export function FFMentorApplicationRecord({
@@ -143,9 +169,15 @@ export function FFMentorApplicationRecord({
   staff,
   onBack,
   backLabel = "Applications",
+  initialSection,
+  embeddedSection,
+  onNavigateSection,
 }: Props) {
-  const [activeSection, setActiveSection] =
-    useState<SectionId>("overview");
+  const [ownSection, setActiveSection] = useState<SectionId>(
+    initialSection ?? "overview",
+  );
+  const activeSection = embeddedSection ?? ownSection;
+  const navigateSection = onNavigateSection ?? setActiveSection;
 
   const o = app.answers.overview;
   const name =
@@ -254,12 +286,20 @@ export function FFMentorApplicationRecord({
 
   return (
     <div
-      className="h-full flex flex-col overflow-hidden"
-      style={{
-        backgroundColor: "var(--slds-g-color-background-alt)",
-      }}
+      // Embedded (US 20269): no full-height frame — only the content card.
+      className={
+        embeddedSection
+          ? undefined
+          : "h-full flex flex-col overflow-hidden"
+      }
+      style={
+        embeddedSection
+          ? undefined
+          : { backgroundColor: "var(--slds-g-color-background-alt)" }
+      }
     >
       {/* Header — stays in place above the scrolling content */}
+      {!embeddedSection && (
       <div
         className="px-6 py-4 shadow-sm shrink-0"
         style={{
@@ -421,20 +461,23 @@ export function FFMentorApplicationRecord({
         </div>
       </div>
 
+      )}
+
       {/* The one scrolling area: section nav + content */}
-      <div className="flex-1 overflow-y-auto">
-        <div className="flex min-h-full">
+      <div
+        className={
+          embeddedSection ? undefined : "flex-1 overflow-y-auto"
+        }
+      >
+        <div className={embeddedSection ? undefined : "flex min-h-full"}>
+          {!embeddedSection && (
           <SideNav className="w-64 shrink-0 border-0 border-r">
             <nav
               aria-label="Record sections"
               className="py-2 sticky top-0"
               data-leave-guard
             >
-              {SECTION_TABS.filter(
-                (tab) =>
-                  !("cbOnly" in tab) ||
-                  app.subPrograms.includes("community"),
-              ).map((tab) => (
+              {ffMentorRecordSections(app).map((tab) => (
                 <SideNavItem
                   key={tab.id}
                   active={activeSection === tab.id}
@@ -445,9 +488,16 @@ export function FFMentorApplicationRecord({
               ))}
             </nav>
           </SideNav>
+          )}
 
           {/* Extra bottom padding clears the fixed 40px UtilityBar. */}
-          <div className="flex-1 min-w-0 p-3 pb-16 sm:p-6 sm:pb-16">
+          <div
+            className={
+              embeddedSection
+                ? undefined
+                : "flex-1 min-w-0 p-3 pb-16 sm:p-6 sm:pb-16"
+            }
+          >
             <div
               className="overflow-hidden w-full"
               style={{
@@ -585,7 +635,8 @@ export function FFMentorApplicationRecord({
                           </p>
                         ))}
                       </div>
-                      {constituentId !== null && (
+                      {/* Hidden inside the Constituent record itself. */}
+                      {constituentId !== null && !embeddedSection && (
                         <div>
                           <p className="slds-form-label text-[var(--slds-g-color-text-weak)] mb-1">
                             Constituent Record
@@ -763,14 +814,31 @@ export function FFMentorApplicationRecord({
                   staff={staff}
                 />
               ) : activeSection === "mentor-profile" ? (
-                <MentorProfileSection app={app} first />
+                <MentorProfileSection
+                  app={app}
+                  first
+                  action={
+                    // US 20269: on the Constituent record the profile
+                    // download moved here from the Applications list.
+                    embeddedSection && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => printMentorProfile(app)}
+                      >
+                        <Download className="h-4 w-4" />
+                        Download Mentor Profile
+                      </Button>
+                    )
+                  }
+                />
               ) : activeSection === "interview-summary" ? (
                 <InterviewSummaryPanel app={app} />
               ) : activeSection === "checklist" ? (
                 <FFMentorChecklist
                   app={app}
                   staff={staff}
-                  onNavigate={setActiveSection}
+                  onNavigate={navigateSection}
                 />
               ) : activeSection === "consents-documents" ? (
                 <>

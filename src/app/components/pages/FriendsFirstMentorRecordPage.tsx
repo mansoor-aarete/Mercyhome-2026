@@ -1,12 +1,18 @@
 import { useParams, useNavigate, useLocation } from "react-router";
 import { ArrowLeft } from "@/app/lib/lucide-icons";
 import { Button } from "../ui/button";
-import { FFMentorApplicationRecord } from "../ff-mentor/FFMentorApplicationRecord";
+import {
+  FFMentorApplicationRecord,
+  type FFMentorRecordSectionId,
+} from "../ff-mentor/FFMentorApplicationRecord";
 import { useFFMentorApplication } from "../../data/ffMentorApplicationStore";
 
 /** Where a record was opened from; set by the list that links here. */
 export interface FFMentorRecordOrigin {
   backLabel?: string;
+  /** Tab to open first (US 20269: "checklist" from the Applications
+   *  checklist counters). */
+  section?: FFMentorRecordSectionId;
 }
 
 const LIST_PATH = "/friends-first-applications";
@@ -37,6 +43,7 @@ export function FriendsFirstMentorRecordPage() {
         staff={lookup.staff}
         onBack={goBack}
         backLabel={origin?.backLabel}
+        initialSection={origin?.section}
       />
     );
 

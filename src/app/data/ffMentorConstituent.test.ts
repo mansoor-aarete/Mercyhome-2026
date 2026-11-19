@@ -16,6 +16,8 @@ vi.mock("./ffMentorReadinessPolicy", () => ({
 import {
   __reloadFFMentorApplicationsForTest,
   changeFFMentorStage,
+  commitFFMentorAvailability,
+  ensureFFDirectoryMentorConstituents,
   getFFMentorApplicationStaff,
   getFFMentorConstituentLink,
   previewFFReadyForMatch,
@@ -447,5 +449,97 @@ describe("Ready for Match creates and links one Constituent", () => {
     expect(
       CONSTITUENTS.some((c) => c.id === r.constituent.id),
     ).toBe(true);
+  });
+});
+describe("Mentor Search demo mentors get one Constituent (US 20269)", () => {
+  it("creates what Ready for Match creates for FF-CB-101 — once", () => {
+    const ids = ensureFFDirectoryMentorConstituents(
+      ["FF-CB-101"],
+      actor,
+      now,
+    );
+    expect(ids).toHaveLength(1);
+    expect(getFFMentorConstituentLink("FF-CB-101")).toEqual({
+      constituentId: ids[0],
+      applicationIds: ["FF-CB-101"],
+    });
+    expect(saved().constituentLinks["FF-CB-101"]).toMatchObject({
+      constituentId: ids[0],
+      applicationIds: ["FF-CB-101"],
+      createdBy: actor.name,
+      createdById: actor.id,
+    });
+    expect(
+      CONSTITUENTS.find((c) => c.id === ids[0]),
+    ).toMatchObject({
+      name: "Angela Moretti",
+      type: "Individual",
+      role: "Friends First Mentor",
+      program: "Friends First",
+      ffMentorApplicantId: "FF-CB-101",
+    });
+    // No stage change and no history: only the record and its link.
+    expect(getFFMentorApplicationStaff("FF-CB-101").stage).toBe("Active");
+    // A second call has nothing to do: no write at all.
+    const before = localStorage.getItem(KEY);
+    expect(
+      ensureFFDirectoryMentorConstituents(["FF-CB-101"], actor, now),
+    ).toEqual([]);
+    expect(localStorage.getItem(KEY)).toBe(before);
+    expect(
+      mentors().filter((c) => c.ffMentorApplicantId === "FF-CB-101"),
+    ).toHaveLength(1);
+  });
+
+  it("skips FF-SB-102 (not onboarded), linked, broken-link and Inactive mentors", () => {
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        version: 1,
+        applications: {},
+        staff: {},
+        // A link whose constituent no longer exists: never replaced.
+        constituentLinks: {
+          "FF-WB-101": {
+            constituentId: 987654,
+            applicationIds: ["FF-WB-101"],
+            createdAt: "10/01/2026 9:00 AM",
+            createdBy: "Someone",
+            createdById: "staff-x",
+          },
+        },
+      }),
+    );
+    __reloadFFMentorApplicationsForTest();
+    expect(
+      commitFFMentorAvailability("FF-CB-102", {
+        inactive: true,
+        actor,
+        now,
+      }).ok,
+    ).toBe(true);
+    const before = localStorage.getItem(KEY);
+    expect(
+      ensureFFDirectoryMentorConstituents(
+        ["FF-SB-102", "FF-WB-101", "FF-CB-102", "NOT-AN-APP"],
+        actor,
+        now,
+      ),
+    ).toEqual([]);
+    expect(localStorage.getItem(KEY)).toBe(before);
+    // FF-WB-102 qualifies; an already-linked FF-WB-102 is then skipped.
+    expect(
+      ensureFFDirectoryMentorConstituents(["FF-WB-102"], actor, now),
+    ).toHaveLength(1);
+    expect(
+      ensureFFDirectoryMentorConstituents(["FF-WB-102"], actor, now),
+    ).toEqual([]);
+  });
+
+  it("writes nothing without an acting user", () => {
+    expect(
+      ensureFFDirectoryMentorConstituents(["FF-CB-101"], null, now),
+    ).toEqual([]);
+    expect(localStorage.getItem(KEY)).toBeNull();
   });
 });

@@ -27,7 +27,8 @@ export type FFDocumentType =
   | "virtus"
   | "dcfs"
   | "accurateBiometrics"
-  | "cpi";
+  | "cpi"
+  | "mentorContract";
 
 export interface FFDocumentDefinition {
   type: FFDocumentType;
@@ -85,6 +86,16 @@ export const FF_DOCUMENT_DEFINITIONS: FFDocumentDefinition[] = [
     category: "Background Check",
     programs: ["community"],
     source: { from: "certificates", key: "cpi" },
+  },
+  {
+    // US 20269: the signed Mentor Contract, uploaded after submission — same
+    // input contract as the certificates (attachFFMentorCertificate, key
+    // "mentorContract"). Required before Ready for Match like the others.
+    type: "mentorContract",
+    name: "Mentor Contract",
+    category: "Pre-Match Requirements",
+    programs: ALL,
+    source: { from: "certificates", key: "mentorContract" },
   },
 ];
 

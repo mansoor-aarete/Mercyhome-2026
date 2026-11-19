@@ -3,6 +3,8 @@ import {
   BLANK_FILTER_VALUE,
   BLANK_MENTEE_CRITERIA,
   ageOf,
+  cellText,
+  cellValues,
   columnFilterOptions,
   filterMentees,
   formatDisplayDate,
@@ -25,6 +27,14 @@ const mk = (o: Partial<MenteeSearchRow>): MenteeSearchRow => ({
   dob: "",
   referralDate: "",
   promotionDate: "",
+  prefMentorAge: "",
+  prefMentorEthnicity: "",
+  prefMentorReligion: "",
+  prefMentorTransportation: "",
+  supportNeeded: "",
+  youthIntakeChecked: false,
+  guardianIntakeChecked: false,
+  consentsChecked: false,
   ...o,
 });
 
@@ -163,5 +173,34 @@ describe("filters", () => {
     expect(columnFilterOptions(rows, "ethnicity")).toEqual([
       BLANK_FILTER_VALUE,
     ]);
+  });
+});
+describe("mentor preferences, support level and staff checklist (US 20269)", () => {
+  const r = mk({
+    id: "9",
+    prefMentorAge: "25-35",
+    prefMentorTransportation: "Car",
+    supportNeeded: "Medium",
+    youthIntakeChecked: true,
+  });
+
+  it("text columns show and filter their saved answer", () => {
+    expect(cellText(r, "prefMentorAge")).toBe("25-35");
+    expect(cellValues(r, "prefMentorTransportation")).toEqual(["Car"]);
+    expect(cellValues(r, "prefMentorReligion")).toEqual([]);
+    expect(cellText(r, "supportNeeded")).toBe("Medium");
+  });
+
+  it("checklist columns are Yes / No for filters and export", () => {
+    expect(cellValues(r, "youthIntakeChecked")).toEqual(["Yes"]);
+    expect(cellText(r, "guardianIntakeChecked")).toBe("No");
+    expect(
+      columnFilterOptions([r, mk({ id: "8" })], "youthIntakeChecked"),
+    ).toEqual(["No", "Yes"]);
+    expect(
+      filterMentees([r, mk({ id: "8" })], BLANK_MENTEE_CRITERIA, {
+        consentsChecked: ["No"],
+      }).map((m) => m.id),
+    ).toEqual(["9", "8"]);
   });
 });

@@ -89,6 +89,15 @@ import {
   isFriendsFirstSessionType,
 } from "../../lib/friendsFirstSession";
 import {
+  getFFMentorConstituentLink,
+  useFFMentorApplication,
+} from "../../data/ffMentorApplicationStore";
+import {
+  FFMentorApplicationRecord,
+  ffMentorRecordSections,
+  type FFMentorRecordSectionId,
+} from "../ff-mentor/FFMentorApplicationRecord";
+import {
   CommunityCareSection,
   discardCommunityCareNotes,
   saveCommunityCareNotes,
@@ -213,7 +222,9 @@ type NavTab =
   | "transitionPlanning"
   | "academics"
   // Constituent Pass (Youth / Community Care Member only)
-  | "pass";
+  | "pass"
+  // Friends First mentor: the Mentor Application group (US 20269)
+  | `mentor-app:${FFMentorRecordSectionId}`;
 
 const EDUCATION_CHILDREN: NavTab[] = [
   "academicCourses",
@@ -5128,6 +5139,22 @@ export function OrganizationConstituentDetailPage({
     treatmentPlanningExpanded,
     setTreatmentPlanningExpanded,
   ] = useState(false);
+  // Mentor Application (US 20269): a Friends First mentor's record shows the
+  // application its verified mentor link points to — the link must name
+  // this constituent; the LAST application that entered Ready for Match.
+  const mentorLink = constituent.ffMentorApplicantId
+    ? getFFMentorConstituentLink(constituent.ffMentorApplicantId)
+    : null;
+  const mentorApplicationId =
+    mentorLink?.constituentId === constituent.id
+      ? (mentorLink.applicationIds[
+          mentorLink.applicationIds.length - 1
+        ] ?? "")
+      : "";
+  const mentorLookup = useFFMentorApplication(mentorApplicationId);
+  const mentorApp =
+    mentorLookup.status === "found" ? mentorLookup : null;
+  const [mentorAppExpanded, setMentorAppExpanded] = useState(false);
 
   const isIndividual = constituent.type === "Individual";
   const isCommunityCareMember =
@@ -5765,6 +5792,42 @@ export function OrganizationConstituentDetailPage({
                       )}
                     </div>
                   )}
+
+                  {/* Mentor Application — a Friends First mentor's own
+                      application tabs (US 20269); same group markup. */}
+                  {isIndividual && mentorApp && (
+                    <div className="pt-1" data-leave-guard>
+                      <button
+                        onClick={() =>
+                          setMentorAppExpanded((prev) => !prev)
+                        }
+                        aria-expanded={mentorAppExpanded}
+                        className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors ${
+                          activeTab.startsWith("mentor-app:")
+                            ? "bg-[#145F33] text-white"
+                            : "text-[#080707] hover:bg-[#f3f3f3]"
+                        }`}
+                      >
+                        <span className="text-left">
+                          Mentor Application
+                        </span>
+                        {mentorAppExpanded ? (
+                          <ChevronUp className="h-3.5 w-3.5 flex-shrink-0" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5 flex-shrink-0" />
+                        )}
+                      </button>
+                      {mentorAppExpanded && (
+                        <div className="mt-1 space-y-0.5">
+                          {ffMentorRecordSections(
+                            mentorApp.application,
+                          ).map((s) =>
+                            navBtn(`mentor-app:${s.id}`, s.label, true),
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -5937,6 +6000,24 @@ export function OrganizationConstituentDetailPage({
                   tutor={{
                     id: `constituent:${constituent.id}`,
                     name: constituent.name,
+                  }}
+                />
+              )}
+              {/* Mentor Application (US 20269): the application record's own
+                  panels, embedded (no second copy of any panel). */}
+              {mentorApp && activeTab.startsWith("mentor-app:") && (
+                <FFMentorApplicationRecord
+                  key={mentorApp.application.applicationId}
+                  application={mentorApp.application}
+                  staff={mentorApp.staff}
+                  embeddedSection={
+                    activeTab.slice(
+                      "mentor-app:".length,
+                    ) as FFMentorRecordSectionId
+                  }
+                  onNavigateSection={(id) => {
+                    setMentorAppExpanded(true);
+                    setActiveTab(`mentor-app:${id}`);
                   }}
                 />
               )}

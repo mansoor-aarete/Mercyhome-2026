@@ -18,6 +18,7 @@ import {
   friendsFirstMentorEmailToast,
   useMentorTrainingReminders,
 } from "./lib/friendsFirstMentorEmails"
+import { useMentorMatchActivityReminders } from "./lib/friendsFirstMatchReminders"
 import { ViewModeProvider } from "./contexts/ViewModeContext"
 import { PassDialogProvider } from "./contexts/PassDialogContext"
 
@@ -313,6 +314,12 @@ function AppContent() {
   // app-wide evaluator; the toast shows the prototype what was sent and to
   // whom.
   useMentorTrainingReminders((emails) =>
+    emails.forEach((e) => toast.info(friendsFirstMentorEmailToast(e))),
+  )
+
+  // Friends First Mentor Match Activity Log reminder email (US 20269, E10):
+  // one app-wide evaluator, same toast handling.
+  useMentorMatchActivityReminders((emails) =>
     emails.forEach((e) => toast.info(friendsFirstMentorEmailToast(e))),
   )
 

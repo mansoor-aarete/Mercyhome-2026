@@ -40,6 +40,7 @@ const types = (a: FFMentorApplication) =>
   ffApplicableDocuments(a).map((d) => d.type);
 
 describe("required documents", () => {
+  // US 20269: the Mentor Contract applies to every sub-program.
   it("per sub-program, shared ones once", () => {
     expect(types(make(["community"]))).toEqual([
       "driversLicense",
@@ -48,32 +49,37 @@ describe("required documents", () => {
       "dcfs",
       "accurateBiometrics",
       "cpi",
+      "mentorContract",
     ]);
     expect(types(make(["school"]))).toEqual([
       "driversLicense",
       "virtus",
       "dcfs",
       "accurateBiometrics",
+      "mentorContract",
     ]);
     expect(types(make(["work"]))).toEqual([
       "driversLicense",
       "virtus",
       "dcfs",
+      "mentorContract",
     ]);
     expect(types(make(["school", "work"]))).toEqual([
       "driversLicense",
       "virtus",
       "dcfs",
       "accurateBiometrics",
+      "mentorContract",
     ]);
   });
 });
 
 describe("Accurate Biometrics upload", () => {
-  it("counts per program: 6 / 4 / 3", () => {
-    expect(types(make(["community"]))).toHaveLength(6);
-    expect(types(make(["school"]))).toHaveLength(4);
-    expect(types(make(["work"]))).toHaveLength(3);
+  // US 20269: one more each — the Mentor Contract.
+  it("counts per program: 7 / 5 / 4", () => {
+    expect(types(make(["community"]))).toHaveLength(7);
+    expect(types(make(["school"]))).toHaveLength(5);
+    expect(types(make(["work"]))).toHaveLength(4);
   });
   it("an old Fingerprint Receipt or agreement signature never becomes the upload", () => {
     const a = make(
@@ -257,10 +263,12 @@ describe("assessment", () => {
       },
     });
     const r = assessFFDocuments(a, s, new Date(2026, 9, 20));
-    expect(r.applicable).toHaveLength(6);
+    // US 20269: + the Mentor Contract (applies to every program; none here).
+    expect(r.applicable).toHaveLength(7);
     expect(r.missing.sort()).toEqual([
       "accurateBiometrics",
       "autoInsurance",
+      "mentorContract",
     ]);
     expect(r.unavailable).toEqual(["cpi"]);
     expect(r.approved.sort()).toEqual(["dcfs", "virtus"]);

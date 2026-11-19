@@ -22,6 +22,15 @@ export type MenteeColumnKey =
   | "dob"
   | "referralDate"
   | "promotionDate"
+  // US 20269
+  | "prefMentorAge"
+  | "prefMentorEthnicity"
+  | "prefMentorReligion"
+  | "prefMentorTransportation"
+  | "supportNeeded"
+  | "youthIntakeChecked"
+  | "guardianIntakeChecked"
+  | "consentsChecked"
   | "stage";
 
 export interface MenteeSearchRow {
@@ -46,7 +55,27 @@ export interface MenteeSearchRow {
   referralDate: string;
   /** The stored first-promotion date, MM/DD/YYYY or "". */
   promotionDate: string;
+  /** Youth intake mentor preferences and support level (US 20269). */
+  prefMentorAge: string;
+  prefMentorEthnicity: string;
+  prefMentorReligion: string;
+  prefMentorTransportation: string;
+  supportNeeded: string;
+  /** Staff's manual checklist ticks (US 20269). */
+  youthIntakeChecked: boolean;
+  guardianIntakeChecked: boolean;
+  consentsChecked: boolean;
 }
+
+const CHECKLIST_KEYS = [
+  "youthIntakeChecked",
+  "guardianIntakeChecked",
+  "consentsChecked",
+] as const;
+const isChecklistKey = (
+  key: MenteeColumnKey,
+): key is (typeof CHECKLIST_KEYS)[number] =>
+  (CHECKLIST_KEYS as readonly string[]).includes(key);
 
 export const AGE_BANDS = ["5-10", "11-18", "18+"] as const;
 export type AgeBand = (typeof AGE_BANDS)[number];
@@ -133,6 +162,7 @@ export function cellValues(
   row: MenteeSearchRow,
   key: MenteeColumnKey,
 ): string[] {
+  if (isChecklistKey(key)) return [row[key] ? "Yes" : "No"];
   switch (key) {
     case "interests":
       return row.interests;
@@ -152,6 +182,7 @@ export function cellText(
   row: MenteeSearchRow,
   key: MenteeColumnKey,
 ): string {
+  if (isChecklistKey(key)) return row[key] ? "Yes" : "No";
   switch (key) {
     case "interests":
       return row.interests.join("; ");

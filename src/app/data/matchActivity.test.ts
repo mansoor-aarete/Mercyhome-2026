@@ -6,6 +6,7 @@ import {
   getMatchActivities,
   getMentorMatch,
   logMatchActivity,
+  updateMatchActivity,
   validateMatchActivity,
   type MatchActivityInput,
   type MentorMatch,
@@ -340,5 +341,68 @@ describe("logging activities", () => {
     __reloadMentorMatchesForTest(MATCHES);
     expect(getMentorMatch("MM-1")?.endDate).toBe("10/19/2026");
     expect(localStorage.getItem(APP_KEY)).toBe(appsBefore);
+  });
+});
+describe("staff edit a logged activity (US 20269)", () => {
+  const later = new Date(2026, 9, 21, 9, 30);
+  const staff2 = { id: "staff-2", name: "Second Staff" };
+
+  it("saves the change, keeps id and recorded fields, records who edited", () => {
+    seed();
+    const logged = logMatchActivity("MM-1", ok, actor, now);
+    if (!logged.ok) throw new Error("log failed");
+    const r = updateMatchActivity(
+      "MM-1",
+      logged.activity.id,
+      { ...ok, notes: "Went well", duration: "2", mentorEngagement: 4 },
+      staff2,
+      later,
+    );
+    expect(r.ok).toBe(true);
+    const [saved] = list("MM-1");
+    expect(saved).toMatchObject({
+      id: logged.activity.id,
+      matchId: "MM-1",
+      notes: "Went well",
+      durationHours: 2,
+      mentorEngagement: 4,
+      recordedAt: logged.activity.recordedAt,
+      recordedBy: actor.name,
+      recordedById: actor.id,
+      updatedBy: staff2.name,
+      updatedById: staff2.id,
+      updatedAtIso: later.toISOString(),
+    });
+    expect(list("MM-1")).toHaveLength(1);
+  });
+
+  it("uses the same rules as logging and refuses unknown activities", () => {
+    seed();
+    const logged = logMatchActivity("MM-1", ok, actor, now);
+    if (!logged.ok) throw new Error("log failed");
+    expect(
+      updateMatchActivity(
+        "MM-1",
+        logged.activity.id,
+        { ...ok, type: "" },
+        actor,
+        later,
+      ),
+    ).toMatchObject({ ok: false, reason: "invalid" });
+    expect(
+      updateMatchActivity("MM-1", "nope", ok, actor, later),
+    ).toEqual({ ok: false, reason: "missing" });
+    expect(
+      updateMatchActivity("MM-2", logged.activity.id, ok, actor, later),
+    ).toEqual({ ok: false, reason: "missing" });
+    expect(
+      updateMatchActivity("MM-1", logged.activity.id, ok, null, later),
+    ).toEqual({ ok: false, reason: "actor" });
+    // Nothing changed by the refused edits.
+    expect(list("MM-1")[0]).toMatchObject({
+      type: ok.type,
+      notes: "",
+    });
+    expect(list("MM-1")[0].updatedBy).toBeUndefined();
   });
 });
