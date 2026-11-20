@@ -1,1527 +1,432 @@
-import { Fragment, useState, useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
-  ChevronDown,
-  ChevronRight,
-  CheckCircle2,
-  MinusCircle,
-  XCircle,
+  Download,
   FileText,
   Plus,
   Search,
-  RotateCcw,
+  Upload,
 } from "@/app/lib/lucide-icons";
-import { Button } from "../ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-  DialogDescription,
-} from "../ui/dialog";
-import { Label } from "../ui/label";
-import { Textarea } from "../ui/textarea";
-import { DateInput } from "../ui/date-input";
 import { toast } from "sonner@2.0.3";
-import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from "../ui/accordion";
-import { ROITrackingSection } from "./ROITrackingSection";
+import { Badge } from "../ui/badge";
+import { Button } from "../ui/button";
+import { Card, CardContent } from "../ui/card";
+import { Checkbox } from "../ui/checkbox";
+import { Input } from "../ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../ui/table";
+import {
+  ADMISSIONS_CHECKLIST_SECTIONS,
+  type AdmissionsChecklistItemDefinition,
+  type AdmissionsChecklistSectionDefinition,
+} from "../../data/admissionsDocumentChecklistCatalog";
+import {
+  addChecklistLine,
+  linkChecklistDocument,
+  updateChecklistLine,
+  useAdmissionsDocumentChecklist,
+  type AdmissionsChecklistLine,
+} from "../../data/admissionsDocumentChecklistStore";
 import { useROIRecords } from "../../data/roiTrackingStore";
-import type { DocumentOwnerScope } from "../../data/youthDocumentTypes";
+import {
+  defaultDateFiled,
+  useYouthDocuments,
+} from "../../data/youthDocumentStore";
+import type {
+  DocumentOwnerScope,
+  YouthDocument,
+} from "../../data/youthDocumentTypes";
+import { isoToMdy } from "../../lib/dateFormat";
+import {
+  scopeDisplayName,
+  scopeKey,
+} from "../../lib/youthDocumentOwner";
+import { buildTablePdf } from "../../lib/simplePdf";
+import { ROITrackingSection } from "./ROITrackingSection";
+import { YouthDocumentFormDialog } from "./youth-documents/YouthDocumentFormDialog";
 
-// ─────────────────────────────────────────────────────────────
-// Types
-// ─────────────────────────────────────────────────────────────
+type StatusFilter = "all" | "received" | "pending" | "not-applicable";
 
-type ItemStatus = "received" | "outstanding" | "not-needed";
+const statusOf = (line: AdmissionsChecklistLine): Exclude<StatusFilter, "all"> =>
+  line.notApplicable
+    ? "not-applicable"
+    : line.received
+      ? "received"
+      : "pending";
 
-interface BaseItem {
-  id: string;
-  name: string;
-  formCode?: string;
-  required: boolean;
-}
-
-interface SingleItem extends BaseItem {
-  type: "single";
-  status: ItemStatus;
-  dateFiledReceived?: string;
-  expirationDate?: string;
-  notes?: string;
-}
-
-interface BilingualSubStatus {
-  status: ItemStatus;
-  dateFiledReceived?: string;
-}
-
-interface BilingualItem extends BaseItem {
-  type: "bilingual";
-  formCodeEs?: string;
-  en: BilingualSubStatus;
-  es: BilingualSubStatus;
-}
-
-interface SubDoc {
-  id: string;
-  label: string;
-  status: ItemStatus;
-  dateFiledReceived?: string;
-}
-
-interface MultiItem extends BaseItem {
-  type: "multi";
-  docs: SubDoc[];
-}
-
-type ChecklistItem = SingleItem | BilingualItem | MultiItem;
-
-interface Section {
-  id: string;
-  name: string;
-  items: ChecklistItem[];
-}
-
-// ─────────────────────────────────────────────────────────────
-// Initial Data
-// ─────────────────────────────────────────────────────────────
-
-const TODAY = "2026-08-17";
-
-const INITIAL_SECTIONS: Section[] = [
-  {
-    id: "admissions",
-    name: "Admissions",
-    items: [
-      {
-        id: "adm-1",
-        name: "Admission Agreement",
-        formCode: "YC-FORM-100.04",
-        formCodeEs: "YC-FORM-100.04s",
-        type: "bilingual",
-        required: true,
-        en: {
-          status: "received",
-          dateFiledReceived: "2026-07-15",
-        },
-        es: {
-          status: "received",
-          dateFiledReceived: "2026-07-15",
-        },
-      } as BilingualItem,
-      {
-        id: "adm-2",
-        name: "Bill of Rights",
-        formCode: "YC-FORM-100.05",
-        formCodeEs: "YC-FORM-100.05s",
-        type: "bilingual",
-        required: true,
-        en: {
-          status: "received",
-          dateFiledReceived: "2026-07-15",
-        },
-        es: { status: "outstanding" },
-      } as BilingualItem,
-      {
-        id: "adm-3",
-        name: "Photo Release",
-        formCode: "YC-FORM-100.09",
-        formCodeEs: "YC-FORM-100.09s",
-        type: "bilingual",
-        required: false,
-        en: { status: "outstanding" },
-        es: { status: "outstanding" },
-      } as BilingualItem,
-      {
-        id: "adm-4",
-        name: "Placement Summary",
-        type: "single",
-        required: true,
-        status: "received",
-        dateFiledReceived: "2026-07-14",
-      } as SingleItem,
-      {
-        id: "adm-5",
-        name: "DCFS Authorization Letter",
-        type: "single",
-        required: true,
-        status: "outstanding",
-      } as SingleItem,
-      {
-        id: "adm-6",
-        name: "Program Orientation Acknowledgment",
-        formCode: "YC-FORM-100.11",
-        type: "single",
-        required: false,
-        status: "not-needed",
-      } as SingleItem,
-    ],
-  },
-  {
-    id: "consent",
-    name: "Consent Forms",
-    items: [
-      {
-        id: "con-1",
-        name: "General Consent for Treatment",
-        formCode: "YC-FORM-200.01",
-        type: "single",
-        required: true,
-        status: "received",
-        dateFiledReceived: "2026-07-15",
-      } as SingleItem,
-      {
-        id: "con-2",
-        name: "Consent for Psychiatric Treatment",
-        formCode: "YC-FORM-200.03",
-        type: "single",
-        required: true,
-        status: "outstanding",
-      } as SingleItem,
-      {
-        id: "con-3",
-        name: "Consent for Medication Administration",
-        formCode: "YC-FORM-200.04",
-        type: "single",
-        required: true,
-        status: "outstanding",
-      } as SingleItem,
-      {
-        id: "con-5",
-        name: "HIPAA Notice of Privacy Practices",
-        formCode: "YC-FORM-200.15",
-        type: "single",
-        required: true,
-        status: "received",
-        dateFiledReceived: "2026-07-15",
-      } as SingleItem,
-    ],
-  },
-  {
-    id: "medical",
-    name: "Medical Records",
-    items: [
-      {
-        id: "med-1",
-        name: "Physical Examination Form",
-        type: "single",
-        required: true,
-        status: "received",
-        dateFiledReceived: "2026-07-10",
-        expirationDate: "2027-07-10",
-      } as SingleItem,
-      {
-        id: "med-2",
-        name: "Immunization Records",
-        type: "multi",
-        required: true,
-        docs: [
-          {
-            id: "med-2a",
-            label: "Cook County Health — 2024",
-            status: "received",
-            dateFiledReceived: "2026-07-16",
-          },
-          {
-            id: "med-2b",
-            label: "Lurie Children's Hospital — 2023",
-            status: "received",
-            dateFiledReceived: "2026-07-16",
-          },
-        ],
-      } as MultiItem,
-      {
-        id: "med-3",
-        name: "Hospital Records",
-        type: "multi",
-        required: false,
-        docs: [
-          {
-            id: "med-3a",
-            label: "Northwestern Memorial — 2025",
-            status: "received",
-            dateFiledReceived: "2026-07-16",
-          },
-          {
-            id: "med-3b",
-            label: "Stroger Hospital — 2024",
-            status: "outstanding",
-          },
-        ],
-      } as MultiItem,
-      {
-        id: "med-4",
-        name: "Dental Records",
-        type: "multi",
-        required: false,
-        docs: [],
-      } as MultiItem,
-      {
-        id: "med-5",
-        name: "TB Test Results",
-        type: "multi",
-        required: true,
-        docs: [
-          {
-            id: "med-5a",
-            label: "Cook County — 05/2026",
-            status: "received",
-            dateFiledReceived: "2026-07-16",
-          },
-        ],
-      } as MultiItem,
-      {
-        id: "med-6",
-        name: "Current Medication List",
-        type: "single",
-        required: true,
-        status: "received",
-        dateFiledReceived: "2026-07-15",
-      } as SingleItem,
-      {
-        id: "med-7",
-        name: "Insurance Card (front & back)",
-        type: "single",
-        required: true,
-        status: "outstanding",
-      } as SingleItem,
-      {
-        id: "med-8",
-        name: "Vision / Hearing Screening",
-        type: "single",
-        required: false,
-        status: "not-needed",
-      } as SingleItem,
-    ],
-  },
-  {
-    id: "mental-health",
-    name: "Mental Health Records",
-    items: [
-      {
-        id: "mh-1",
-        name: "Psychiatric Evaluation",
-        type: "multi",
-        required: true,
-        docs: [
-          {
-            id: "mh-1a",
-            label: "Dr. Reyes — 03/2026",
-            status: "received",
-            dateFiledReceived: "2026-07-18",
-          },
-        ],
-      } as MultiItem,
-      {
-        id: "mh-2",
-        name: "Psychological Assessment",
-        type: "multi",
-        required: false,
-        docs: [],
-      } as MultiItem,
-      {
-        id: "mh-3",
-        name: "Previous Therapy Records",
-        type: "multi",
-        required: false,
-        docs: [
-          {
-            id: "mh-3a",
-            label: "Chicago Family Services — 2024",
-            status: "received",
-            dateFiledReceived: "2026-07-18",
-          },
-          {
-            id: "mh-3b",
-            label: "CDPH Mental Health — 2025",
-            status: "received",
-            dateFiledReceived: "2026-07-18",
-          },
-        ],
-      } as MultiItem,
-      {
-        id: "mh-4",
-        name: "Diagnosis Documentation",
-        type: "single",
-        required: true,
-        status: "received",
-        dateFiledReceived: "2026-07-18",
-      } as SingleItem,
-      {
-        id: "mh-5",
-        name: "Crisis Plan",
-        type: "single",
-        required: true,
-        status: "outstanding",
-      } as SingleItem,
-    ],
-  },
-  {
-    id: "education",
-    name: "Education & Employment Records",
-    items: [
-      {
-        id: "edu-1",
-        name: "School Records / Transcripts",
-        type: "multi",
-        required: true,
-        docs: [
-          {
-            id: "edu-1a",
-            label: "Lincoln Park High — 2024–2025",
-            status: "received",
-            dateFiledReceived: "2026-07-20",
-          },
-        ],
-      } as MultiItem,
-      {
-        id: "edu-2",
-        name: "IEP / 504 Plan",
-        type: "multi",
-        required: false,
-        docs: [],
-      } as MultiItem,
-      {
-        id: "edu-3",
-        name: "Most Recent Report Card",
-        type: "single",
-        required: true,
-        status: "received",
-        dateFiledReceived: "2026-07-20",
-      } as SingleItem,
-      {
-        id: "edu-4",
-        name: "School Enrollment Verification",
-        type: "single",
-        required: true,
-        status: "outstanding",
-      } as SingleItem,
-      {
-        id: "edu-5",
-        name: "Employment Records",
-        type: "single",
-        required: false,
-        status: "not-needed",
-      } as SingleItem,
-      {
-        id: "edu-6",
-        name: "GED / High School Diploma",
-        type: "single",
-        required: false,
-        status: "not-needed",
-      } as SingleItem,
-    ],
-  },
-  {
-    id: "identification",
-    name: "Identification Records",
-    items: [
-      {
-        id: "id-1",
-        name: "Birth Certificate",
-        type: "single",
-        required: true,
-        status: "received",
-        dateFiledReceived: "2026-07-14",
-      } as SingleItem,
-      {
-        id: "id-2",
-        name: "Social Security Card",
-        type: "single",
-        required: true,
-        status: "received",
-        dateFiledReceived: "2026-07-14",
-      } as SingleItem,
-      {
-        id: "id-3",
-        name: "State ID / Driver's License",
-        type: "single",
-        required: false,
-        status: "outstanding",
-      } as SingleItem,
-      {
-        id: "id-4",
-        name: "Passport",
-        type: "single",
-        required: false,
-        status: "not-needed",
-      } as SingleItem,
-      {
-        id: "id-5",
-        name: "DCFS ID Card",
-        type: "single",
-        required: true,
-        status: "outstanding",
-      } as SingleItem,
-      {
-        id: "id-6",
-        name: "Intake Photo",
-        formCode: "YC-FORM-100.02",
-        type: "single",
-        required: true,
-        status: "received",
-        dateFiledReceived: "2026-07-15",
-      } as SingleItem,
-    ],
-  },
-  {
-    id: "legal",
-    name: "Legal Records",
-    items: [
-      {
-        id: "leg-1",
-        name: "Court Orders",
-        type: "multi",
-        required: true,
-        docs: [
-          {
-            id: "leg-1a",
-            label: "Cook County — Order of Protection 06/2026",
-            status: "received",
-            dateFiledReceived: "2026-07-16",
-          },
-          {
-            id: "leg-1b",
-            label: "Cook County — Temporary Custody 07/2026",
-            status: "received",
-            dateFiledReceived: "2026-07-16",
-          },
-        ],
-      } as MultiItem,
-      {
-        id: "leg-2",
-        name: "DCFS Case Plan",
-        type: "single",
-        required: true,
-        status: "received",
-        dateFiledReceived: "2026-07-16",
-      } as SingleItem,
-      {
-        id: "leg-3",
-        name: "Guardianship Documentation",
-        type: "single",
-        required: false,
-        status: "not-needed",
-      } as SingleItem,
-      {
-        id: "leg-4",
-        name: "Juvenile Justice Records",
-        type: "multi",
-        required: false,
-        docs: [],
-      } as MultiItem,
-      {
-        id: "leg-5",
-        name: "Probation Agreement",
-        type: "single",
-        required: false,
-        status: "not-needed",
-      } as SingleItem,
-    ],
-  },
-  {
-    id: "financial",
-    name: "Financial Records",
-    items: [
-      {
-        id: "fin-1",
-        name: "Medicaid / Insurance Information",
-        type: "single",
-        required: true,
-        status: "received",
-        dateFiledReceived: "2026-07-15",
-      } as SingleItem,
-      {
-        id: "fin-2",
-        name: "SSI / Benefits Documentation",
-        type: "single",
-        required: false,
-        status: "outstanding",
-      } as SingleItem,
-      {
-        id: "fin-3",
-        name: "Financial Aid Records",
-        type: "single",
-        required: false,
-        status: "not-needed",
-      } as SingleItem,
-      {
-        id: "fin-4",
-        name: "Trust Fund Documentation",
-        type: "single",
-        required: false,
-        status: "not-needed",
-      } as SingleItem,
-    ],
-  },
-  {
-    id: "diagrams",
-    name: "Visual Diagrams",
-    items: [
-      {
-        id: "diag-1",
-        name: "Body Map (Intake)",
-        formCode: "YC-FORM-300.01",
-        type: "single",
-        required: true,
-        status: "outstanding",
-      } as SingleItem,
-      {
-        id: "diag-2",
-        name: "Body Map (Discharge)",
-        formCode: "YC-FORM-300.02",
-        type: "single",
-        required: false,
-        status: "not-needed",
-      } as SingleItem,
-      {
-        id: "diag-3",
-        name: "Property Inventory Sheet",
-        formCode: "YC-FORM-300.05",
-        type: "single",
-        required: true,
-        status: "received",
-        dateFiledReceived: "2026-07-15",
-      } as SingleItem,
-    ],
-  },
-  {
-    id: "misc",
-    name: "Miscellaneous",
-    items: [
-      {
-        id: "misc-1",
-        name: "Other Supporting Documents",
-        type: "multi",
-        required: false,
-        docs: [
-          {
-            id: "misc-1a",
-            label: "Previous Placement Summary — 2025",
-            status: "received",
-            dateFiledReceived: "2026-07-18",
-          },
-        ],
-      } as MultiItem,
-    ],
-  },
-];
-
-// ─────────────────────────────────────────────────────────────
-// Helpers
-// ─────────────────────────────────────────────────────────────
-
-function getItemPrimaryStatus(item: ChecklistItem): ItemStatus {
-  if (item.type === "single") return item.status;
-  if (item.type === "bilingual") {
-    if (
-      item.en.status === "received" &&
-      item.es.status === "received"
-    )
-      return "received";
-    if (
-      item.en.status === "not-needed" &&
-      item.es.status === "not-needed"
-    )
-      return "not-needed";
-    return "outstanding";
-  }
-  if (item.type === "multi") {
-    if (item.docs.length === 0) return "outstanding";
-    if (item.docs.every((d) => d.status === "received"))
-      return "received";
-    return "outstanding";
-  }
-  return "outstanding";
-}
-
-function getSectionProgress(section: Section) {
-  let received = 0;
-  let total = 0;
-  let notNeeded = 0;
-  for (const item of section.items) {
-    const s = getItemPrimaryStatus(item);
-    total++;
-    if (s === "received") received++;
-    else if (s === "not-needed") notNeeded++;
-  }
-  return { received, total, notNeeded };
-}
-
-// ─────────────────────────────────────────────────────────────
-// Status Icon + Label
-// ─────────────────────────────────────────────────────────────
-
-function StatusIcon({
-  status,
-  size = 15,
-}: {
-  status: ItemStatus;
-  size?: number;
-}) {
+function StatusBadge({ line }: { line: AdmissionsChecklistLine }) {
+  const status = statusOf(line);
   if (status === "received")
     return (
-      <CheckCircle2
-        size={size}
-        style={{ color: "#145F33", flexShrink: 0 }}
-      />
+      <Badge variant="success" bordered>
+        Received
+      </Badge>
     );
-  if (status === "not-needed")
+  if (status === "not-applicable")
     return (
-      <XCircle
-        size={size}
-        style={{
-          color: "var(--slds-g-color-text-weak)",
-          flexShrink: 0,
-        }}
-      />
+      <Badge variant="neutral" bordered>
+        N/A
+      </Badge>
     );
   return (
-    <MinusCircle
-      size={size}
-      style={{ color: "#b45309", flexShrink: 0 }}
-    />
+    <Badge variant="warning" bordered>
+      Pending
+    </Badge>
   );
 }
 
-function StatusBadge({ status }: { status: ItemStatus }) {
-  const map = {
-    received: {
-      label: "Received",
-      bg: "#f0f9f4",
-      color: "#145F33",
-      border: "#a8d5bc",
-    },
-    outstanding: {
-      label: "Outstanding",
-      bg: "#fffbeb",
-      color: "#92400e",
-      border: "#fcd34d",
-    },
-    "not-needed": {
-      label: "Not Needed",
-      bg: "#f3f4f6",
-      color: "var(--slds-g-color-text-weak)",
-      border: "var(--slds-g-color-border-base-1)",
-    },
+function downloadFolderPdf({
+  section,
+  lines,
+  documents,
+  ownerName,
+}: {
+  section: AdmissionsChecklistSectionDefinition;
+  lines: AdmissionsChecklistLine[];
+  documents: Map<string, YouthDocument>;
+  ownerName: string;
+}) {
+  const rows = section.items.flatMap((item) =>
+    lines
+      .filter((line) => line.itemId === item.id)
+      .map((line, index) => {
+        const document = line.documentId
+          ? documents.get(line.documentId)
+          : undefined;
+        return [
+          `${item.name}${index ? ` #${index + 1}` : ""}`,
+          item.formCodes ? line.language : "—",
+          statusOf(line) === "not-applicable"
+            ? "N/A"
+            : line.received
+              ? "Received"
+              : "Pending",
+          document?.dateFiled || line.dateFiled
+            ? isoToMdy(document?.dateFiled ?? line.dateFiled)
+            : "—",
+          document?.dateExecuted || line.dateExecuted
+            ? isoToMdy(document?.dateExecuted ?? line.dateExecuted)
+            : "—",
+        ];
+      }),
+  );
+  const blob = buildTablePdf({
+    title: section.name,
+    subtitle: `${ownerName} · Admissions Documents Checklist`,
+    note: "US 19679 prototype checklist data.",
+    columns: [
+      "Document",
+      "Version",
+      "Status",
+      "Date Filed",
+      "Date Executed",
+    ],
+    rows,
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${section.id}-checklist.pdf`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function ChecklistRow({
+  item,
+  line,
+  instanceIndex,
+  checklistKey,
+  document,
+  disabled,
+  onUpload,
+  onAddMore,
+}: {
+  item: AdmissionsChecklistItemDefinition;
+  line: AdmissionsChecklistLine;
+  instanceIndex: number;
+  checklistKey: string;
+  document?: YouthDocument;
+  disabled: boolean;
+  onUpload: (
+    item: AdmissionsChecklistItemDefinition,
+    line: AdmissionsChecklistLine,
+  ) => void;
+  onAddMore: (item: AdmissionsChecklistItemDefinition) => void;
+}) {
+  const dateFiled = document?.dateFiled ?? line.dateFiled;
+  const dateExecuted = document?.dateExecuted ?? line.dateExecuted;
+  const bilingual = !!item.formCodes?.Spanish;
+  const formCode = item.formCodes?.[line.language];
+
+  const update = (
+    patch: Parameters<typeof updateChecklistLine>[2],
+    successMessage?: string,
+  ) => {
+    if (!updateChecklistLine(checklistKey, line.id, patch)) {
+      toast.error("The checklist change could not be saved.");
+      return;
+    }
+    if (successMessage) toast.success(successMessage);
   };
-  const s = map[status];
+
   return (
-    <span
-      className="inline-flex items-center rounded-full px-2 py-0.5 whitespace-nowrap"
-      style={{
-        backgroundColor: s.bg,
-        color: s.color,
-        border: `1px solid ${s.border}`,
-        fontSize: "11px",
-        fontWeight: 500,
-      }}
-    >
-      {s.label}
-    </span>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────
-// Mark Received Modal
-// ─────────────────────────────────────────────────────────────
-
-interface MarkReceivedTarget {
-  itemId: string;
-  subId?: string;
-  name: string;
-}
-
-function MarkReceivedModal({
-  target,
-  onClose,
-  onSave,
-}: {
-  target: MarkReceivedTarget;
-  onClose: () => void;
-  onSave: (date: string) => void;
-}) {
-  const [date, setDate] = useState(isoToMdy(TODAY));
-  return (
-    <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle
-            className="text-[15px] font-semibold"
-            style={{
-              color: "var(--slds-g-color-text-default)",
-            }}
-          >
-            Mark as Received
-          </DialogTitle>
-          <DialogDescription
-            className="text-[13px]"
-            style={{ color: "var(--slds-g-color-text-weak)" }}
-          >
-            {target.name}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-1.5 mt-1">
-          <Label
-            htmlFor="mr-date"
-            className="block text-[11px] font-medium"
-            style={{ color: "var(--slds-g-color-text-weak)" }}
-          >
-            DATE FILED / RECEIVED{" "}
-            <span style={{ color: "#c23934" }}>*</span>
-          </Label>
-          <DateInput
-            id="mr-date"
-            value={date}
-            onChange={setDate}
-            placeholder="MM/DD/YYYY"
+    <TableRow>
+      <TableCell wrap className="min-w-64 px-4 py-3">
+        <div className="flex items-start gap-2">
+          <FileText
+            className="mt-0.5 h-4 w-4 shrink-0 text-[var(--slds-g-color-text-weak)]"
+            aria-hidden="true"
           />
-        </div>
-        <DialogFooter className="mt-4">
-          <Button
-            variant="outline"
-            className="rounded-full h-9 text-[13px]"
-            style={{
-              borderColor: "var(--slds-g-color-border-base-1)",
-            }}
-            onClick={onClose}
-          >
-            Cancel
-          </Button>
-          <Button
-            className="rounded-full h-9 text-[13px] text-white"
-            style={{ backgroundColor: "#145F33" }}
-            onClick={() => {
-              if (!date || date.length < 10) {
-                toast.error("Enter a valid date.");
-                return;
-              }
-              onSave(date);
-            }}
-          >
-            Mark Received
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────
-// Add Doc Modal
-// ─────────────────────────────────────────────────────────────
-
-function AddDocModal({
-  itemName,
-  onClose,
-  onSave,
-}: {
-  itemName: string;
-  onClose: () => void;
-  onSave: (label: string, date: string) => void;
-}) {
-  const [label, setLabel] = useState("");
-  const [date, setDate] = useState(isoToMdy(TODAY));
-  return (
-    <Dialog open onOpenChange={onClose}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle
-            className="text-[15px] font-semibold"
-            style={{
-              color: "var(--slds-g-color-text-default)",
-            }}
-          >
-            Add Document
-          </DialogTitle>
-          <DialogDescription
-            className="text-[13px]"
-            style={{ color: "var(--slds-g-color-text-weak)" }}
-          >
-            {itemName}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-3 mt-1">
-          <div className="space-y-1.5">
-            <Label
-              htmlFor="ad-label"
-              className="block text-[11px] font-medium"
-              style={{ color: "var(--slds-g-color-text-weak)" }}
-            >
-              DESCRIPTION{" "}
-              <span style={{ color: "#c23934" }}>*</span>
-            </Label>
-            <input
-              id="ad-label"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              placeholder="e.g., Lurie Children's — 2024"
-              className="w-full h-9 rounded-md px-3 text-[13px]"
-              style={{
-                border:
-                  "1px solid var(--slds-g-color-border-base-1)",
-                outline: "none",
-              }}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label
-              htmlFor="ad-date"
-              className="block text-[11px] font-medium"
-              style={{ color: "var(--slds-g-color-text-weak)" }}
-            >
-              DATE FILED / RECEIVED{" "}
-              <span style={{ color: "#c23934" }}>*</span>
-            </Label>
-            <DateInput
-              id="ad-date"
-              value={date}
-              onChange={setDate}
-              placeholder="MM/DD/YYYY"
-            />
-          </div>
-        </div>
-        <DialogFooter className="mt-4">
-          <Button
-            variant="outline"
-            className="rounded-full h-9 text-[13px]"
-            style={{
-              borderColor: "var(--slds-g-color-border-base-1)",
-            }}
-            onClick={onClose}
-          >
-            Cancel
-          </Button>
-          <Button
-            className="rounded-full h-9 text-[13px] text-white"
-            style={{ backgroundColor: "#145F33" }}
-            onClick={() => {
-              if (!label.trim()) {
-                toast.error("Enter a description.");
-                return;
-              }
-              if (!date || date.length < 10) {
-                toast.error("Enter a valid date.");
-                return;
-              }
-              onSave(label.trim(), date);
-            }}
-          >
-            Add Document
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────
-// Row components
-// ─────────────────────────────────────────────────────────────
-
-const ROW_BORDER =
-  "1px solid var(--slds-g-color-border-base-1)";
-const SUB_BG = "var(--slds-g-color-background-alt)";
-
-function SingleRow({
-  item,
-  onMarkReceived,
-  onToggleNotNeeded,
-}: {
-  item: SingleItem;
-  onMarkReceived: (t: MarkReceivedTarget) => void;
-  onToggleNotNeeded: (id: string) => void;
-}) {
-  return (
-    <tr style={{ borderBottom: ROW_BORDER }}>
-      <td className="px-3 py-2">
-        <div className="flex items-center gap-2">
-          <StatusIcon status={item.status} />
-          <span
-            className="text-[13px] font-medium"
-            style={{
-              color: "var(--slds-g-color-text-default)",
-            }}
-          >
-            {item.name}
-          </span>
-          {item.formCode && (
-            <span
-              className="text-[11px]"
-              style={{ color: "var(--slds-g-color-text-weak)" }}
-            >
-              {item.formCode}
-            </span>
-          )}
-          {item.required && (
-            <span
-              style={{
-                color: "#c23934",
-                fontSize: "12px",
-                fontWeight: 700,
-              }}
-            >
-              *
-            </span>
-          )}
-        </div>
-      </td>
-      <td className="px-3 py-2 whitespace-nowrap">
-        <span
-          className="text-[11px]"
-          style={{ color: "var(--slds-g-color-text-weak)" }}
-        >
-          {item.dateFiledReceived
-            ? isoToMdy(item.dateFiledReceived)
-            : "—"}
-        </span>
-      </td>
-      <td className="px-3 py-2">
-        <StatusBadge status={item.status} />
-      </td>
-      <td className="px-3 py-2">
-        <div className="flex items-center gap-1">
-          {item.status !== "received" &&
-            item.status !== "not-needed" && (
-              <button
-                onClick={() =>
-                  onMarkReceived({
-                    itemId: item.id,
-                    name: item.name,
-                  })
-                }
-                className="inline-flex items-center rounded-full h-6 px-2.5 border transition-colors hover:bg-gray-50 text-[11px]"
-                style={{
-                  borderColor:
-                    "var(--slds-g-color-border-base-1)",
-                  color: "var(--slds-g-color-text-default)",
-                }}
-              >
-                Received
-              </button>
-            )}
-          {item.status !== "not-needed" ? (
-            <button
-              onClick={() => onToggleNotNeeded(item.id)}
-              className="inline-flex items-center rounded-full h-6 px-2.5 border transition-colors hover:bg-gray-50 text-[11px]"
-              style={{
-                borderColor:
-                  "var(--slds-g-color-border-base-1)",
-                color: "var(--slds-g-color-text-weak)",
-              }}
-            >
-              N/A
-            </button>
-          ) : (
-            <button
-              onClick={() => onToggleNotNeeded(item.id)}
-              className="inline-flex items-center gap-1 rounded-full h-6 px-2.5 border transition-colors hover:bg-gray-50 text-[11px]"
-              style={{
-                borderColor:
-                  "var(--slds-g-color-border-base-1)",
-                color: "var(--slds-g-color-text-weak)",
-              }}
-            >
-              <RotateCcw size={10} /> Restore
-            </button>
-          )}
-        </div>
-      </td>
-    </tr>
-  );
-}
-
-function BilingualRow({
-  item,
-  onMarkReceived,
-  onToggleNotNeeded,
-}: {
-  item: BilingualItem;
-  onMarkReceived: (t: MarkReceivedTarget) => void;
-  onToggleNotNeeded: (id: string) => void;
-}) {
-  const overall = getItemPrimaryStatus(item);
-  const displayDate =
-    item.en.dateFiledReceived || item.es.dateFiledReceived;
-  const formCodeDisplay = [item.formCode, item.formCodeEs]
-    .filter(Boolean)
-    .join(" / ");
-  return (
-    <tr style={{ borderBottom: ROW_BORDER }}>
-      <td className="px-3 py-2">
-        <div className="flex items-center gap-2 flex-wrap">
-          <StatusIcon status={overall} />
-          <span
-            className="text-[13px] font-medium"
-            style={{
-              color: "var(--slds-g-color-text-default)",
-            }}
-          >
-            {item.name}
-          </span>
-          {item.required && (
-            <span
-              style={{
-                color: "#c23934",
-                fontSize: "12px",
-                fontWeight: 700,
-              }}
-            >
-              *
-            </span>
-          )}
-          <span
-            className="text-[10px] font-medium px-1.5 py-0.5 rounded-full"
-            style={{
-              background: "#eff6ff",
-              color: "#1d4ed8",
-              border: "1px solid #bfdbfe",
-            }}
-          >
-            EN / ES
-          </span>
-          {formCodeDisplay && (
-            <span
-              className="text-[11px]"
-              style={{ color: "var(--slds-g-color-text-weak)" }}
-            >
-              {formCodeDisplay}
-            </span>
-          )}
-        </div>
-      </td>
-      <td className="px-3 py-2 whitespace-nowrap">
-        <span
-          className="text-[11px]"
-          style={{ color: "var(--slds-g-color-text-weak)" }}
-        >
-          {displayDate ? isoToMdy(displayDate) : "—"}
-        </span>
-      </td>
-      <td className="px-3 py-2">
-        <StatusBadge status={overall} />
-      </td>
-      <td className="px-3 py-2">
-        <div className="flex items-center gap-1">
-          {overall !== "received" &&
-            overall !== "not-needed" && (
-              <button
-                onClick={() =>
-                  onMarkReceived({
-                    itemId: item.id,
-                    name: item.name,
-                  })
-                }
-                className="inline-flex items-center rounded-full h-6 px-2.5 border transition-colors hover:bg-gray-50 text-[11px]"
-                style={{
-                  borderColor:
-                    "var(--slds-g-color-border-base-1)",
-                  color: "var(--slds-g-color-text-default)",
-                }}
-              >
-                Received
-              </button>
-            )}
-          {overall !== "not-needed" ? (
-            <button
-              onClick={() => onToggleNotNeeded(item.id)}
-              className="inline-flex items-center rounded-full h-6 px-2.5 border transition-colors hover:bg-gray-50 text-[11px]"
-              style={{
-                borderColor:
-                  "var(--slds-g-color-border-base-1)",
-                color: "var(--slds-g-color-text-weak)",
-              }}
-            >
-              N/A
-            </button>
-          ) : (
-            <button
-              onClick={() => onToggleNotNeeded(item.id)}
-              className="inline-flex items-center gap-1 rounded-full h-6 px-2.5 border transition-colors hover:bg-gray-50 text-[11px]"
-              style={{
-                borderColor:
-                  "var(--slds-g-color-border-base-1)",
-                color: "var(--slds-g-color-text-weak)",
-              }}
-            >
-              <RotateCcw size={10} /> Restore
-            </button>
-          )}
-        </div>
-      </td>
-    </tr>
-  );
-}
-
-function MultiRow({
-  item,
-  onMarkReceived,
-  onAddDoc,
-}: {
-  item: MultiItem;
-  onMarkReceived: (t: MarkReceivedTarget) => void;
-  onAddDoc: (id: string) => void;
-}) {
-  const [expanded, setExpanded] = useState(
-    item.docs.some((d) => d.status === "outstanding"),
-  );
-  const overall = getItemPrimaryStatus(item);
-  const rcv = item.docs.filter(
-    (d) => d.status === "received",
-  ).length;
-  return (
-    <>
-      <tr
-        style={{
-          borderBottom:
-            expanded && item.docs.length > 0
-              ? "none"
-              : ROW_BORDER,
-        }}
-      >
-        <td className="px-3 py-2">
-          <div className="flex items-center gap-2">
-            <StatusIcon status={overall} />
-            <span
-              className="text-[13px] font-medium"
-              style={{
-                color: "var(--slds-g-color-text-default)",
-              }}
-            >
+          <div className="min-w-0">
+            <div className="slds-text-4 font-medium text-[var(--slds-g-color-text-default)]">
               {item.name}
-            </span>
-            {item.required && (
-              <span
-                style={{
-                  color: "#c23934",
-                  fontSize: "12px",
-                  fontWeight: 700,
-                }}
-              >
-                *
-              </span>
-            )}
-            {item.docs.length > 0 && (
-              <span
-                className="text-[11px] px-1.5 py-0.5 rounded-full"
-                style={{
-                  background: SUB_BG,
-                  color: "var(--slds-g-color-text-weak)",
-                  border: ROW_BORDER,
-                }}
-              >
-                {rcv}/{item.docs.length}
-              </span>
+              {instanceIndex > 0 ? ` #${instanceIndex + 1}` : ""}
+              {item.required && (
+                <span className="ml-1 text-destructive" aria-label="Required">
+                  *
+                </span>
+              )}
+            </div>
+            {formCode && !item.name.startsWith(formCode) && (
+              <div className="mt-0.5 slds-text-2 text-[var(--slds-g-color-text-weak)]">
+                {formCode}
+              </div>
             )}
           </div>
-        </td>
-        <td className="px-3 py-2">
-          <span
-            className="text-[11px]"
-            style={{ color: "var(--slds-g-color-text-weak)" }}
+        </div>
+      </TableCell>
+      <TableCell className="min-w-32 px-4 py-3">
+        {bilingual ? (
+          <Select
+            value={line.language}
+            disabled={disabled || line.notApplicable}
+            onValueChange={(language) =>
+              update({
+                language: language as AdmissionsChecklistLine["language"],
+              })
+            }
           >
+            <SelectTrigger
+              size="sm"
+              aria-label={`Version for ${item.name}`}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="English">English</SelectItem>
+              <SelectItem value="Spanish">Spanish</SelectItem>
+            </SelectContent>
+          </Select>
+        ) : (
+          <span className="slds-text-3 text-[var(--slds-g-color-text-weak)]">
             —
           </span>
-        </td>
-        <td className="px-3 py-2">
-          <StatusBadge status={overall} />
-        </td>
-        <td className="px-3 py-2">
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => onAddDoc(item.id)}
-              className="inline-flex items-center gap-1 rounded-full h-6 px-2.5 border transition-colors hover:bg-gray-50 text-[11px]"
-              style={{
-                borderColor:
-                  "var(--slds-g-color-border-base-1)",
-                color: "#0176d3",
-              }}
-            >
-              <Plus size={11} /> Add
-            </button>
-            {item.docs.length > 0 && (
-              <button
-                onClick={() => setExpanded((v) => !v)}
-                className="inline-flex items-center gap-0.5 rounded-full h-6 px-2 border transition-colors hover:bg-gray-50 text-[11px]"
-                style={{
-                  borderColor:
-                    "var(--slds-g-color-border-base-1)",
-                  color: "var(--slds-g-color-text-weak)",
-                }}
-              >
-                {expanded ? (
-                  <ChevronDown size={11} />
-                ) : (
-                  <ChevronRight size={11} />
-                )}
-                {item.docs.length}
-              </button>
-            )}
-          </div>
-        </td>
-      </tr>
-      {expanded &&
-        item.docs.map((doc) => (
-          <tr
-            key={doc.id}
-            style={{
-              borderBottom: ROW_BORDER,
-              background: SUB_BG,
-            }}
+        )}
+      </TableCell>
+      <TableCell className="px-4 py-3">
+        <div className="flex items-center gap-2">
+          <Checkbox
+            checked={line.received}
+            disabled={disabled || line.notApplicable}
+            aria-label={`Received ${item.name}${instanceIndex ? ` ${instanceIndex + 1}` : ""}`}
+            onCheckedChange={(checked) =>
+              update({ received: checked === true })
+            }
+          />
+          <span className="slds-text-3 text-[var(--slds-g-color-text-default)]">
+            Received
+          </span>
+        </div>
+      </TableCell>
+      <TableCell className="px-4 py-3 slds-text-3 text-[var(--slds-g-color-text-weak)]">
+        {dateFiled ? isoToMdy(dateFiled) : "—"}
+      </TableCell>
+      <TableCell className="px-4 py-3 slds-text-3 text-[var(--slds-g-color-text-weak)]">
+        {dateExecuted ? isoToMdy(dateExecuted) : "—"}
+      </TableCell>
+      <TableCell className="px-4 py-3">
+        <StatusBadge line={line} />
+      </TableCell>
+      <TableCell className="min-w-56 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={disabled || line.notApplicable}
+            onClick={() => onUpload(item, line)}
           >
-            <td className="px-3 py-1.5 pl-9">
-              <div className="flex items-center gap-2">
-                <StatusIcon status={doc.status} size={13} />
-                <span
-                  className="text-[12px]"
-                  style={{
-                    color: "var(--slds-g-color-text-default)",
-                  }}
-                >
-                  {doc.label}
-                </span>
-              </div>
-            </td>
-            <td className="px-3 py-1.5 whitespace-nowrap">
-              <span
-                className="text-[11px]"
-                style={{
-                  color: "var(--slds-g-color-text-weak)",
-                }}
-              >
-                {doc.dateFiledReceived
-                  ? isoToMdy(doc.dateFiledReceived)
-                  : "—"}
-              </span>
-            </td>
-            <td className="px-3 py-1.5">
-              <StatusBadge status={doc.status} />
-            </td>
-            <td className="px-3 py-1.5">
-              {doc.status !== "received" && (
-                <button
-                  onClick={() =>
-                    onMarkReceived({
-                      itemId: item.id,
-                      subId: doc.id,
-                      name: `${item.name} — ${doc.label}`,
-                    })
-                  }
-                  className="inline-flex items-center rounded-full h-6 px-2.5 border transition-colors hover:bg-white text-[11px]"
-                  style={{
-                    borderColor:
-                      "var(--slds-g-color-border-base-1)",
-                    color: "var(--slds-g-color-text-default)",
-                  }}
-                >
-                  Received
-                </button>
-              )}
-            </td>
-          </tr>
-        ))}
-    </>
+            <Upload aria-hidden="true" />
+            {line.documentId ? "Upload Another" : "Upload"}
+          </Button>
+          <Button
+            size="xs"
+            variant="ghost"
+            disabled={disabled}
+            onClick={() =>
+              update(
+                { notApplicable: !line.notApplicable },
+                line.notApplicable
+                  ? "Checklist item restored."
+                  : "Checklist item marked N/A.",
+              )
+            }
+          >
+            {line.notApplicable ? "Restore" : "N/A"}
+          </Button>
+          {item.repeatable && instanceIndex === 0 && (
+            <Button
+              size="xs"
+              variant="ghost"
+              disabled={disabled}
+              onClick={() => onAddMore(item)}
+            >
+              <Plus aria-hidden="true" />
+              Add more
+            </Button>
+          )}
+        </div>
+      </TableCell>
+    </TableRow>
   );
 }
 
-// ─────────────────────────────────────────────────────────────
-// Section Accordion
-// ─────────────────────────────────────────────────────────────
-
-function SectionAccordion({
+function FolderAccordion({
   section,
-  defaultOpen,
-  onMarkReceived,
-  onToggleNotNeeded,
-  onAddDoc,
+  lines,
+  documents,
+  checklistKey,
+  ownerName,
+  disabled,
+  onUpload,
+  onAddMore,
 }: {
-  section: Section;
-  defaultOpen: boolean;
-  onMarkReceived: (t: MarkReceivedTarget) => void;
-  onToggleNotNeeded: (id: string) => void;
-  onAddDoc: (id: string) => void;
+  section: AdmissionsChecklistSectionDefinition;
+  lines: AdmissionsChecklistLine[];
+  documents: Map<string, YouthDocument>;
+  checklistKey: string;
+  ownerName: string;
+  disabled: boolean;
+  onUpload: (
+    item: AdmissionsChecklistItemDefinition,
+    line: AdmissionsChecklistLine,
+  ) => void;
+  onAddMore: (item: AdmissionsChecklistItemDefinition) => void;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
-  const prog = getSectionProgress(section);
-  const pct =
-    prog.total > 0
-      ? Math.round((prog.received / prog.total) * 100)
-      : 0;
+  const sectionLines = lines.filter((line) =>
+    section.items.some((item) => item.id === line.itemId),
+  );
+  const received = sectionLines.filter((line) => line.received).length;
 
   return (
-    <div
-      className="overflow-hidden"
-      style={{
-        border: ROW_BORDER,
-        borderRadius: "var(--slds-c-card-radius-border)",
-        background: "var(--slds-g-color-background-base)",
-      }}
+    <AccordionItem
+      value={section.id}
+      className="overflow-hidden rounded-[var(--slds-c-card-radius-border)] border border-border bg-card"
     >
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-gray-50"
-        style={{
-          background: open
-            ? SUB_BG
-            : "var(--slds-g-color-background-base)",
-          borderBottom: open ? ROW_BORDER : "none",
-        }}
-        aria-expanded={open}
-      >
-        {open ? (
-          <ChevronDown
-            size={14}
-            style={{
-              color: "var(--slds-g-color-text-weak)",
-              flexShrink: 0,
-            }}
-          />
-        ) : (
-          <ChevronRight
-            size={14}
-            style={{
-              color: "var(--slds-g-color-text-weak)",
-              flexShrink: 0,
-            }}
-          />
-        )}
-        <span
-          className="text-[13px] font-semibold flex-1"
-          style={{ color: "var(--slds-g-color-text-default)" }}
+      <div className="flex items-center gap-2 bg-[var(--slds-g-color-background-alt)] pr-3">
+        <AccordionTrigger className="min-w-0 flex-1 px-3 py-2.5 hover:no-underline [&>svg]:order-first">
+          <span className="flex min-w-0 flex-1 items-center justify-between gap-3">
+            <span className="truncate slds-text-4 font-semibold">
+              {section.name}
+            </span>
+            <span className="shrink-0 slds-text-2 font-normal text-[var(--slds-g-color-text-weak)]">
+              {received}/{sectionLines.length} received
+            </span>
+          </span>
+        </AccordionTrigger>
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={sectionLines.length === 0}
+          onClick={(event) => {
+            event.stopPropagation();
+            const completeSection =
+              ADMISSIONS_CHECKLIST_SECTIONS.find(
+                (candidate) => candidate.id === section.id,
+              ) ?? section;
+            downloadFolderPdf({
+              section: completeSection,
+              lines,
+              documents,
+              ownerName,
+            });
+          }}
         >
-          {section.name}
-        </span>
-        <div className="flex items-center gap-2.5 ml-auto">
-          <div className="hidden sm:flex items-center gap-1.5">
-            <div
-              className="w-20 h-1.5 rounded-full overflow-hidden"
-              style={{
-                background: "var(--slds-g-color-neutral-95)",
-              }}
-            >
-              <div
-                className="h-full rounded-full"
-                style={{
-                  width: `${pct}%`,
-                  background:
-                    pct === 100 ? "#145F33" : "#f59e0b",
-                }}
-              />
-            </div>
-            <span
-              className="text-[11px] whitespace-nowrap"
-              style={{ color: "var(--slds-g-color-text-weak)" }}
-            >
-              {prog.received}/{prog.total}
-            </span>
-          </div>
-          {prog.notNeeded > 0 && (
-            <span
-              className="text-[11px]"
-              style={{ color: "var(--slds-g-color-text-weak)" }}
-            >
-              {prog.notNeeded} N/A
-            </span>
-          )}
-          {pct === 100 && (
-            <CheckCircle2
-              size={14}
-              style={{ color: "#145F33" }}
-            />
-          )}
-        </div>
-      </button>
-      {open && (
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr
-                style={{
-                  borderTop: ROW_BORDER,
-                  backgroundColor: SUB_BG,
-                }}
-              >
-                <th
-                  className="px-3 py-2 text-left text-[11px] font-semibold"
-                  style={{
-                    color: "var(--slds-g-color-text-weak)",
-                  }}
+          <Download aria-hidden="true" />
+          PDF
+        </Button>
+      </div>
+      <AccordionContent className="p-0">
+        <Table className="min-w-[1040px]">
+          <TableHeader>
+            <TableRow hoverable={false}>
+              <TableHead variant="slds">Document</TableHead>
+              <TableHead variant="slds">Version</TableHead>
+              <TableHead variant="slds">Received</TableHead>
+              <TableHead variant="slds">Date Filed</TableHead>
+              <TableHead variant="slds">
+                Date Executed/Completed
+              </TableHead>
+              <TableHead variant="slds">Status</TableHead>
+              <TableHead variant="slds">Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {section.items.length === 0 ? (
+              <TableRow hoverable={false}>
+                <TableCell
+                  colSpan={7}
+                  className="px-4 py-6 text-center slds-text-3 text-[var(--slds-g-color-text-weak)]"
                 >
-                  Document
-                </th>
-                <th
-                  className="px-3 py-2 text-left text-[11px] font-semibold whitespace-nowrap w-36"
-                  style={{
-                    color: "var(--slds-g-color-text-weak)",
-                  }}
-                >
-                  Date Received / Executed
-                </th>
-                <th
-                  className="px-3 py-2 text-left text-[11px] font-semibold w-24"
-                  style={{
-                    color: "var(--slds-g-color-text-weak)",
-                  }}
-                >
-                  Status
-                </th>
-                <th
-                  className="px-3 py-2 text-left text-[11px] font-semibold w-36"
-                  style={{
-                    color: "var(--slds-g-color-text-weak)",
-                  }}
-                >
-                  Action
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {section.items.map((item) => {
-                if (item.type === "single")
-                  return (
-                    <SingleRow
-                      key={item.id}
+                  No checklist documents are configured for this folder.
+                </TableCell>
+              </TableRow>
+            ) : (
+              section.items.flatMap((item) =>
+                lines
+                  .filter((line) => line.itemId === item.id)
+                  .map((line, index) => (
+                    <ChecklistRow
+                      key={line.id}
                       item={item}
-                      onMarkReceived={onMarkReceived}
-                      onToggleNotNeeded={onToggleNotNeeded}
+                      line={line}
+                      instanceIndex={index}
+                      checklistKey={checklistKey}
+                      document={
+                        line.documentId
+                          ? documents.get(line.documentId)
+                          : undefined
+                      }
+                      disabled={disabled}
+                      onUpload={onUpload}
+                      onAddMore={onAddMore}
                     />
-                  );
-                if (item.type === "bilingual")
-                  return (
-                    <BilingualRow
-                      key={item.id}
-                      item={item}
-                      onMarkReceived={onMarkReceived}
-                      onToggleNotNeeded={onToggleNotNeeded}
-                    />
-                  );
-                if (item.type === "multi")
-                  return (
-                    <MultiRow
-                      key={item.id}
-                      item={item}
-                      onMarkReceived={onMarkReceived}
-                      onAddDoc={onAddDoc}
-                    />
-                  );
-                return null;
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+                  )),
+              )
+            )}
+          </TableBody>
+        </Table>
+      </AccordionContent>
+    </AccordionItem>
   );
 }
-
-// ─────────────────────────────────────────────────────────────
-// Main Panel (exported)
-// ─────────────────────────────────────────────────────────────
 
 function ROIAccordion({
   scope,
@@ -1531,31 +436,24 @@ function ROIAccordion({
   recordCount: number;
 }) {
   return (
-    <Accordion type="single" collapsible>
-      <AccordionItem
-        value="releases-of-information"
-        className="overflow-hidden border-b-0"
-        style={{
-          border: ROW_BORDER,
-          borderRadius: "var(--slds-c-card-radius-border)",
-          background: "var(--slds-g-color-background-base)",
-        }}
-      >
-        <AccordionTrigger className="px-3 py-2.5 text-left transition-colors hover:no-underline data-[state=open]:border-b data-[state=open]:bg-[var(--slds-g-color-background-alt)] [&>svg]:order-first">
-          <span className="flex flex-1 items-center justify-between gap-3">
-            <span className="text-[13px] font-semibold text-[var(--slds-g-color-text-default)]">
-              Releases of Information
-            </span>
-            <span className="text-[11px] font-normal whitespace-nowrap text-[var(--slds-g-color-text-weak)]">
-              {recordCount} records
-            </span>
+    <AccordionItem
+      value="releases-of-information"
+      className="overflow-hidden rounded-[var(--slds-c-card-radius-border)] border border-border bg-card"
+    >
+      <AccordionTrigger className="px-3 py-2.5 text-left hover:no-underline [&>svg]:order-first">
+        <span className="flex flex-1 items-center justify-between gap-3">
+          <span className="slds-text-4 font-semibold">
+            Releases of Information
           </span>
-        </AccordionTrigger>
-        <AccordionContent className="p-3">
-          <ROITrackingSection scope={scope} />
-        </AccordionContent>
-      </AccordionItem>
-    </Accordion>
+          <span className="slds-text-2 font-normal text-[var(--slds-g-color-text-weak)]">
+            {recordCount} records
+          </span>
+        </span>
+      </AccordionTrigger>
+      <AccordionContent className="border-t border-border p-3">
+        <ROITrackingSection scope={scope} />
+      </AccordionContent>
+    </AccordionItem>
   );
 }
 
@@ -1564,469 +462,266 @@ export function DocumentsChecklistPanel({
 }: {
   scope: DocumentOwnerScope | null;
 }) {
-  const [sections, setSections] =
-    useState<Section[]>(INITIAL_SECTIONS);
+  const checklist = useAdmissionsDocumentChecklist(scope);
+  const youthDocuments = useYouthDocuments(scope);
   const roiRecords = useROIRecords(scope);
   const [search, setSearch] = useState("");
-  const [filterStatus, setFilterStatus] = useState<
-    "all" | ItemStatus
-  >("all");
-  const [markTarget, setMarkTarget] =
-    useState<MarkReceivedTarget | null>(null);
-  const [addDocTarget, setAddDocTarget] = useState<{
-    itemId: string;
-    sectionId: string;
-    itemName: string;
+  const [filter, setFilter] = useState<StatusFilter>("all");
+  const [uploadTarget, setUploadTarget] = useState<{
+    item: AdmissionsChecklistItemDefinition;
+    line: AdmissionsChecklistLine;
   } | null>(null);
 
+  const documentMap = useMemo(
+    () =>
+      new Map(
+        youthDocuments.documents.map((document) => [
+          document.id,
+          document,
+        ]),
+      ),
+    [youthDocuments.documents],
+  );
+
   const stats = useMemo(() => {
-    let total = 0,
-      received = 0,
-      outstanding = 0,
-      notNeeded = 0;
-    for (const s of sections)
-      for (const item of s.items) {
-        total++;
-        const st = getItemPrimaryStatus(item);
-        if (st === "received") received++;
-        else if (st === "outstanding") outstanding++;
-        else notNeeded++;
-      }
-    return { total, received, outstanding, notNeeded };
-  }, [sections]);
+    const received = checklist.lines.filter((line) => line.received).length;
+    const notApplicable = checklist.lines.filter(
+      (line) => line.notApplicable,
+    ).length;
+    return {
+      total: checklist.lines.length,
+      received,
+      notApplicable,
+      pending: checklist.lines.length - received - notApplicable,
+    };
+  }, [checklist.lines]);
 
-  const filteredSections = useMemo(() => {
-    const q = search.toLowerCase().trim();
-    return sections
-      .map((s) => ({
-        ...s,
-        items: s.items.filter(
-          (item) =>
-            (!q || item.name.toLowerCase().includes(q)) &&
-            (filterStatus === "all" ||
-              getItemPrimaryStatus(item) === filterStatus),
-        ),
-      }))
-      .filter((s) => s.items.length > 0);
-  }, [sections, search, filterStatus]);
-
-  // ── Mutation helpers ──────────────────────────────────────
-
-  function updateSections(fn: (prev: Section[]) => Section[]) {
-    setSections(fn);
-  }
-
-  function findSectionId(itemId: string) {
-    return (
-      sections.find((s) => s.items.some((i) => i.id === itemId))
-        ?.id ?? ""
-    );
-  }
-
-  function handleMarkReceivedSave(date: string) {
-    if (!markTarget) return;
-    const { itemId, subId } = markTarget;
-    const sectionId = findSectionId(itemId);
-    const isoDate = mdyToIso(date);
-    updateSections((prev) =>
-      prev.map((s) =>
-        s.id !== sectionId
-          ? s
-          : {
-              ...s,
-              items: s.items.map((item) => {
-                if (item.id !== itemId) return item;
-                if (item.type === "single")
-                  return {
-                    ...item,
-                    status: "received" as ItemStatus,
-                    dateFiledReceived: isoDate,
-                  };
-                if (item.type === "bilingual")
-                  return {
-                    ...item,
-                    en: {
-                      status: "received" as ItemStatus,
-                      dateFiledReceived: isoDate,
-                    },
-                    es: {
-                      status: "received" as ItemStatus,
-                      dateFiledReceived: isoDate,
-                    },
-                  };
-                if (item.type === "multi" && subId)
-                  return {
-                    ...item,
-                    docs: item.docs.map((d) =>
-                      d.id !== subId
-                        ? d
-                        : {
-                            ...d,
-                            status: "received" as ItemStatus,
-                            dateFiledReceived: isoDate,
-                          },
-                    ),
-                  };
-                return item;
-              }),
-            },
-      ),
-    );
-    toast.success("Marked as received.");
-    setMarkTarget(null);
-  }
-
-  function handleToggleNotNeeded(itemId: string) {
-    const sectionId = findSectionId(itemId);
-    updateSections((prev) =>
-      prev.map((s) =>
-        s.id !== sectionId
-          ? s
-          : {
-              ...s,
-              items: s.items.map((item) => {
-                if (item.id !== itemId) return item;
-                if (item.type === "single")
-                  return {
-                    ...item,
-                    status: (item.status === "not-needed"
-                      ? "outstanding"
-                      : "not-needed") as ItemStatus,
-                  };
-                if (item.type === "bilingual") {
-                  const allNotNeeded =
-                    item.en.status === "not-needed" &&
-                    item.es.status === "not-needed";
-                  const newStatus = (
-                    allNotNeeded ? "outstanding" : "not-needed"
-                  ) as ItemStatus;
-                  return {
-                    ...item,
-                    en: { ...item.en, status: newStatus },
-                    es: { ...item.es, status: newStatus },
-                  };
-                }
-                return item;
-              }),
-            },
-      ),
-    );
-  }
-
-  function handleAddDoc(itemId: string) {
-    const sec = sections.find((s) =>
-      s.items.some((i) => i.id === itemId),
-    );
-    const item = sec?.items.find((i) => i.id === itemId);
-    if (sec && item)
-      setAddDocTarget({
-        itemId,
-        sectionId: sec.id,
-        itemName: item.name,
+  const visibleSections = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return ADMISSIONS_CHECKLIST_SECTIONS.filter((section) => {
+      if (section.roi)
+        return (
+          filter === "all" &&
+          (!query || section.name.toLowerCase().includes(query))
+        );
+      if (section.items.length === 0)
+        return (
+          filter === "all" &&
+          (!query || section.name.toLowerCase().includes(query))
+        );
+      return section.items.some((item) => {
+        const matchesSearch =
+          !query ||
+          item.name.toLowerCase().includes(query) ||
+          Object.values(item.formCodes ?? {}).some((code) =>
+            code.toLowerCase().includes(query),
+          );
+        const itemLines = checklist.lines.filter(
+          (line) => line.itemId === item.id,
+        );
+        return (
+          matchesSearch &&
+          (filter === "all" ||
+            itemLines.some((line) => statusOf(line) === filter))
+        );
       });
-  }
-
-  function handleAddDocSave(label: string, date: string) {
-    if (!addDocTarget) return;
-    const { itemId, sectionId } = addDocTarget;
-    const isoDate = mdyToIso(date);
-    updateSections((prev) =>
-      prev.map((s) =>
-        s.id !== sectionId
-          ? s
-          : {
-              ...s,
-              items: s.items.map((item) =>
-                item.id !== itemId || item.type !== "multi"
-                  ? item
-                  : {
-                      ...item,
-                      docs: [
-                        ...item.docs,
-                        {
-                          id: `${itemId}-${Date.now()}`,
-                          label,
-                          status: "received" as ItemStatus,
-                          dateFiledReceived: isoDate,
-                        },
-                      ],
-                    },
-              ),
-            },
-      ),
+    }).map((section) =>
+      section.roi || (!search.trim() && filter === "all")
+        ? section
+        : {
+            ...section,
+            items: section.items.filter((item) => {
+              const query = search.trim().toLowerCase();
+              const matchesSearch =
+                !query ||
+                item.name.toLowerCase().includes(query) ||
+                Object.values(item.formCodes ?? {}).some((code) =>
+                  code.toLowerCase().includes(query),
+                );
+              return (
+                matchesSearch &&
+                (filter === "all" ||
+                  checklist.lines
+                    .filter((line) => line.itemId === item.id)
+                    .some((line) => statusOf(line) === filter))
+              );
+            }),
+          },
     );
-    toast.success("Document added.");
-    setAddDocTarget(null);
-  }
+  }, [checklist.lines, filter, search]);
 
-  const overallPct =
-    stats.total > 0
-      ? Math.round((stats.received / stats.total) * 100)
-      : 0;
+  const ownerName = scope
+    ? scopeDisplayName(scope)
+    : "Unresolved Admissions record";
+  const disabled = !scope || checklist.failed || !checklist.key;
+
+  const handleAddMore = (item: AdmissionsChecklistItemDefinition) => {
+    if (!addChecklistLine(checklist.key, item.id))
+      toast.error("A new checklist line could not be added.");
+    else toast.success(`Another ${item.name} line was added.`);
+  };
 
   return (
     <div className="space-y-4 px-4">
-      {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3
-            className="text-[15px] font-semibold"
-            style={{
-              color: "var(--slds-g-color-text-default)",
-            }}
-          >
+          <h3 className="slds-text-6 font-semibold text-[var(--slds-g-color-text-default)]">
             Documents Checklist
           </h3>
+          <p className="mt-0.5 slds-text-3 text-[var(--slds-g-color-text-weak)]">
+            Complete documents in any order. Checklist updates do not change
+            the Admissions stage.
+          </p>
         </div>
       </div>
 
-      {/* Summary bar */}
-      <div
-        className="rounded-lg p-3 flex items-center gap-4 flex-wrap"
-        style={{
-          border: ROW_BORDER,
-          background: "var(--slds-g-color-background-base)",
-        }}
-      >
-        <div className="flex items-center gap-2 flex-1 min-w-36">
-          <div
-            className="flex-1 h-1.5 rounded-full overflow-hidden"
-            style={{
-              background: "var(--slds-g-color-neutral-95)",
-            }}
-          >
-            <div
-              className="h-full rounded-full transition-all duration-500"
-              style={{
-                width: `${overallPct}%`,
-                background:
-                  overallPct === 100 ? "#145F33" : "#f59e0b",
-              }}
-            />
-          </div>
-          <span
-            className="text-[12px] font-semibold whitespace-nowrap"
-            style={{
-              color: "var(--slds-g-color-text-default)",
-            }}
-          >
-            {overallPct}%
-          </span>
-        </div>
-        <div className="flex items-center gap-4">
+      <Card variant="section">
+        <CardContent size="sm" className="flex flex-wrap items-center gap-5">
           {[
-            {
-              label: "Total",
-              value: stats.total,
-              color: "var(--slds-g-color-text-default)",
-            },
-            {
-              label: "Received",
-              value: stats.received,
-              color: "#145F33",
-            },
-            {
-              label: "Outstanding",
-              value: stats.outstanding,
-              color: "#b45309",
-            },
-            {
-              label: "Not Needed",
-              value: stats.notNeeded,
-              color: "var(--slds-g-color-text-weak)",
-            },
-          ].map(({ label, value, color }) => (
-            <div key={label} className="text-center">
-              <div
-                className="text-[15px] font-bold"
-                style={{ color }}
-              >
-                {value}
-              </div>
-              <div
-                className="text-[11px]"
-                style={{
-                  color: "var(--slds-g-color-text-weak)",
-                }}
-              >
+            ["Total", stats.total],
+            ["Received", stats.received],
+            ["Pending", stats.pending],
+            ["N/A", stats.notApplicable],
+          ].map(([label, value]) => (
+            <div key={label} className="min-w-16">
+              <div className="slds-text-6 font-semibold">{value}</div>
+              <div className="slds-text-2 text-[var(--slds-g-color-text-weak)]">
                 {label}
               </div>
             </div>
           ))}
-        </div>
-      </div>
+        </CardContent>
+      </Card>
 
-      {/* Filter bar */}
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
           {(
             [
-              "all",
-              "received",
-              "outstanding",
-              "not-needed",
+              ["all", "All"],
+              ["received", "Received"],
+              ["pending", "Pending"],
+              ["not-applicable", "N/A"],
             ] as const
-          ).map((v) => (
-            <button
-              key={v}
-              onClick={() => setFilterStatus(v)}
-              className="rounded-full h-7 px-2.5 text-[11px] font-medium border transition-colors"
-              style={{
-                backgroundColor:
-                  filterStatus === v
-                    ? "#145F33"
-                    : "transparent",
-                color:
-                  filterStatus === v
-                    ? "#fff"
-                    : "var(--slds-g-color-text-default)",
-                borderColor:
-                  filterStatus === v
-                    ? "#145F33"
-                    : "var(--slds-g-color-border-base-1)",
-              }}
+          ).map(([value, label]) => (
+            <Button
+              key={value}
+              size="sm"
+              variant={filter === value ? "default" : "outline"}
+              onClick={() => setFilter(value)}
             >
-              {v === "all"
-                ? "All"
-                : v === "received"
-                  ? "Received"
-                  : v === "outstanding"
-                    ? "Outstanding"
-                    : "Not Needed"}
-            </button>
+              {label}
+            </Button>
           ))}
         </div>
+        <Input
+          size="md"
+          className="w-full sm:w-64"
+          leadingIcon={
+            <Search
+              className="h-4 w-4 text-[var(--slds-g-color-text-weak)]"
+              aria-hidden="true"
+            />
+          }
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search documents"
+          aria-label="Search checklist documents"
+        />
+      </div>
+
+      {disabled && (
         <div
-          className="flex h-8 w-full min-w-40 items-center gap-1.5 rounded-full px-2.5 sm:w-56"
-          style={{ border: ROW_BORDER }}
+          role="status"
+          className="rounded-md border border-border bg-[var(--slds-g-color-background-alt)] px-4 py-3 slds-text-3 text-[var(--slds-g-color-text-weak)]"
         >
-          <Search
-            size={12}
-            style={{
-              color: "var(--slds-g-color-text-weak)",
-              flexShrink: 0,
-            }}
-          />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search documents…"
-            className="min-w-0 flex-1 bg-transparent text-[13px] outline-none"
-            style={{
-              color: "var(--slds-g-color-text-default)",
-            }}
-          />
+          {checklist.failed
+            ? "Saved checklist data could not be read, so updates are disabled to prevent data loss."
+            : "Checklist updates are unavailable until a Youth or Admissions record is resolved."}
         </div>
-      </div>
+      )}
 
-      {/* Legend */}
-      <div className="flex items-center gap-3 flex-wrap">
-        {(
-          [
-            ["received", "Received"],
-            ["outstanding", "Outstanding"],
-            ["not-needed", "Not Needed"],
-          ] as [ItemStatus, string][]
-        ).map(([s, l]) => (
-          <div key={s} className="flex items-center gap-1">
-            <StatusIcon status={s} size={12} />
-            <span
-              className="text-[11px]"
-              style={{ color: "var(--slds-g-color-text-weak)" }}
-            >
-              {l}
-            </span>
-          </div>
-        ))}
-        <span
-          className="text-[11px]"
-          style={{ color: "#c23934" }}
+      {visibleSections.length ? (
+        <Accordion
+          type="multiple"
+          defaultValue={["consent-forms", "consent-community-care"]}
+          className="space-y-2"
         >
-          * Required
-        </span>
-      </div>
-
-      {/* Sections */}
-      {filteredSections.length === 0 && (
-        <div
-          className="rounded-lg flex flex-col items-center justify-center py-12 text-center"
-          style={{
-            border:
-              "2px dashed var(--slds-g-color-border-base-1)",
-          }}
-        >
+          {visibleSections.map((section) =>
+            section.roi ? (
+              <ROIAccordion
+                key={section.id}
+                scope={scope}
+                recordCount={roiRecords.length}
+              />
+            ) : (
+              <FolderAccordion
+                key={section.id}
+                section={section}
+                lines={checklist.lines}
+                documents={documentMap}
+                checklistKey={checklist.key}
+                ownerName={ownerName}
+                disabled={disabled}
+                onUpload={(item, line) =>
+                  setUploadTarget({ item, line })
+                }
+                onAddMore={handleAddMore}
+              />
+            ),
+          )}
+        </Accordion>
+      ) : (
+        <div className="rounded-md border border-dashed border-border py-12 text-center">
           <FileText
-            size={28}
-            className="mb-2 opacity-40"
-            style={{ color: "var(--slds-g-color-text-weak)" }}
+            className="mx-auto mb-2 h-7 w-7 text-[var(--slds-g-color-text-weak)]"
+            aria-hidden="true"
           />
-          <p
-            className="text-[13px]"
-            style={{ color: "var(--slds-g-color-text-weak)" }}
-          >
-            No items match your search or filter.
+          <p className="slds-text-4 text-[var(--slds-g-color-text-weak)]">
+            No checklist items match the current search and filter.
           </p>
-          <button
+          <Button
+            className="mt-3"
+            size="sm"
+            variant="outline"
             onClick={() => {
               setSearch("");
-              setFilterStatus("all");
-            }}
-            className="mt-2 rounded-full h-7 px-3 text-[12px] border transition-colors hover:bg-gray-50"
-            style={{
-              borderColor: "var(--slds-g-color-border-base-1)",
-              color: "var(--slds-g-color-text-default)",
+              setFilter("all");
             }}
           >
             Clear filters
-          </button>
+          </Button>
         </div>
       )}
-      <div className="space-y-2">
-        {sections.map((sourceSection) => {
-          const section = filteredSections.find(
-            (candidate) => candidate.id === sourceSection.id,
-          );
-          const visibleIndex = section
-            ? filteredSections.findIndex(
-                (candidate) => candidate.id === section.id,
-              )
-            : -1;
-          return (
-            <Fragment key={sourceSection.id}>
-              {section && (
-                <SectionAccordion
-                  section={section}
-                  defaultOpen={visibleIndex < 2}
-                  onMarkReceived={setMarkTarget}
-                  onToggleNotNeeded={handleToggleNotNeeded}
-                  onAddDoc={handleAddDoc}
-                />
-              )}
-              {sourceSection.id === "consent" && (
-                <ROIAccordion
-                  scope={scope}
-                  recordCount={roiRecords.length}
-                />
-              )}
-            </Fragment>
-          );
-        })}
-      </div>
 
-      {/* Modals */}
-      {markTarget && (
-        <MarkReceivedModal
-          target={markTarget}
-          onClose={() => setMarkTarget(null)}
-          onSave={handleMarkReceivedSave}
-        />
-      )}
-      {addDocTarget && (
-        <AddDocModal
-          itemName={addDocTarget.itemName}
-          onClose={() => setAddDocTarget(null)}
-          onSave={handleAddDocSave}
+      {uploadTarget && scope && (
+        <YouthDocumentFormDialog
+          mode="create"
+          scope={scope}
+          document={null}
+          open
+          initialValues={{
+            documentType: uploadTarget.item.documentType,
+            documentName: uploadTarget.item.documentName,
+            dateFiled: defaultDateFiled(),
+            dateExecuted: "",
+          }}
+          lockDocumentType
+          lockDocumentName
+          onClose={() => setUploadTarget(null)}
+          onSaved={(document) => {
+            const saved = linkChecklistDocument(
+              scopeKey(scope),
+              uploadTarget.line.id,
+              document,
+            );
+            if (!saved) {
+              toast.error(
+                "The file was uploaded, but its checklist association could not be saved.",
+              );
+              return;
+            }
+            setUploadTarget(null);
+          }}
         />
       )}
     </div>

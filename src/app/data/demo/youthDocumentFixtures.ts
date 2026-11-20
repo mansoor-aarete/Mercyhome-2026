@@ -21,6 +21,7 @@ import type {
   DocumentAccess,
   DocumentCapability,
 } from "../youthDocumentTypes";
+import { ADMISSIONS_CHECKLIST_SECTIONS } from "../admissionsDocumentChecklistCatalog";
 
 export const DEMO_RESTRICTED_FOLDER = "Demo Restricted Folder";
 
@@ -75,7 +76,16 @@ const generatedEntries = (
     },
   ]);
 
-export const DEMO_CATALOG_ENTRIES: CatalogEntry[] = [
+const DEMO_CATALOG_ENTRIES_WITH_DUPLICATES: CatalogEntry[] = [
+  ...ADMISSIONS_CHECKLIST_SECTIONS.flatMap((section) =>
+    section.items.map((item) => ({
+      id: `us19679-${item.id}`,
+      documentType: item.documentType,
+      documentName: item.documentName,
+      folder: section.name,
+      renewal: { kind: "unknown" } as const,
+    })),
+  ),
   {
     id: "demo-consent-annual",
     documentType: "Consent/Agreement",
@@ -180,6 +190,20 @@ export const DEMO_CATALOG_ENTRIES: CatalogEntry[] = [
     ["Treatment Planning", "Review (90 days)", recurring(90, "day", "dateExecuted")],
   ]),
 ];
+
+// Checklist rows now come from the approved US 19679 spreadsheet and are
+// added first. Keep one exact Type + Name entry when an older demo fixture
+// happens to use the same classification.
+export const DEMO_CATALOG_ENTRIES =
+  DEMO_CATALOG_ENTRIES_WITH_DUPLICATES.filter(
+    (entry, index, entries) =>
+      index ===
+      entries.findIndex(
+        (candidate) =>
+          candidate.documentType === entry.documentType &&
+          candidate.documentName === entry.documentName,
+      ),
+  );
 
 export const demoCatalogProvider: CatalogProvider = {
   label: "DEMO catalog, synthetic, not approved",

@@ -154,6 +154,7 @@ export function YouthDocumentFormDialog({
   onActivityChange,
   initialValues,
   lockDocumentType = false,
+  lockDocumentName = false,
   /** Verified owner scope: new uploads go to `scope.primary`; edits are
    *  limited to records inside the scope. */
   /** The record being edited (edit mode). */
@@ -168,6 +169,7 @@ export function YouthDocumentFormDialog({
   onActivityChange?: (a: DocumentFormActivity) => void
   initialValues?: YouthDocumentInitialValues
   lockDocumentType?: boolean
+  lockDocumentName?: boolean
 }) {
   const base = useId()
   const initial = useMemo(
@@ -499,7 +501,11 @@ export function YouthDocumentFormDialog({
                         aria-required
                         aria-invalid={!!errors.documentName}
                         aria-describedby={`${ids.name}-help ${ids.name}-err`}
-                        disabled={nameOptions.length === 0 || submitting}
+                        disabled={
+                          nameOptions.length === 0 ||
+                          submitting ||
+                          lockDocumentName
+                        }
                       >
                         <SelectValue placeholder="Select a name…" />
                       </SelectTrigger>

@@ -1,0 +1,789 @@
+[
+  {
+    "id": "consent-forms",
+    "name": "Consent Forms",
+    "items": [
+      {
+        "id": "consent-forms-1-yc-form-100-04-informed-consent-for-physical-and-mental-health-treatme",
+        "name": "YC-FORM-100.04 - Informed Consent for Physical and Mental Health Treatment",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-100.04 - Informed Consent for Physical and Mental Health Treatment",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-100.04",
+          "Spanish": "YC-FORM-100.04s"
+        }
+      },
+      {
+        "id": "consent-forms-2-yc-form-100-14-publicity-release",
+        "name": "YC-FORM-100.14 - Publicity Release",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-100.14 - Publicity Release",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-100.14",
+          "Spanish": "YC-FORM-100.14s"
+        }
+      },
+      {
+        "id": "consent-forms-3-yc-form-100-24-upgrade-pharmacy-100-hipaa-information-document",
+        "name": "YC-FORM-100.24 - Upgrade Pharmacy #100 HIPAA Information document",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-100.24 - Upgrade Pharmacy #100 HIPAA Information document",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-100.24",
+          "Spanish": "YC-FORM-100.24s"
+        }
+      },
+      {
+        "id": "consent-forms-4-yc-form-100-26-rush-consent-form",
+        "name": "YC-FORM-100.26_Rush Consent Form",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-100.26_Rush Consent Form",
+        "required": true
+      },
+      {
+        "id": "consent-forms-5-yc-form-100-19-client-rights-and-responsibilities-admissions",
+        "name": "YC-FORM-100.19 - Client Rights and Responsibilities - Admissions",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-100.19 - Client Rights and Responsibilities - Admissions",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-100.19",
+          "Spanish": "YC-FORM-100.19s"
+        }
+      },
+      {
+        "id": "consent-forms-6-yc-form-210-01-client-bill-of-rights",
+        "name": "YC-FORM-210.01 - Client Bill of Rights",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-210.01 - Client Bill of Rights",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-210.01",
+          "Spanish": "YC-FORM-210.01s"
+        }
+      },
+      {
+        "id": "consent-forms-7-yc-form-100-25-security-camera-policy-acknowledge-form",
+        "name": "YC-FORM-100.25 - Security Camera Policy Acknowledge Form",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-100.25 - Security Camera Policy Acknowledge Form",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-100.25",
+          "Spanish": "YC-FORM-100.25s"
+        }
+      },
+      {
+        "id": "consent-forms-8-yc-form-460-01-covid-19-risks-procedures-and-expectations-18",
+        "name": "YC-FORM-460.01 - COVID-19 Risks Procedures and Expectations 18+",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-460.01 - COVID-19 Risks Procedures and Expectations 18+",
+        "required": true
+      },
+      {
+        "id": "consent-forms-9-yc-form-460-02-covid-19-risks-procedures-and-expectations-under-18",
+        "name": "YC-FORM-460.02 - COVID-19 Risks Procedures and Expectations (Under 18)",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-460.02 - COVID-19 Risks Procedures and Expectations (Under 18)",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-460.02",
+          "Spanish": "YC-FORM-460.02s"
+        }
+      },
+      {
+        "id": "consent-forms-10-yc-form-215-05-hiv-aids-confidentiality-acknowledgement",
+        "name": "YC-FORM-215.05 - HIV/AIDS Confidentiality Acknowledgement",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-215.05 - HIV/AIDS Confidentiality Acknowledgement",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-215.05",
+          "Spanish": "YC-FORM-215.05s"
+        }
+      },
+      {
+        "id": "consent-forms-11-yc-form-100-13-clinical-drug-and-alcohol-screening-consent",
+        "name": "YC-FORM-100.13 - Clinical Drug and Alcohol Screening Consent",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-100.13 - Clinical Drug and Alcohol Screening Consent",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-100.13",
+          "Spanish": "YC-FORM-100.13s"
+        }
+      },
+      {
+        "id": "consent-forms-12-yc-form-100-21-consent-to-text-and-email",
+        "name": "YC-FORM-100.21 - Consent to Text and Email",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-100.21 - Consent to Text and Email",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-100.21",
+          "Spanish": "YC-FORM-100.21s"
+        }
+      },
+      {
+        "id": "consent-forms-13-yc-form-100-09-activity-release-and-consent",
+        "name": "YC-FORM-100.09 -  Activity Release and Consent",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-100.09 -  Activity Release and Consent",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-100.09",
+          "Spanish": "YC-FORM-100.09s"
+        }
+      },
+      {
+        "id": "consent-forms-14-yc-form-100-10-permission-for-youth-to-leave-premises-without-staff-un",
+        "name": "YC-FORM-100.10 - Permission for Youth to Leave Premises Without Staff (Under 18)",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-100.10 - Permission for Youth to Leave Premises Without Staff (Under 18)",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-100.10",
+          "Spanish": "YC-FORM-100.10s"
+        }
+      },
+      {
+        "id": "consent-forms-15-yc-form-100-12-behavior-management-acknowledgement-and-release",
+        "name": "YC-FORM-100.12 - Behavior Management Acknowledgement and Release",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-100.12 - Behavior Management Acknowledgement and Release",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-100.12",
+          "Spanish": "YC-FORM-100.12s"
+        }
+      },
+      {
+        "id": "consent-forms-16-yc-form-100-20-consent-for-criminal-background-check-youth-over-18",
+        "name": "YC-FORM-100.20 - Consent for Criminal Background Check (youth over 18)",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-100.20 - Consent for Criminal Background Check (youth over 18)",
+        "required": true
+      },
+      {
+        "id": "consent-forms-17-yc-form-210-02-agreement-to-uphold-client-confidentiality",
+        "name": "YC-FORM-210.02 - Agreement to Uphold Client Confidentiality",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-210.02 - Agreement to Uphold Client Confidentiality",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-210.02",
+          "Spanish": "YC-FORM-210.02s"
+        }
+      },
+      {
+        "id": "consent-forms-18-yc-form-100-31-youth-property-acknowledgement-and-release",
+        "name": "YC-FORM-100.31 - Youth Property Acknowledgement & Release",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-100.31 - Youth Property Acknowledgement & Release",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-100.31",
+          "Spanish": "YC-FORM-100.31s"
+        }
+      },
+      {
+        "id": "consent-forms-19-yc-form-100-15-follow-up-acknowledgement",
+        "name": "YC-FORM-100.15 - Follow-Up Acknowledgement",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-100.15 - Follow-Up Acknowledgement",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-100.15",
+          "Spanish": "YC-FORM-100.15s"
+        }
+      },
+      {
+        "id": "consent-forms-20-yc-form-100-80-caregivers-group-consent-for-mental-health-treatment",
+        "name": "YC-FORM-100.80 - Caregivers Group Consent for Mental Health Treatment",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-100.80 - Caregivers Group Consent for Mental Health Treatment",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-100.80",
+          "Spanish": "YC-FORM-100.80s"
+        }
+      },
+      {
+        "id": "consent-forms-21-yc-form-100-06-emergency-medical-consent",
+        "name": "YC-FORM-100.06 - Emergency Medical Consent",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-100.06 - Emergency Medical Consent",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-100.06",
+          "Spanish": "YC-FORM-100.06s"
+        }
+      },
+      {
+        "id": "consent-forms-22-yc-form-100-05-healthcare-agreement",
+        "name": "YC-FORM-100.05 - Healthcare Agreement",
+        "documentType": "Consent/Agreement",
+        "documentName": "YC-FORM-100.05 - Healthcare Agreement",
+        "required": true,
+        "formCodes": {
+          "English": "YC-FORM-100.05",
+          "Spanish": "YC-FORM-100.05s"
+        }
+      }
+    ]
+  },
+  {
+    "id": "consent-forms-community-care",
+    "name": "Consent Forms - Community Care",
+    "items": []
+  },
+  {
+    "id": "consent-forms-medication-consents",
+    "name": "Consent Forms - Medication Consents",
+    "items": [
+      {
+        "id": "consent-forms-medication-consents-23-yc-form-100-08-over-the-counter-medication-consent",
+        "name": "YC-FORM-100.08 - Over the Counter Medication Consent",
+        "documentType": "Consent/Agreement - Medication",
+        "documentName": "YC-FORM-100.08 - Over the Counter Medication Consent",
+        "required": false,
+        "formCodes": {
+          "English": "YC-FORM-100.08",
+          "Spanish": "YC-FORM-100.08s"
+        }
+      },
+      {
+        "id": "consent-forms-medication-consents-24-yc-form-100-08a-additional-over-the-counterupplement-medication-consen",
+        "name": "YC-FORM-100.08a - Additional Over-the-Counterupplement Medication Consent",
+        "documentType": "Consent/Agreement - Medication",
+        "documentName": "YC-FORM-100.08a - Additional Over-the-Counterupplement Medication Consent",
+        "required": false,
+        "formCodes": {
+          "English": "YC-FORM-100.08a",
+          "Spanish": "YC-FORM-100.08a s"
+        }
+      },
+      {
+        "id": "consent-forms-medication-consents-25-yc-form-100-07-prescription-medication-consent",
+        "name": "YC-FORM-100.07 - Prescription Medication Consent",
+        "documentType": "Consent/Agreement - Medication",
+        "documentName": "YC-FORM-100.07 - Prescription Medication Consent",
+        "required": false,
+        "formCodes": {
+          "English": "YC-FORM-100.07",
+          "Spanish": "YC-FORM-100.07s"
+        }
+      }
+    ]
+  },
+  {
+    "id": "education-and-employment-records",
+    "name": "Education & Employment Records",
+    "items": [
+      {
+        "id": "education-and-employment-records-1-iep-plan",
+        "name": "IEP Plan",
+        "documentType": "Education & Employment",
+        "documentName": "IEP Plan",
+        "required": false
+      },
+      {
+        "id": "education-and-employment-records-2-504-plan",
+        "name": "504 Plan",
+        "documentType": "Education & Employment",
+        "documentName": "504 Plan",
+        "required": false
+      },
+      {
+        "id": "education-and-employment-records-3-bip-behavior-intervention-plan",
+        "name": "BIP (Behavior Intervention Plan)",
+        "documentType": "Education & Employment",
+        "documentName": "BIP (Behavior Intervention Plan)",
+        "required": false
+      },
+      {
+        "id": "education-and-employment-records-7-current-post-secondary-outstanding-debt",
+        "name": "Current Post Secondary Outstanding Debt",
+        "documentType": "Education & Employment",
+        "documentName": "Current Post Secondary Outstanding Debt",
+        "required": false
+      },
+      {
+        "id": "education-and-employment-records-8-current-school-debt-history",
+        "name": "Current School Debt History",
+        "documentType": "Education & Employment",
+        "documentName": "Current School Debt History",
+        "required": false
+      }
+    ]
+  },
+  {
+    "id": "education-and-employment-records-external-education-and-employment-rec",
+    "name": "Education & Employment Records - External Education & Employment Records",
+    "items": [
+      {
+        "id": "education-and-employment-records-external-education-and-employment-rec-4-current-transcripts",
+        "name": "Current  Transcripts",
+        "documentType": "Education & Employment",
+        "documentName": "Current  Transcripts",
+        "required": false
+      },
+      {
+        "id": "education-and-employment-records-external-education-and-employment-rec-5-current-diploma",
+        "name": "Current Diploma",
+        "documentType": "Education & Employment",
+        "documentName": "Current Diploma",
+        "required": false
+      },
+      {
+        "id": "education-and-employment-records-external-education-and-employment-rec-6-current-grades-report-cards",
+        "name": "Current Grades/Report cards",
+        "documentType": "Education & Employment",
+        "documentName": "Current Grades/Report cards",
+        "required": false
+      }
+    ]
+  },
+  {
+    "id": "financial-and-housing-records",
+    "name": "Financial & Housing Records",
+    "items": [
+      {
+        "id": "financial-and-housing-records-1-yc-form-105-01-family-income-summary",
+        "name": "YC-FORM-105.01 - Family Income Summary",
+        "documentType": "Financial/Housing",
+        "documentName": "YC-FORM-105.01 - Family Income Summary",
+        "required": false,
+        "formCodes": {
+          "English": "YC-FORM-105.01",
+          "Spanish": "YC-FORM-105.01s"
+        }
+      },
+      {
+        "id": "financial-and-housing-records-2-yc-form-105-02-youth-income-summary",
+        "name": "YC-FORM-105.02 - Youth Income Summary",
+        "documentType": "Financial/Housing",
+        "documentName": "YC-FORM-105.02 - Youth Income Summary",
+        "required": false,
+        "formCodes": {
+          "English": "YC-FORM-105.02",
+          "Spanish": "YC-FORM-105.02s"
+        }
+      },
+      {
+        "id": "financial-and-housing-records-3-yc-form-105-03-family-financial-agreement",
+        "name": "YC-FORM-105.03 - Family Financial Agreement",
+        "documentType": "Financial/Housing",
+        "documentName": "YC-FORM-105.03 - Family Financial Agreement",
+        "required": false,
+        "formCodes": {
+          "English": "YC-FORM-105.03",
+          "Spanish": "YC-FORM-105.03s"
+        }
+      },
+      {
+        "id": "financial-and-housing-records-4-yc-form-105-04-youth-financial-agreement",
+        "name": "YC-FORM-105.04 - Youth Financial Agreement",
+        "documentType": "Financial/Housing",
+        "documentName": "YC-FORM-105.04 - Youth Financial Agreement",
+        "required": false,
+        "formCodes": {
+          "English": "YC-FORM-105.04",
+          "Spanish": "YC-FORM-105.04s"
+        }
+      },
+      {
+        "id": "financial-and-housing-records-5-yc-form-105-06-room-and-board-financial-waiver-reduction-form",
+        "name": "YC-FORM-105.06 - Room & Board Financial Waiver Reduction form",
+        "documentType": "Financial/Housing",
+        "documentName": "YC-FORM-105.06 - Room & Board Financial Waiver Reduction form",
+        "required": false,
+        "formCodes": {
+          "English": "YC-FORM-105.06",
+          "Spanish": "YC-FORM-105.06s"
+        }
+      }
+    ]
+  },
+  {
+    "id": "financial-and-housing-records-restricted-documents",
+    "name": "Financial & Housing Records - Restricted Documents",
+    "items": [
+      {
+        "id": "financial-and-housing-records-restricted-documents-6-proof-of-financial-paperwork-w2s-paystubs",
+        "name": "Proof of Financial Paperwork (W2s,Paystubs,…)",
+        "documentType": "Financial/Housing",
+        "documentName": "Proof of Financial Paperwork (W2s,Paystubs,…)",
+        "required": false
+      }
+    ]
+  },
+  {
+    "id": "health-and-medical-records",
+    "name": "Health & Medical Records",
+    "items": [
+      {
+        "id": "health-and-medical-records-1-medical-or-insurance-cards",
+        "name": "Medical or Insurance Cards",
+        "documentType": "Health & Medical",
+        "documentName": "Medical or Insurance Cards",
+        "required": false
+      },
+      {
+        "id": "health-and-medical-records-2-covid-vaccination-card",
+        "name": "COVID Vaccination Card",
+        "documentType": "Health & Medical",
+        "documentName": "COVID Vaccination Card",
+        "required": true
+      },
+      {
+        "id": "health-and-medical-records-3-admissions-immunization-records-dhs-physical-form",
+        "name": "Admissions Immunization Records (DHS Physical Form)",
+        "documentType": "Health & Medical",
+        "documentName": "Admissions Immunization Records (DHS Physical Form)",
+        "required": true
+      },
+      {
+        "id": "health-and-medical-records-4-admissions-tb-test-results",
+        "name": "Admissions TB Test Results",
+        "documentType": "Health & Medical",
+        "documentName": "Admissions TB Test Results",
+        "required": true
+      },
+      {
+        "id": "health-and-medical-records-5-vision-exams",
+        "name": "Vision Exams",
+        "documentType": "Health & Medical",
+        "documentName": "Vision Exams",
+        "required": false
+      },
+      {
+        "id": "health-and-medical-records-6-biannual-dental-exams",
+        "name": "Biannual Dental Exams",
+        "documentType": "Health & Medical",
+        "documentName": "Biannual Dental Exams",
+        "required": false
+      },
+      {
+        "id": "health-and-medical-records-7-yc-form-300-01-food-allergy-and-anaphylaxis-emergency-care-plan-fare",
+        "name": "YC-FORM-300.01 - Food Allergy & Anaphylaxis Emergency Care Plan (FARE)",
+        "documentType": "Health & Medical",
+        "documentName": "YC-FORM-300.01 - Food Allergy & Anaphylaxis Emergency Care Plan (FARE)",
+        "required": false,
+        "formCodes": {
+          "English": "YC-FORM-300.01",
+          "Spanish": "YC-FORM-300.01s"
+        }
+      },
+      {
+        "id": "health-and-medical-records-8-yc-form-300-02-asthma-action-plan",
+        "name": "YC-FORM-300.02 - Asthma Action Plan",
+        "documentType": "Health & Medical",
+        "documentName": "YC-FORM-300.02 - Asthma Action Plan",
+        "required": false,
+        "formCodes": {
+          "English": "YC-FORM-300.02",
+          "Spanish": "YC-FORM-300.02s"
+        }
+      },
+      {
+        "id": "health-and-medical-records-9-yc-form-300-03-seizure-action-plan-sap",
+        "name": "YC-FORM-300.03 - Seizure Action Plan (SAP)",
+        "documentType": "Health & Medical",
+        "documentName": "YC-FORM-300.03 - Seizure Action Plan (SAP)",
+        "required": false,
+        "formCodes": {
+          "English": "YC-FORM-300.03",
+          "Spanish": "YC-FORM-300.03a"
+        }
+      },
+      {
+        "id": "health-and-medical-records-10-yc-form-300-04-cps-physician-s-report-on-child-with-diabetes-diabetes",
+        "name": "YC-FORM-300.04 - CPS Physician's Report on Child with Diabetes/Diabetes Action Plan",
+        "documentType": "Health & Medical",
+        "documentName": "YC-FORM-300.04 - CPS Physician's Report on Child with Diabetes/Diabetes Action Plan",
+        "required": false
+      },
+      {
+        "id": "health-and-medical-records-11-yc-form-310-03-medication-inventory-and-custody-form",
+        "name": "YC-FORM-310.03 - Medication Inventory & Custody Form",
+        "documentType": "Health & Medical",
+        "documentName": "YC-FORM-310.03 - Medication Inventory & Custody Form",
+        "required": true
+      },
+      {
+        "id": "health-and-medical-records-12-alcohol-and-drug-assessment",
+        "name": "Alcohol and Drug Assessment",
+        "documentType": "Health & Medical",
+        "documentName": "Alcohol and Drug Assessment",
+        "required": false
+      },
+      {
+        "id": "health-and-medical-records-13-annual-physical-exams-dhs-physical-form",
+        "name": "Annual Physical Exams (DHS Physical Form)",
+        "documentType": "Health & Medical",
+        "documentName": "Annual Physical Exams (DHS Physical Form)",
+        "required": false
+      },
+      {
+        "id": "health-and-medical-records-14-yc-form-275-01-toxicology-results-form",
+        "name": "YC-FORM-275.01 - Toxicology Results Form",
+        "documentType": "Health & Medical",
+        "documentName": "YC-FORM-275.01 - Toxicology Results Form",
+        "required": false
+      }
+    ]
+  },
+  {
+    "id": "identification-records",
+    "name": "Identification Records",
+    "items": [
+      {
+        "id": "identification-records-1-birth-certificate",
+        "name": "Birth Certificate",
+        "documentType": "Identification",
+        "documentName": "Birth Certificate",
+        "required": true
+      },
+      {
+        "id": "identification-records-3-mhbg-id-card",
+        "name": "MHBG ID Card",
+        "documentType": "Identification",
+        "documentName": "MHBG ID Card",
+        "required": true
+      },
+      {
+        "id": "identification-records-4-guardian-state-driver-s-license",
+        "name": "Guardian State Driver's License",
+        "documentType": "Identification",
+        "documentName": "Guardian State Driver's License",
+        "required": true
+      },
+      {
+        "id": "identification-records-5-youth-id",
+        "name": "Youth ID",
+        "documentType": "Identification",
+        "documentName": "Youth ID",
+        "required": true
+      },
+      {
+        "id": "identification-records-6-agency-photo",
+        "name": "Agency Photo",
+        "documentType": "Identification",
+        "documentName": "Agency Photo",
+        "required": true
+      }
+    ]
+  },
+  {
+    "id": "identification-records-restricted-identification-records",
+    "name": "Identification Records - Restricted Identification Records",
+    "items": [
+      {
+        "id": "identification-records-restricted-identification-records-2-social-security-card",
+        "name": "Social Security Card",
+        "documentType": "Identification",
+        "documentName": "Social Security Card",
+        "required": true
+      }
+    ]
+  },
+  {
+    "id": "individual-treatment-plans",
+    "name": "Individual Treatment Plans",
+    "items": []
+  },
+  {
+    "id": "legal-records",
+    "name": "Legal Records",
+    "items": [
+      {
+        "id": "legal-records-1-court-paperwork",
+        "name": "Court Paperwork",
+        "documentType": "Legal",
+        "documentName": "Court Paperwork",
+        "required": true
+      },
+      {
+        "id": "legal-records-2-consent-letter-from-other-parent",
+        "name": "Consent Letter from Other Parent",
+        "documentType": "Legal",
+        "documentName": "Consent Letter from Other Parent",
+        "required": true
+      },
+      {
+        "id": "legal-records-3-verification-of-legal-guardianship-paperwork",
+        "name": "Verification of Legal Guardianship Paperwork",
+        "documentType": "Legal",
+        "documentName": "Verification of Legal Guardianship Paperwork",
+        "required": true
+      },
+      {
+        "id": "legal-records-4-yc-form-210-03-appointment-of-short-term-guardianship",
+        "name": "YC-FORM-210.03 - Appointment of Short-Term Guardianship",
+        "documentType": "Legal",
+        "documentName": "YC-FORM-210.03 - Appointment of Short-Term Guardianship",
+        "required": false,
+        "formCodes": {
+          "English": "YC-FORM-210.03",
+          "Spanish": "YC-FORM-210.03s"
+        }
+      }
+    ]
+  },
+  {
+    "id": "mental-health-records",
+    "name": "Mental Health Records",
+    "items": [
+      {
+        "id": "mental-health-records-2-yc-form-320-02-psychiatric-visit-and-medicine-evaluation-form",
+        "name": "YC-FORM-320.02 - Psychiatric Visit & Medicine Evaluation Form",
+        "documentType": "Mental Health",
+        "documentName": "YC-FORM-320.02 - Psychiatric Visit & Medicine Evaluation Form",
+        "required": false
+      },
+      {
+        "id": "mental-health-records-3-psychological-psychiatric-evaluations",
+        "name": "Psychological/Psychiatric Evaluations",
+        "documentType": "Mental Health",
+        "documentName": "Psychological/Psychiatric Evaluations",
+        "required": false
+      }
+    ]
+  },
+  {
+    "id": "mental-health-records-external-mental-health-records",
+    "name": "Mental Health Records - External Mental Health Records",
+    "items": [
+      {
+        "id": "mental-health-records-external-mental-health-records-1-records-from-previous-psychiatric-hospitalizations",
+        "name": "Records from Previous Psychiatric Hospitalizations",
+        "documentType": "Mental Health",
+        "documentName": "Records from Previous Psychiatric Hospitalizations",
+        "required": false,
+        "repeatable": true
+      }
+    ]
+  },
+  {
+    "id": "releases-of-information",
+    "name": "Releases of Information",
+    "items": [],
+    "roi": true
+  },
+  {
+    "id": "testing-and-assessments",
+    "name": "Testing & Assessments",
+    "items": [
+      {
+        "id": "testing-and-assessments-1-millon-test-results-mpaci-maci-mcmi",
+        "name": "Millon Test Results (MPACI - MACI - MCMI)",
+        "documentType": "Test/Assessment",
+        "documentName": "Millon Test Results (MPACI - MACI - MCMI)",
+        "required": true
+      },
+      {
+        "id": "testing-and-assessments-2-kbit",
+        "name": "KBIT",
+        "documentType": "Education & Employment",
+        "documentName": "KBIT",
+        "required": true
+      },
+      {
+        "id": "testing-and-assessments-3-achenbach-test-results-aseba",
+        "name": "Achenbach Test Results (ASEBA)",
+        "documentType": "Test/Assessment",
+        "documentName": "Achenbach Test Results (ASEBA)",
+        "required": false
+      },
+      {
+        "id": "testing-and-assessments-4-aces",
+        "name": "ACEs",
+        "documentType": "Test/Assessment",
+        "documentName": "ACEs",
+        "required": false
+      },
+      {
+        "id": "testing-and-assessments-5-fba-functional-behavior-assessment",
+        "name": "FBA (Functional Behavior Assessment)",
+        "documentType": "Education & Employment",
+        "documentName": "FBA (Functional Behavior Assessment)",
+        "required": false
+      },
+      {
+        "id": "testing-and-assessments-6-current-school-standardized-test-reports",
+        "name": "Current School Standardized Test Reports",
+        "documentType": "Education & Employment",
+        "documentName": "Current School Standardized Test Reports",
+        "required": false
+      }
+    ]
+  },
+  {
+    "id": "treatment-planning-documents",
+    "name": "Treatment Planning Documents",
+    "items": [
+      {
+        "id": "treatment-planning-documents-1-yc-form-100-23-admissions-shadow-report",
+        "name": "YC-FORM-100.23 - Admissions Shadow Report",
+        "documentType": "Treatment Planning",
+        "documentName": "YC-FORM-100.23 - Admissions Shadow Report",
+        "required": true
+      },
+      {
+        "id": "treatment-planning-documents-2-ecomap",
+        "name": "ECOMAP",
+        "documentType": "Treatment Planning",
+        "documentName": "ECOMAP",
+        "required": true
+      },
+      {
+        "id": "treatment-planning-documents-3-genogram",
+        "name": "Genogram",
+        "documentType": "Treatment Planning",
+        "documentName": "Genogram",
+        "required": true
+      },
+      {
+        "id": "treatment-planning-documents-4-yc-form-100-32-dcfs-client-language-determination-form",
+        "name": "YC-FORM-100.32 - DCFS Client Language Determination Form",
+        "documentType": "Treatment Planning",
+        "documentName": "YC-FORM-100.32 - DCFS Client Language Determination Form",
+        "required": false
+      },
+      {
+        "id": "treatment-planning-documents-5-yc-form-100-18-mercy-home-and-families-relationship-and-partnership-ag",
+        "name": "YC-FORM-100.18 - Mercy Home and Families Relationship & Partnership Agreement",
+        "documentType": "Treatment Planning",
+        "documentName": "YC-FORM-100.18 - Mercy Home and Families Relationship & Partnership Agreement",
+        "required": false,
+        "formCodes": {
+          "English": "YC-FORM-100.18",
+          "Spanish": "YC-FORM-100.18s"
+        }
+      },
+      {
+        "id": "treatment-planning-documents-6-autobiography",
+        "name": "Autobiography",
+        "documentType": "Treatment Planning",
+        "documentName": "Autobiography",
+        "required": false
+      },
+      {
+        "id": "treatment-planning-documents-7-yc-form-100-30-youth-move-in-checklist",
+        "name": "YC-FORM-100.30 - Youth Move-In Checklist",
+        "documentType": "Treatment Planning",
+        "documentName": "YC-FORM-100.30 - Youth Move-In Checklist",
+        "required": false
+      }
+    ]
+  },
+  {
+    "id": "treatment-planning-documents-care-management-documents",
+    "name": "Treatment Planning Documents - Care Management Documents",
+    "items": []
+  }
+]
