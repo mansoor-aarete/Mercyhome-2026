@@ -4,9 +4,9 @@
 
 import { useMemo, useState } from "react";
 import { OverflowList } from "../ui/overflow-list";
-import { Eye, Info, Pencil, Plus, Wallet } from "@/app/lib/lucide-icons";
+import { ArrowDown, ArrowUp, ArrowUpDown, Eye, Info, Pencil, Plus, Wallet } from "@/app/lib/lucide-icons";
 import { toast } from "sonner@2.0.3";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../ui/card";
+import { Card, CardHeader, CardTitle, CardDescription } from "../ui/card";
 import { Badge } from "../ui/badge";
 import { Textarea } from "../ui/textarea";
 import { Button } from "../ui/button";
@@ -42,34 +42,74 @@ import {
 import { MultiSelect } from "../ui/multi-select";
 import { useCommunityCareTableFilters } from "./useCommunityCareConnectionFilters";
 
-const CATEGORIES = [
-  ["rentPaymentsLoans", "Rent payments/loans"],
-  ["giftCards", "Gift cards"],
-  ["housingGrant", "Housing grant"],
-  ["therapyGrant", "Therapy grant"],
-  ["cellPhoneBills", "Cell phone bills"],
-  ["transportation", "Transportation"],
+const TRANSACTION_TYPES = ["Gift", "Loan", "Repayment"] as const;
+type TransactionType = (typeof TRANSACTION_TYPES)[number];
+
+const RESOURCE_CATEGORIES = [
+  "Food",
+  "Transportation",
+  "Therapy Grant",
+  "Cell Phone",
+  "Housing Grant",
+  "Vocational Support",
+  "Clothing/Personal Needs",
+  "Other",
 ] as const;
-type CategoryKey = (typeof CATEGORIES)[number][0];
+type ResourceCategory = (typeof RESOURCE_CATEGORIES)[number];
+
+const PAYMENT_SCHEDULES = [
+  "Weekly",
+  "Bi-weekly",
+  "Monthly",
+  "Quarterly",
+  "One-time",
+] as const;
 
 type SupportRecord = {
   id: number;
   date: string; // MM/DD/YYYY
-  notes?: string;
   member?: string; // "A (Role), B (Role)"
-} & Record<CategoryKey, number>;
+  amount: number;
+  transactionType: TransactionType;
+  resourceCategory?: ResourceCategory;
+  notes?: string;
+  expectedRepaymentDate?: string;
+  paymentAmount?: number;
+  paymentSchedule?: string;
+  emailPaymentReminders?: boolean;
+  repaymentPlanNotes?: string;
+};
 
 const PAGE_SIZE = 10;
-const usd = (n: number) =>
-  n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+
+const usd = (n: number) => {
+  const abs = Math.abs(n).toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+  });
+  return n < 0 ? `-${abs}` : abs;
+};
+
 const toTime = (mdy: string) => {
   const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(mdy);
   return m ? new Date(+m[3], +m[1] - 1, +m[2]).getTime() : 0;
 };
-const totalOf = (r: SupportRecord) =>
-  CATEGORIES.reduce((sum, [k]) => sum + (r[k] || 0), 0);
-const emptyAmounts = () =>
-  Object.fromEntries(CATEGORIES.map(([k]) => [k, 0])) as Record<CategoryKey, number>;
+
+const giftOf = (r: SupportRecord) => (r.transactionType === "Gift" ? r.amount : 0);
+const loanDeltaOf = (r: SupportRecord) =>
+  r.transactionType === "Loan"
+    ? r.amount
+    : r.transactionType === "Repayment"
+      ? -r.amount
+      : 0;
+
+const categoryLabelOf = (r: SupportRecord) => {
+  if (!r.resourceCategory) return "";
+  if (r.resourceCategory === "Other" && r.notes?.trim()) {
+    return `Other – ${r.notes.trim()}`;
+  }
+  return r.resourceCategory;
+};
 
 // MOCK starting rows (prototype only), dated relative to today.
 function mockRecords(): SupportRecord[] {
@@ -79,127 +119,282 @@ function mockRecords(): SupportRecord[] {
     return `${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}/${d.getFullYear()}`;
   };
   return [
-    { id: 1, notes: "Rent for November and a transit card for job interviews.", date: at(3), rentPaymentsLoans: 650, giftCards: 75, housingGrant: 400, therapyGrant: 120, cellPhoneBills: 55, transportation: 60 },
-    { id: 2, date: at(24), rentPaymentsLoans: 250, giftCards: 50, housingGrant: 0, therapyGrant: 120, cellPhoneBills: 55, transportation: 45 },
-    { id: 3, date: at(52), rentPaymentsLoans: 650, giftCards: 0, housingGrant: 300, therapyGrant: 0, cellPhoneBills: 55, transportation: 70 },
-    { id: 4, date: at(140), rentPaymentsLoans: 500, giftCards: 100, housingGrant: 0, therapyGrant: 90, cellPhoneBills: 50, transportation: 40 },
+    {
+      id: 1,
+      date: at(3),
+      amount: 10,
+      transactionType: "Repayment",
+      notes: "Monthly repayment installment.",
+    },
+    {
+      id: 2,
+      date: at(24),
+      amount: 150,
+      transactionType: "Loan",
+      resourceCategory: "Clothing/Personal Needs",
+      expectedRepaymentDate: at(-30),
+      paymentAmount: 50,
+      paymentSchedule: "Monthly",
+      emailPaymentReminders: true,
+      repaymentPlanNotes: "3 monthly payments.",
+    },
+    {
+      id: 3,
+      date: at(52),
+      amount: 50,
+      transactionType: "Gift",
+      resourceCategory: "Other",
+      notes: "medication",
+    },
+    {
+      id: 4,
+      date: at(140),
+      amount: 120,
+      transactionType: "Gift",
+      resourceCategory: "Therapy Grant",
+    },
   ];
 }
 
 type Range = "all" | "30" | "90" | "year";
+type PaymentVsLoanFilter = "all" | "payment" | "loan";
+type SortBy = "date" | "member" | "category" | "paymentVsLoan" | "gift" | "loanBalance";
+type SortDir = "asc" | "desc";
 
 export function CommunityCareFinancialSupport({
   memberName,
   memberRole = "Community Care Member",
   memberOptions,
-  readOnly: viewOnly = false,
 }: {
-  /** View only: two smaller sample records, no Record Support / Edit. */
-  readOnly?: boolean;
   memberName: string;
   memberRole?: string;
-  /** Community Care My Members: MEMBER column (second) + Members multi-select. */
+  /** Community Care My Members: MEMBER column + Members multi-select. */
   memberOptions?: string[];
 }) {
   const [records, setRecords] = useState<SupportRecord[]>(() =>
-    (viewOnly
-      ? mockRecords()
-          .slice(0, 2)
-          .map((r) => ({
-            ...r,
-            rentPaymentsLoans: 150,
-            giftCards: 25,
-            housingGrant: r.housingGrant ? 100 : 0,
-            therapyGrant: 40,
-            cellPhoneBills: 20,
-            transportation: 15,
-          }))
-      : mockRecords()
-    ).map((r, i) =>
+    mockRecords().map((r, i) =>
       memberOptions ? { ...r, member: memberOptions[i % memberOptions.length] } : r,
     ),
   );
+
   const [draftMembers, setDraftMembers] = useState<string[]>([]);
   const [range, setRange] = useState<Range>("all");
+  const [paymentVsLoan, setPaymentVsLoan] = useState<PaymentVsLoanFilter>("all");
+  const [categoryFilter, setCategoryFilter] = useState<string[]>([]);
+  const [sortBy, setSortBy] = useState<SortBy>("date");
+  const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [page, setPage] = useState(1);
+
   const [dialog, setDialog] = useState<{ mode: "add" | "edit" | "view"; id?: number } | null>(null);
   const [draftDate, setDraftDate] = useState("");
+  const [draftAmount, setDraftAmount] = useState("");
+  const [draftTransactionType, setDraftTransactionType] = useState<TransactionType | "">("");
+  const [draftResourceCategory, setDraftResourceCategory] = useState<ResourceCategory | "">("");
   const [draftNotes, setDraftNotes] = useState("");
-  const [draft, setDraft] = useState<Record<CategoryKey, string>>(
-    () => Object.fromEntries(CATEGORIES.map(([k]) => [k, ""])) as Record<CategoryKey, string>,
-  );
+
+  const [draftRepaymentDate, setDraftRepaymentDate] = useState("");
+  const [draftPaymentAmount, setDraftPaymentAmount] = useState("");
+  const [draftPaymentSchedule, setDraftPaymentSchedule] = useState("");
+  const [draftEmailReminders, setDraftEmailReminders] = useState(false);
+  const [draftRepaymentNotes, setDraftRepaymentNotes] = useState("");
+
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const sorted = useMemo(
-    () => [...records].sort((a, b) => toTime(b.date) - toTime(a.date)),
-    [records],
-  );
-  const rangeFiltered = useMemo(() => {
-    if (range === "all") return sorted;
+  const baseFiltered = useMemo(() => {
     const now = new Date();
     const from =
-      range === "year"
-        ? new Date(now.getFullYear(), 0, 1).getTime()
-        : now.getTime() - Number(range) * 24 * 3600e3;
-    return sorted.filter((r) => toTime(r.date) >= from);
-  }, [sorted, range]);
-  // Community Care My Members (memberOptions): Filters toggle + bar, same as
-  // the Connections tab, including a Members multi-select. Applied on top
-  // of the date-range quick filter.
-  const fsFilters = useCommunityCareTableFilters(rangeFiltered, "cc-financial", [
-    { kind: "members", key: "member", label: "Members", get: (r) => r.member ?? "" },
+      range === "all"
+        ? 0
+        : range === "year"
+          ? new Date(now.getFullYear(), 0, 1).getTime()
+          : now.getTime() - Number(range) * 24 * 3600e3;
+
+    return records.filter((r) => {
+      if (range !== "all" && toTime(r.date) < from) return false;
+      if (paymentVsLoan === "loan" && r.transactionType !== "Loan") return false;
+      if (paymentVsLoan === "payment" && r.transactionType === "Loan") return false;
+      if (
+        categoryFilter.length > 0 &&
+        (!r.resourceCategory || !categoryFilter.includes(r.resourceCategory))
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [records, range, paymentVsLoan, categoryFilter]);
+
+  const fsFilters = useCommunityCareTableFilters(baseFiltered, "cc-financial", [
+    ...(memberOptions
+      ? [{ kind: "members" as const, key: "member", label: "Members", get: (r: SupportRecord) => r.member ?? "" }]
+      : []),
     { kind: "dateRange", key: "date", fromLabel: "Start Date", toLabel: "End Date", get: (r) => r.date },
   ]);
-  const filtered = memberOptions ? fsFilters.visible : rangeFiltered;
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const filtered = memberOptions ? fsFilters.visible : baseFiltered;
+
+  const sorted = useMemo(() => {
+    const dir = sortDir === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      switch (sortBy) {
+        case "date":
+          return (toTime(a.date) - toTime(b.date)) * dir;
+        case "member":
+          return (a.member ?? memberName).localeCompare(b.member ?? memberName) * dir;
+        case "category":
+          return categoryLabelOf(a).localeCompare(categoryLabelOf(b)) * dir;
+        case "paymentVsLoan": {
+          const rank = (r: SupportRecord) => (r.transactionType === "Loan" ? 1 : 0);
+          return (rank(a) - rank(b)) * dir;
+        }
+        case "gift":
+          return (giftOf(a) - giftOf(b)) * dir;
+        case "loanBalance":
+          return (loanDeltaOf(a) - loanDeltaOf(b)) * dir;
+        default:
+          return 0;
+      }
+    });
+  }, [filtered, sortBy, sortDir, memberName]);
+
+  const cycleSort = (field: SortBy) => {
+    if (sortBy === field) {
+      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    } else {
+      setSortBy(field);
+      setSortDir(field === "member" || field === "category" ? "asc" : "desc");
+    }
+    setPage(1);
+  };
+
+  const renderSortIndicator = (field: SortBy) => {
+    if (sortBy !== field) {
+      return <ArrowUpDown className="inline h-3 w-3 ml-1 opacity-50" aria-hidden="true" />;
+    }
+    return sortDir === "asc" ? (
+      <ArrowUp className="inline h-3 w-3 ml-1" aria-hidden="true" />
+    ) : (
+      <ArrowDown className="inline h-3 w-3 ml-1" aria-hidden="true" />
+    );
+  };
+
+  const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
-  const pageRows = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-  const columnTotals = Object.fromEntries(
-    CATEGORIES.map(([k]) => [k, filtered.reduce((s, r) => s + r[k], 0)]),
-  ) as Record<CategoryKey, number>;
-  const grandTotal = filtered.reduce((s, r) => s + totalOf(r), 0);
-  const allTotal = records.reduce((s, r) => s + totalOf(r), 0);
-  const latest = sorted[0];
+  const pageRows = sorted.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  const filteredGiftTotal = sorted.reduce((s, r) => s + giftOf(r), 0);
+  const filteredLoanBalance = sorted.reduce((s, r) => s + loanDeltaOf(r), 0);
+
+  const allGiftTotal = records.reduce((s, r) => s + giftOf(r), 0);
+  const allLoanBalance = records.reduce((s, r) => s + loanDeltaOf(r), 0);
+  const latest = useMemo(
+    () => [...records].sort((a, b) => toTime(b.date) - toTime(a.date))[0],
+    [records],
+  );
+
+  const todayStr = () => {
+    const t = new Date();
+    return `${String(t.getMonth() + 1).padStart(2, "0")}/${String(t.getDate()).padStart(2, "0")}/${t.getFullYear()}`;
+  };
 
   const open = (mode: "add" | "edit" | "view", rec?: SupportRecord) => {
-    const t = new Date();
-    setDraftDate(
-      rec?.date ??
-        `${String(t.getMonth() + 1).padStart(2, "0")}/${String(t.getDate()).padStart(2, "0")}/${t.getFullYear()}`,
-    );
-    setDraft(
-      Object.fromEntries(
-        CATEGORIES.map(([k]) => [k, rec && rec[k] ? rec[k].toFixed(2) : ""]),
-      ) as Record<CategoryKey, string>,
-    );
+    setDraftDate(rec?.date ?? todayStr());
+    setDraftAmount(rec && rec.amount > 0 ? rec.amount.toFixed(2) : "");
+    setDraftTransactionType(rec?.transactionType ?? "");
+    setDraftResourceCategory(rec?.resourceCategory ?? "");
     setDraftNotes(rec?.notes ?? "");
     setDraftMembers(rec?.member ? rec.member.split(", ") : []);
+
+    setDraftRepaymentDate(rec?.expectedRepaymentDate ?? todayStr());
+    setDraftPaymentAmount(rec?.paymentAmount && rec.paymentAmount > 0 ? rec.paymentAmount.toFixed(2) : "");
+    setDraftPaymentSchedule(rec?.paymentSchedule ?? "");
+    setDraftEmailReminders(rec?.emailPaymentReminders ?? false);
+    setDraftRepaymentNotes(rec?.repaymentPlanNotes ?? "");
+
     setErrors({});
     setDialog({ mode, id: rec?.id });
   };
+
   const readOnly = dialog?.mode === "view";
-  const draftTotal = CATEGORIES.reduce((s, [k]) => s + (parseFloat(draft[k]) || 0), 0);
+  const isLoan = draftTransactionType === "Loan";
+  const isRepayment = draftTransactionType === "Repayment";
 
   const save = () => {
     const e: Record<string, string> = {};
-    if (!/^\d{2}\/\d{2}\/\d{4}$/.test(draftDate)) e.date = "Enter a valid date (MM/DD/YYYY).";
-    for (const [k] of CATEGORIES) {
-      const v = draft[k].trim();
-      if (v && (isNaN(Number(v)) || Number(v) < 0)) e[k] = "Enter an amount of 0 or more.";
-    }
-    if (!e.date && draftTotal <= 0) e.total = "Enter at least one amount.";
     if (memberOptions && draftMembers.length === 0) e.member = "Select at least one member.";
+    if (!/^\d{2}\/\d{2}\/\d{4}$/.test(draftDate)) e.date = "Enter a valid date (MM/DD/YYYY).";
+    const parsedAmt = parseFloat(draftAmount);
+    if (!draftAmount.trim() || isNaN(parsedAmt) || parsedAmt <= 0) {
+      e.amount = "Enter an amount greater than 0.";
+    }
+    if (!draftTransactionType) e.transactionType = "Select a transaction type.";
+    if (!isRepayment && !draftResourceCategory) e.resourceCategory = "Select a resource category.";
+
+    if (isLoan) {
+      if (!/^\d{2}\/\d{2}\/\d{4}$/.test(draftRepaymentDate)) {
+        e.expectedRepaymentDate = "Enter a valid repayment date (MM/DD/YYYY).";
+      }
+      const parsedPay = parseFloat(draftPaymentAmount);
+      if (!draftPaymentAmount.trim() || isNaN(parsedPay) || parsedPay <= 0) {
+        e.paymentAmount = "Enter a payment amount greater than 0.";
+      }
+      if (!draftPaymentSchedule) e.paymentSchedule = "Select a payment schedule.";
+    }
+
     setErrors(e);
     if (Object.keys(e).length) return;
-    const amounts = Object.fromEntries(
-      CATEGORIES.map(([k]) => [k, Math.round((parseFloat(draft[k]) || 0) * 100) / 100]),
-    ) as Record<CategoryKey, number>;
+
+    const cleanAmt = Math.round(parsedAmt * 100) / 100;
+    const txType = draftTransactionType as TransactionType;
+    const resCat = (draftResourceCategory || undefined) as ResourceCategory | undefined;
+
+    const loanFields = isLoan
+      ? {
+          expectedRepaymentDate: draftRepaymentDate,
+          paymentAmount: Math.round(parseFloat(draftPaymentAmount) * 100) / 100,
+          paymentSchedule: draftPaymentSchedule,
+          emailPaymentReminders: draftEmailReminders,
+          repaymentPlanNotes: draftRepaymentNotes.trim() || undefined,
+        }
+      : {
+          expectedRepaymentDate: undefined,
+          paymentAmount: undefined,
+          paymentSchedule: undefined,
+          emailPaymentReminders: undefined,
+          repaymentPlanNotes: undefined,
+        };
+
     if (dialog?.mode === "edit" && dialog.id != null) {
-      setRecords((rs) => rs.map((r) => (r.id === dialog.id ? { ...r, date: draftDate, notes: draftNotes.trim(), member: draftMembers.join(", ") || r.member, ...amounts } : r)));
+      setRecords((rs) =>
+        rs.map((r) =>
+          r.id === dialog.id
+            ? {
+                ...r,
+                date: draftDate,
+                notes: draftNotes.trim() || undefined,
+                member: draftMembers.join(", ") || r.member,
+                amount: cleanAmt,
+                transactionType: txType,
+                resourceCategory: resCat,
+                ...loanFields,
+              }
+            : r,
+        ),
+      );
       toast.success("Financial support updated.");
     } else {
-      setRecords((rs) => [...rs, { id: Date.now(), date: draftDate, notes: draftNotes.trim(), member: draftMembers.join(", ") || undefined, ...emptyAmounts(), ...amounts }]);
+      setRecords((rs) => [
+        ...rs,
+        {
+          id: Date.now(),
+          date: draftDate,
+          notes: draftNotes.trim() || undefined,
+          member: draftMembers.join(", ") || undefined,
+          amount: cleanAmt,
+          transactionType: txType,
+          resourceCategory: resCat,
+          ...loanFields,
+        },
+      ]);
       toast.success(`Financial support recorded for ${memberName}.`);
     }
     setDialog(null);
@@ -221,30 +416,61 @@ export function CommunityCareFinancialSupport({
             <CardTitle size="sm">Financial Support</CardTitle>
             <CardDescription className="text-[12px]">Resources and donations provided to this member.</CardDescription>
           </div>
-          {!viewOnly && (
-            <Button size="sm" onClick={() => open("add")}>
-              <Plus aria-hidden="true" />
-              Record Support
-            </Button>
-          )}
+          <Button size="sm" onClick={() => open("add")}>
+            <Plus aria-hidden="true" />
+            Record Support
+          </Button>
         </CardHeader>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-border border-b border-border">
-          {stat("Total support provided", usd(allTotal))}
-          {stat("Support records", String(records.length))}
-          {stat("Most recent support", latest ? usd(totalOf(latest)) : "—", latest?.date)}
+          {stat("Running Gift total", usd(allGiftTotal))}
+          {stat("Loan / Repayment balance", usd(allLoanBalance))}
+          {stat("Support records", String(records.length), latest?.date)}
         </div>
 
         <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-border">
           <div className="flex items-baseline gap-2">
             <h3 className="text-[13px] font-semibold" style={{ color: "var(--slds-g-color-text-default)" }}>Support history</h3>
             <span className="text-[12px]" style={{ color: "var(--slds-g-color-text-weak)" }}>
-              {filtered.length} {filtered.length === 1 ? "record" : "records"}
+              {sorted.length} {sorted.length === 1 ? "record" : "records"}
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-[12px]" style={{ color: "var(--slds-g-color-text-weak)" }}>Amounts in USD</span>
-            <Select value={range} onValueChange={(v) => { setRange(v as Range); setPage(1); }}>
+            <div className="w-[190px]">
+              <MultiSelect
+                value={categoryFilter}
+                onValueChange={(v) => {
+                  setCategoryFilter(v);
+                  setPage(1);
+                }}
+                options={[...RESOURCE_CATEGORIES]}
+                placeholder="All categories"
+              />
+            </div>
+            <Select
+              value={paymentVsLoan}
+              onValueChange={(v) => {
+                setPaymentVsLoan(v as PaymentVsLoanFilter);
+                setPage(1);
+              }}
+            >
+              <SelectTrigger surface="base" size="sm" className="w-[155px]" aria-label="Filter by payment or loan">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Payments &amp; Loans</SelectItem>
+                <SelectItem value="payment">Payments (Gift/Repay)</SelectItem>
+                <SelectItem value="loan">Loans only</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select
+              value={range}
+              onValueChange={(v) => {
+                setRange(v as Range);
+                setPage(1);
+              }}
+            >
               <SelectTrigger surface="base" size="sm" className="w-[150px]" aria-label="Filter by date">
                 <SelectValue />
               </SelectTrigger>
@@ -260,21 +486,21 @@ export function CommunityCareFinancialSupport({
         </div>
         {memberOptions && fsFilters.panel}
 
-        {filtered.length === 0 ? (
+        {sorted.length === 0 ? (
           <div className="p-4">
             <EmptyState
               icon={Wallet}
               title={
                 records.length === 0
                   ? "No financial support recorded yet"
-                  : memberOptions && fsFilters.active && rangeFiltered.length > 0
+                  : memberOptions && fsFilters.active && baseFiltered.length > 0
                     ? "No support matches your filters"
                     : "No support in this date range"
               }
               description={
                 records.length === 0
                   ? "Use Record Support to add the first entry."
-                  : memberOptions && fsFilters.active && rangeFiltered.length > 0
+                  : memberOptions && fsFilters.active && baseFiltered.length > 0
                     ? "Change or clear the filters."
                     : "Choose another date range."
               }
@@ -284,55 +510,106 @@ export function CommunityCareFinancialSupport({
         ) : (
           <>
             <div className="overflow-x-auto">
-              <Table style={{ minWidth: memberOptions ? "1240px" : "1040px" }}>
+              <Table style={{ minWidth: memberOptions ? "880px" : "760px" }}>
                 <TableHeader>
                   <TableRow>
-                    <TableHead variant="slds" size="md">DATE PROVIDED</TableHead>
-                    {memberOptions && <TableHead variant="slds" size="md">MEMBERS</TableHead>}
-                    {CATEGORIES.map(([k, label]) => (
-                      <TableHead key={k} variant="slds" size="md" className="text-right whitespace-normal">
-                        {label.toUpperCase()}
+                    <TableHead
+                      variant="slds"
+                      size="md"
+                      className="cursor-pointer select-none"
+                      onClick={() => cycleSort("date")}
+                    >
+                      DATE PROVIDED{renderSortIndicator("date")}
+                    </TableHead>
+                    {memberOptions && (
+                      <TableHead
+                        variant="slds"
+                        size="md"
+                        className="cursor-pointer select-none"
+                        onClick={() => cycleSort("member")}
+                      >
+                        MEMBER{renderSortIndicator("member")}
                       </TableHead>
-                    ))}
-                    <TableHead variant="slds" size="md" className="text-right whitespace-normal">TOTAL SUPPORT</TableHead>
+                    )}
+                    <TableHead
+                      variant="slds"
+                      size="md"
+                      className="cursor-pointer select-none"
+                      onClick={() => cycleSort("category")}
+                    >
+                      CATEGORY{renderSortIndicator("category")}
+                    </TableHead>
+                    <TableHead
+                      variant="slds"
+                      size="md"
+                      className="text-right cursor-pointer select-none"
+                      onClick={() => cycleSort("gift")}
+                    >
+                      GIFT AMOUNT{renderSortIndicator("gift")}
+                    </TableHead>
+                    <TableHead
+                      variant="slds"
+                      size="md"
+                      className="text-right cursor-pointer select-none"
+                      onClick={() => cycleSort("loanBalance")}
+                    >
+                      LOAN/REPAYMENT AMOUNT{renderSortIndicator("loanBalance")}
+                    </TableHead>
                     <TableHead variant="slds" size="md" className="text-right">ACTIONS</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {pageRows.map((r) => (
-                    <TableRow key={r.id}>
-                      <TableCell className="px-4 whitespace-nowrap">{r.date}</TableCell>
-                      {memberOptions && (
-                        <TableCell className="px-4 min-w-[200px] max-w-[260px]"><OverflowList maxVisible={1} label="Members" items={(r.member ?? "").split(", ").filter(Boolean)} /></TableCell>
-                      )}
-                      {CATEGORIES.map(([k]) => (
-                        <TableCell key={k} className="px-4 text-right tabular-nums" style={{ color: r[k] ? undefined : "var(--slds-g-color-text-weak)" }}>
-                          {usd(r[k])}
+                  {pageRows.map((r) => {
+                    const giftAmt = giftOf(r);
+                    const loanAmt = loanDeltaOf(r);
+                    return (
+                      <TableRow key={r.id}>
+                        <TableCell className="px-4 whitespace-nowrap">{r.date}</TableCell>
+                        {memberOptions && (
+                          <TableCell className="px-4 min-w-[200px] max-w-[260px]">
+                            <OverflowList maxVisible={1} label="Members" items={(r.member ?? "").split(", ").filter(Boolean)} />
+                          </TableCell>
+                        )}
+                        <TableCell className="px-4">{categoryLabelOf(r)}</TableCell>
+                        <TableCell
+                          className="px-4 text-right tabular-nums"
+                          style={{ color: giftAmt ? undefined : "var(--slds-g-color-text-weak)" }}
+                        >
+                          {usd(giftAmt)}
                         </TableCell>
-                      ))}
-                      <TableCell className="px-4 text-right font-semibold tabular-nums">{usd(totalOf(r))}</TableCell>
-                      <TableCell className="px-4">
-                        <div className="flex justify-end gap-1">
-                          <Button variant="ghost" size="icon-xs" aria-label={`View support from ${r.date}`} title="View" onClick={() => open("view", r)}>
-                            <Eye aria-hidden="true" />
-                          </Button>
-                          {!viewOnly && (
+                        <TableCell
+                          className="px-4 text-right tabular-nums"
+                          style={{
+                            color:
+                              loanAmt > 0
+                                ? "#dc2626"
+                                : loanAmt < 0
+                                  ? "#16a34a"
+                                  : "var(--slds-g-color-text-weak)",
+                          }}
+                        >
+                          {usd(loanAmt)}
+                        </TableCell>
+                        <TableCell className="px-4">
+                          <div className="flex justify-end gap-1">
+                            <Button variant="ghost" size="icon-xs" aria-label={`View support from ${r.date}`} title="View" onClick={() => open("view", r)}>
+                              <Eye aria-hidden="true" />
+                            </Button>
                             <Button variant="ghost" size="icon-xs" aria-label={`Edit support from ${r.date}`} title="Edit" onClick={() => open("edit", r)}>
                               <Pencil aria-hidden="true" />
                             </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                   <TableRow style={{ backgroundColor: "var(--slds-g-color-background-alt)" }}>
-                    <TableCell className="px-4 font-semibold">Total</TableCell>
+                    <TableCell className="px-4 font-semibold">TOTAL</TableCell>
                     {memberOptions && <TableCell />}
-                    {CATEGORIES.map(([k]) => (
-                      <TableCell key={k} className="px-4 text-right font-semibold tabular-nums">{usd(columnTotals[k])}</TableCell>
-                    ))}
+                    <TableCell />
+                    <TableCell className="px-4 text-right font-semibold tabular-nums">{usd(filteredGiftTotal)}</TableCell>
                     <TableCell className="px-4 text-right font-semibold tabular-nums" style={{ color: "var(--color-brand-primary)" }}>
-                      {usd(grandTotal)}
+                      {usd(filteredLoanBalance)}
                     </TableCell>
                     <TableCell />
                   </TableRow>
@@ -342,8 +619,8 @@ export function CommunityCareFinancialSupport({
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-t border-border">
               <PaginationInfo
                 start={(safePage - 1) * PAGE_SIZE + 1}
-                end={Math.min(safePage * PAGE_SIZE, filtered.length)}
-                total={filtered.length}
+                end={Math.min(safePage * PAGE_SIZE, sorted.length)}
+                total={sorted.length}
                 label="records"
               />
               {totalPages > 1 && <PaginationPageLabel current={safePage} total={totalPages} />}
@@ -384,7 +661,7 @@ export function CommunityCareFinancialSupport({
                   {errors.member && <FieldError>{errors.member}</FieldError>}
                 </div>
               )}
-              {/* Member + date */}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:items-end">
                 {!memberOptions && (
                   <div className="space-y-1.5 min-w-0">
@@ -396,72 +673,99 @@ export function CommunityCareFinancialSupport({
                   </div>
                 )}
                 <div className="space-y-1.5">
-                  <FieldLabel required htmlFor="fs-date" error={!!errors.date}>Date Provided</FieldLabel>
-                  <DateInput id="fs-date" value={draftDate} onChange={setDraftDate} disabled={readOnly} aria-invalid={!!errors.date} />
+                  <FieldLabel required htmlFor="fs-date" error={!!errors.date}>Date</FieldLabel>
+                  <DateInput
+                    id="fs-date"
+                    value={draftDate}
+                    onChange={(v) => {
+                      setDraftDate(v);
+                      setErrors(({ date: _d, ...rest }) => rest);
+                    }}
+                    disabled={readOnly}
+                    aria-invalid={!!errors.date}
+                  />
                   {errors.date && <FieldError>{errors.date}</FieldError>}
                 </div>
               </div>
 
-              {/* Resources & Donations */}
-              <Card variant="section">
-                <CardHeader size="sm" separated>
-                  <CardTitle size="sm">Resources &amp; Donations</CardTitle>
-                  <CardDescription className="text-[12px]">Enter the amount provided for each resource. All amounts in USD.</CardDescription>
-                </CardHeader>
-                <CardContent size="sm" className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {CATEGORIES.map(([k, label]) => (
-                      <div key={k} className="space-y-1.5">
-                        <FieldLabel htmlFor={`fs-${k}`} error={!!errors[k]}>{label}</FieldLabel>
-                        <div className="relative">
-                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[13px] z-10" style={{ color: "var(--slds-g-color-text-weak)" }} aria-hidden="true">$</span>
-                          <Input
-                            id={`fs-${k}`}
-                            surface="base"
-                            inputMode="decimal"
-                            className="pl-7 tabular-nums"
-                            placeholder="0.00"
-                            value={draft[k]}
-                            onChange={(e) => {
-                              setDraft((d) => ({ ...d, [k]: e.target.value }));
-                              setErrors(({ [k]: _a, total: _b, ...rest }) => rest);
-                            }}
-                            onBlur={() => {
-                              const n = parseFloat(draft[k]);
-                              if (!isNaN(n) && n >= 0) setDraft((d) => ({ ...d, [k]: n.toFixed(2) }));
-                            }}
-                            aria-invalid={!!errors[k] || undefined}
-                            aria-describedby={k === "transportation" ? "fs-transportation-help" : undefined}
-                          />
-                        </div>
-                        {k === "transportation" && (
-                          <p id="fs-transportation-help" className="text-[12px]" style={{ color: "var(--slds-g-color-text-weak)" }}>Uber rides, Ventra cards</p>
-                        )}
-                        {errors[k] && <FieldError>{errors[k]}</FieldError>}
-                      </div>
-                    ))}
-                    <div className="space-y-1.5">
-                      <FieldLabel htmlFor="fs-scholar">Scholar Payments</FieldLabel>
-                      <Input id="fs-scholar" surface="base" value="Pending discussion" disabled readOnly aria-describedby="fs-scholar-help" />
-                      <p id="fs-scholar-help" className="text-[12px]" style={{ color: "var(--slds-g-color-text-weak)" }}>Not included in total.</p>
-                    </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <FieldLabel required htmlFor="fs-amount" error={!!errors.amount}>Amount</FieldLabel>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[13px] z-10" style={{ color: "var(--slds-g-color-text-weak)" }} aria-hidden="true">$</span>
+                    <Input
+                      id="fs-amount"
+                      surface="base"
+                      inputMode="decimal"
+                      className="pl-7 tabular-nums"
+                      placeholder="0.00"
+                      value={draftAmount}
+                      onChange={(e) => {
+                        setDraftAmount(e.target.value);
+                        setErrors(({ amount: _a, ...rest }) => rest);
+                      }}
+                      onBlur={() => {
+                        const n = parseFloat(draftAmount);
+                        if (!isNaN(n) && n >= 0) setDraftAmount(n.toFixed(2));
+                      }}
+                      aria-invalid={!!errors.amount || undefined}
+                    />
                   </div>
-                  <div
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--slds-c-card-radius-border)] px-4 py-3"
-                    style={{ backgroundColor: "#e6f4ea" }}
-                    aria-live="polite"
-                  >
-                    <div>
-                      <div className="text-[14px] font-semibold" style={{ color: "var(--slds-g-color-text-default)" }}>Total support provided</div>
-                      <div className="text-[12px]" style={{ color: "var(--slds-g-color-text-weak)" }}>Automatically calculated from entered amounts.</div>
-                    </div>
-                    <span className="text-[24px] font-bold tabular-nums" style={{ color: "var(--color-brand-primary)" }}>{usd(draftTotal)}</span>
-                  </div>
-                  {errors.total && <FieldError>{errors.total}</FieldError>}
-                </CardContent>
-              </Card>
+                  {errors.amount && <FieldError>{errors.amount}</FieldError>}
+                </div>
 
-              {/* Notes */}
+                <div className="space-y-1.5">
+                  <FieldLabel required htmlFor="fs-tx-type" error={!!errors.transactionType}>Transaction Type</FieldLabel>
+                  <Select
+                    value={draftTransactionType}
+                    onValueChange={(v) => {
+                      setDraftTransactionType(v as TransactionType);
+                      setErrors(({ transactionType: _t, resourceCategory: _c, ...rest }) => rest);
+                    }}
+                    disabled={readOnly}
+                  >
+                    <SelectTrigger id="fs-tx-type" surface="base" aria-invalid={!!errors.transactionType || undefined}>
+                      <SelectValue placeholder="Please Select" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TRANSACTION_TYPES.map((type) => (
+                        <SelectItem key={type} value={type}>{type}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {errors.transactionType && <FieldError>{errors.transactionType}</FieldError>}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <FieldLabel
+                  required={!isRepayment}
+                  note={isRepayment ? "Optional" : undefined}
+                  htmlFor="fs-resource-category"
+                  error={!!errors.resourceCategory}
+                >
+                  Resource Category
+                </FieldLabel>
+                <Select
+                  value={draftResourceCategory}
+                  onValueChange={(v) => {
+                    setDraftResourceCategory(v as ResourceCategory);
+                    setErrors(({ resourceCategory: _c, ...rest }) => rest);
+                  }}
+                  disabled={readOnly}
+                >
+                  <SelectTrigger id="fs-resource-category" surface="base" aria-invalid={!!errors.resourceCategory || undefined}>
+                    <SelectValue placeholder="Please Select" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {RESOURCE_CATEGORIES.map((category) => (
+                      <SelectItem key={category} value={category}>{category}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {errors.resourceCategory && <FieldError>{errors.resourceCategory}</FieldError>}
+              </div>
+
               <div className="space-y-1.5">
                 <FieldLabel htmlFor="fs-notes" note="Optional">Notes</FieldLabel>
                 <Textarea
@@ -469,15 +773,116 @@ export function CommunityCareFinancialSupport({
                   rows={3}
                   value={draftNotes}
                   onChange={(e) => setDraftNotes(e.target.value)}
-                  placeholder="Add details about the resources provided…"
+                  placeholder="Optional"
                 />
               </div>
+
+              {isLoan && (
+                <div
+                  className="rounded-[var(--slds-c-card-radius-border)] p-4 space-y-4"
+                  style={{ backgroundColor: "#e6f4ea" }}
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <FieldLabel required htmlFor="fs-repayment-date" error={!!errors.expectedRepaymentDate}>
+                        Expected Repayment Date
+                      </FieldLabel>
+                      <DateInput
+                        id="fs-repayment-date"
+                        value={draftRepaymentDate}
+                        onChange={(v) => {
+                          setDraftRepaymentDate(v);
+                          setErrors(({ expectedRepaymentDate: _rd, ...rest }) => rest);
+                        }}
+                        disabled={readOnly}
+                        aria-invalid={!!errors.expectedRepaymentDate}
+                      />
+                      {errors.expectedRepaymentDate && <FieldError>{errors.expectedRepaymentDate}</FieldError>}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <FieldLabel required htmlFor="fs-payment-amount" error={!!errors.paymentAmount}>
+                        Payment Amount
+                      </FieldLabel>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[13px] z-10" style={{ color: "var(--slds-g-color-text-weak)" }} aria-hidden="true">$</span>
+                        <Input
+                          id="fs-payment-amount"
+                          surface="base"
+                          inputMode="decimal"
+                          className="pl-7 tabular-nums"
+                          placeholder="0.00"
+                          value={draftPaymentAmount}
+                          onChange={(e) => {
+                            setDraftPaymentAmount(e.target.value);
+                            setErrors(({ paymentAmount: _pa, ...rest }) => rest);
+                          }}
+                          onBlur={() => {
+                            const n = parseFloat(draftPaymentAmount);
+                            if (!isNaN(n) && n >= 0) setDraftPaymentAmount(n.toFixed(2));
+                          }}
+                          aria-invalid={!!errors.paymentAmount || undefined}
+                        />
+                      </div>
+                      {errors.paymentAmount && <FieldError>{errors.paymentAmount}</FieldError>}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <FieldLabel required htmlFor="fs-payment-schedule" error={!!errors.paymentSchedule}>
+                      Payment Schedule
+                    </FieldLabel>
+                    <Select
+                      value={draftPaymentSchedule}
+                      onValueChange={(v) => {
+                        setDraftPaymentSchedule(v);
+                        setErrors(({ paymentSchedule: _ps, ...rest }) => rest);
+                      }}
+                      disabled={readOnly}
+                    >
+                      <SelectTrigger id="fs-payment-schedule" surface="base" aria-invalid={!!errors.paymentSchedule || undefined}>
+                        <SelectValue placeholder="Please Select" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {PAYMENT_SCHEDULES.map((schedule) => (
+                          <SelectItem key={schedule} value={schedule}>{schedule}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {errors.paymentSchedule && <FieldError>{errors.paymentSchedule}</FieldError>}
+                  </div>
+
+                  <label className="flex items-center gap-2 text-[13px] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 rounded border-border accent-[var(--color-brand-primary)]"
+                      checked={draftEmailReminders}
+                      onChange={(e) => setDraftEmailReminders(e.target.checked)}
+                      disabled={readOnly}
+                    />
+                    <span style={{ color: "var(--slds-g-color-text-default)" }}>
+                      Send email payment reminders
+                    </span>
+                  </label>
+
+                  <div className="space-y-1.5">
+                    <FieldLabel htmlFor="fs-repayment-notes" note="Optional">Repayment Plan Notes</FieldLabel>
+                    <Textarea
+                      id="fs-repayment-notes"
+                      rows={3}
+                      value={draftRepaymentNotes}
+                      onChange={(e) => setDraftRepaymentNotes(e.target.value)}
+                      placeholder="Optional"
+                      style={{ backgroundColor: "var(--slds-g-color-neutral-base-100, #ffffff)" }}
+                    />
+                  </div>
+                </div>
+              )}
             </fieldset>
           </DialogBody>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialog(null)}>{readOnly ? "Close" : "Cancel"}</Button>
             {readOnly ? (
-              viewOnly ? null : (
               <Button
                 onClick={() => {
                   const rec = records.find((r) => r.id === dialog?.id);
@@ -487,7 +892,6 @@ export function CommunityCareFinancialSupport({
                 <Pencil aria-hidden="true" />
                 Edit
               </Button>
-              )
             ) : (
               <Button onClick={save}>Save Support</Button>
             )}
