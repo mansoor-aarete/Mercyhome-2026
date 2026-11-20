@@ -108,7 +108,6 @@ import { PsychosocialFactorsSection } from "./PsychosocialFactorsSection";
 import { RiskFactorsSection } from "./RiskFactorsSection";
 import { BiologicalHistorySection } from "./BiologicalHistorySection";
 import { SocialHistorySection } from "./SocialHistorySection";
-import { ROITrackingSection } from "./ROITrackingSection";
 import { FamilyHistorySection } from "./FamilyHistorySection";
 import { LegalHistorySection } from "./LegalHistorySection";
 import { PhysicalHealthSection } from "./PhysicalHealthSection";
@@ -615,7 +614,6 @@ const GENERAL_NAV_ITEMS = [
   { key: "connections", label: "Connections" },
   { key: "documents", label: "Documents" },
   { key: "contact-log", label: "Contact Log" },
-  { key: "roi-tracking", label: "ROI Tracking" },
 ] as const;
 
 export function LeadDetailView({
@@ -12497,34 +12495,6 @@ Contact Information:
                       >
                         Contact Log
                       </button>
-                      <button
-                        onClick={() =>
-                          setActiveOverviewSection(
-                            "roi-tracking",
-                          )
-                        }
-                        className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap flex-shrink-0 ${
-                          activeOverviewSection ===
-                          "roi-tracking"
-                            ? "text-[#145F33]"
-                            : "text-[#706e6b] hover:text-[#080707]"
-                        }`}
-                      >
-                        ROI Tracking
-                        {activeOverviewSection ===
-                          "roi-tracking" && (
-                          <div
-                            style={{
-                              position: "absolute",
-                              bottom: "-1px",
-                              left: 0,
-                              right: 0,
-                              height: "3px",
-                              backgroundColor: "#145F33",
-                            }}
-                          />
-                        )}
-                      </button>
                     </div>
                   </div>
                 )}
@@ -12722,9 +12692,6 @@ Contact Information:
                     ) : (
                       <DocumentsSection />
                     ))}
-                  {activeOverviewSection === "roi-tracking" && (
-                    <ROITrackingSection />
-                  )}
                   {activeOverviewSection === "pass" &&
                     constituentPassId !== undefined && (
                       <ConstituentPassWorkspace
@@ -12809,6 +12776,7 @@ Contact Information:
               }
               setCaseInfoFormData={setCaseInfoFormData}
               setProcessStepsData={setProcessStepsData}
+              documentScope={documentScope}
             />
 
             {/* Community Care Member: General > Contact / Constituent Roles */}

@@ -105,7 +105,6 @@ import { NeedsTabContent } from "./NeedsTabContent";
 import { RichTextEditor } from "../ui/rich-text-editor";
 import { StageProgressData } from "./StageProgressData";
 import { SubstanceUseTestingModals } from "./SubstanceUseTestingModals";
-import { ROITrackingSection } from "./ROITrackingSection";
 import {
   ActivityTimeline,
   TimelineActivity,
@@ -114,6 +113,7 @@ import { CaseyLifeSkillsCaregiverFields } from "./CaseyLifeSkillsCaregiverFields
 import { CaseyLifeSkillsYouthFields } from "./CaseyLifeSkillsYouthFields";
 import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
+import type { DocumentOwnerScope } from "../../data/youthDocumentTypes";
 
 interface LeadDetailCaseDetailsTabProps {
   activeTab: any;
@@ -133,6 +133,7 @@ interface LeadDetailCaseDetailsTabProps {
   setActiveOverviewSection: any;
   setCaseInfoFormData: any;
   setProcessStepsData: any;
+  documentScope: DocumentOwnerScope | null;
 }
 
 export function LeadDetailCaseDetailsTab({
@@ -153,6 +154,7 @@ export function LeadDetailCaseDetailsTab({
   setActiveOverviewSection,
   setCaseInfoFormData,
   setProcessStepsData,
+  documentScope,
 }: LeadDetailCaseDetailsTabProps) {
   const [caseSubTab, setCaseSubTab] = useState<
     "caseInfo" | "documentsChecklist"
@@ -291,7 +293,7 @@ export function LeadDetailCaseDetailsTab({
 
           {/* Documents Checklist tab */}
           {caseSubTab === "documentsChecklist" && (
-            <DocumentsChecklistPanel />
+            <DocumentsChecklistPanel scope={documentScope} />
           )}
 
           {/* Case Information tab */}
@@ -1393,9 +1395,6 @@ export function LeadDetailCaseDetailsTab({
                     </div>
                   </div>
                 </div>
-
-                {/* ROI Tracking Section */}
-                <ROITrackingSection />
 
                 {/* Process Steps */}
                 <div

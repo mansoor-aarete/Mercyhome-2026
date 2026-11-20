@@ -85,7 +85,17 @@ interface Draft {
   descriptor: string
 }
 
-function initialDraft(doc: YouthDocument | null): Draft {
+export interface YouthDocumentInitialValues {
+  documentType: string
+  documentName: string
+  dateFiled: string
+  dateExecuted: string
+}
+
+function initialDraft(
+  doc: YouthDocument | null,
+  initialValues?: YouthDocumentInitialValues,
+): Draft {
   return doc
     ? {
         documentType: doc.documentType,
@@ -100,11 +110,11 @@ function initialDraft(doc: YouthDocument | null): Draft {
         descriptor: doc.descriptor,
       }
     : {
-        documentType: "",
-        documentName: "",
+        documentType: initialValues?.documentType ?? "",
+        documentName: initialValues?.documentName ?? "",
         restricted: false,
-        dateFiled: defaultDateFiled(),
-        dateExecuted: "",
+        dateFiled: initialValues?.dateFiled ?? defaultDateFiled(),
+        dateExecuted: initialValues?.dateExecuted ?? "",
         expirationOverride: null,
         descriptor: "",
       }
@@ -113,7 +123,17 @@ function initialDraft(doc: YouthDocument | null): Draft {
 const NO_BASE_DATE =
   "Expiration cannot be calculated without a valid base date."
 
-function Help({ id, children }: { id?: string; children: React.ReactNode }) {
+interface HelpProps {
+  id?: string
+  children: React.ReactNode
+}
+
+interface DocumentFormActivity {
+  dirty: boolean
+  busy: boolean
+}
+
+function Help({ id, children }: HelpProps) {
   return (
     <p
       id={id}
@@ -132,6 +152,8 @@ export function YouthDocumentFormDialog({
   onClose,
   onSaved,
   onActivityChange,
+  initialValues,
+  lockDocumentType = false,
   /** Verified owner scope: new uploads go to `scope.primary`; edits are
    *  limited to records inside the scope. */
   /** The record being edited (edit mode). */
@@ -143,10 +165,15 @@ export function YouthDocumentFormDialog({
   open: boolean
   onClose: () => void
   onSaved: (doc: YouthDocument) => void
-  onActivityChange?: (a: { dirty: boolean; busy: boolean }) => void
+  onActivityChange?: (a: DocumentFormActivity) => void
+  initialValues?: YouthDocumentInitialValues
+  lockDocumentType?: boolean
 }) {
   const base = useId()
-  const initial = useMemo(() => initialDraft(doc), [doc])
+  const initial = useMemo(
+    () => initialDraft(doc, mode === "create" ? initialValues : undefined),
+    [doc, initialValues, mode],
+  )
   const [draft, setDraft] = useState<Draft>(initial)
   const [file, setFile] = useState<File | null>(null)
   // Set only while a Date Executed edit has reset a saved expiration because
@@ -427,7 +454,7 @@ export function YouthDocumentFormDialog({
                     id={ids.type}
                     surface="base"
                     aria-required
-                    disabled={submitting}
+                    disabled={submitting || lockDocumentType}
                     aria-invalid={!!errors.documentType}
                     aria-describedby={
                       errors.documentType ? `${ids.type}-err` : undefined

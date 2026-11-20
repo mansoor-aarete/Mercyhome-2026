@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { Fragment, useState, useMemo } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -24,6 +24,15 @@ import { Textarea } from "../ui/textarea";
 import { DateInput } from "../ui/date-input";
 import { toast } from "sonner@2.0.3";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "../ui/accordion";
+import { ROITrackingSection } from "./ROITrackingSection";
+import { useROIRecords } from "../../data/roiTrackingStore";
+import type { DocumentOwnerScope } from "../../data/youthDocumentTypes";
 
 // ─────────────────────────────────────────────────────────────
 // Types
@@ -70,19 +79,7 @@ interface MultiItem extends BaseItem {
   docs: SubDoc[];
 }
 
-interface RoiSub {
-  type: string;
-  status: ItemStatus;
-  dateFiledReceived?: string;
-}
-
-interface RoiItem extends BaseItem {
-  type: "roi";
-  roiItems: RoiSub[];
-}
-
-type ChecklistItem =
-  SingleItem | BilingualItem | MultiItem | RoiItem;
+type ChecklistItem = SingleItem | BilingualItem | MultiItem;
 
 interface Section {
   id: string;
@@ -194,38 +191,6 @@ const INITIAL_SECTIONS: Section[] = [
         required: true,
         status: "outstanding",
       } as SingleItem,
-      {
-        id: "con-4",
-        name: "Release of Information (ROI)",
-        formCode: "YC-FORM-200.10",
-        type: "roi",
-        required: true,
-        roiItems: [
-          {
-            type: "Blank",
-            status: "received",
-            dateFiledReceived: "2026-07-15",
-          },
-          { type: "Employer", status: "outstanding" },
-          {
-            type: "Hospital",
-            status: "received",
-            dateFiledReceived: "2026-07-15",
-          },
-          {
-            type: "Mercy Home",
-            status: "received",
-            dateFiledReceived: "2026-07-15",
-          },
-          { type: "Significant Other", status: "outstanding" },
-          {
-            type: "Missing Persons / Law Enforcement",
-            status: "outstanding",
-          },
-          { type: "Upgrade Pharmacy", status: "outstanding" },
-          { type: "School", status: "outstanding" },
-        ],
-      } as RoiItem,
       {
         id: "con-5",
         name: "HIPAA Notice of Privacy Practices",
@@ -671,18 +636,6 @@ function getItemPrimaryStatus(item: ChecklistItem): ItemStatus {
     if (item.docs.every((d) => d.status === "received"))
       return "received";
     return "outstanding";
-  }
-  if (item.type === "roi") {
-    if (
-      item.roiItems.every(
-        (r) =>
-          r.status === "received" || r.status === "not-needed",
-      )
-    )
-      return "received";
-    if (item.roiItems.some((r) => r.status === "outstanding"))
-      return "outstanding";
-    return "received";
   }
   return "outstanding";
 }
@@ -1376,160 +1329,6 @@ function MultiRow({
   );
 }
 
-function RoiRow({
-  item,
-  onMarkReceived,
-}: {
-  item: RoiItem;
-  onMarkReceived: (t: MarkReceivedTarget) => void;
-}) {
-  const [expanded, setExpanded] = useState(false);
-  const overall = getItemPrimaryStatus(item);
-  const rcv = item.roiItems.filter(
-    (r) => r.status === "received",
-  ).length;
-  return (
-    <>
-      <tr
-        style={{ borderBottom: expanded ? "none" : ROW_BORDER }}
-      >
-        <td className="px-3 py-2">
-          <div className="flex items-center gap-2">
-            <StatusIcon status={overall} />
-            <span
-              className="text-[13px] font-medium"
-              style={{
-                color: "var(--slds-g-color-text-default)",
-              }}
-            >
-              {item.name}
-            </span>
-            {item.formCode && (
-              <span
-                className="text-[11px]"
-                style={{
-                  color: "var(--slds-g-color-text-weak)",
-                }}
-              >
-                {item.formCode}
-              </span>
-            )}
-            {item.required && (
-              <span
-                style={{
-                  color: "#c23934",
-                  fontSize: "12px",
-                  fontWeight: 700,
-                }}
-              >
-                *
-              </span>
-            )}
-            <span
-              className="text-[11px] px-1.5 py-0.5 rounded-full"
-              style={{
-                background: "#eff6ff",
-                color: "#1d4ed8",
-                border: "1px solid #bfdbfe",
-              }}
-            >
-              {rcv}/{item.roiItems.length} types
-            </span>
-          </div>
-        </td>
-        <td className="px-3 py-2">
-          <span
-            className="text-[11px]"
-            style={{ color: "var(--slds-g-color-text-weak)" }}
-          >
-            —
-          </span>
-        </td>
-        <td className="px-3 py-2">
-          <StatusBadge status={overall} />
-        </td>
-        <td className="px-3 py-2">
-          <button
-            onClick={() => setExpanded((v) => !v)}
-            className="inline-flex items-center gap-0.5 rounded-full h-6 px-2.5 border transition-colors hover:bg-gray-50 text-[11px]"
-            style={{
-              borderColor: "var(--slds-g-color-border-base-1)",
-              color: "var(--slds-g-color-text-weak)",
-            }}
-          >
-            {expanded ? (
-              <ChevronDown size={11} />
-            ) : (
-              <ChevronRight size={11} />
-            )}
-            {expanded ? "Collapse" : "Expand"}
-          </button>
-        </td>
-      </tr>
-      {expanded &&
-        item.roiItems.map((roi) => (
-          <tr
-            key={roi.type}
-            style={{
-              borderBottom: ROW_BORDER,
-              background: SUB_BG,
-            }}
-          >
-            <td className="px-3 py-1.5 pl-9">
-              <div className="flex items-center gap-2">
-                <StatusIcon status={roi.status} size={13} />
-                <span
-                  className="text-[12px]"
-                  style={{
-                    color: "var(--slds-g-color-text-default)",
-                  }}
-                >
-                  {roi.type}
-                </span>
-              </div>
-            </td>
-            <td className="px-3 py-1.5 whitespace-nowrap">
-              <span
-                className="text-[11px]"
-                style={{
-                  color: "var(--slds-g-color-text-weak)",
-                }}
-              >
-                {roi.dateFiledReceived
-                  ? isoToMdy(roi.dateFiledReceived)
-                  : "—"}
-              </span>
-            </td>
-            <td className="px-3 py-1.5">
-              <StatusBadge status={roi.status} />
-            </td>
-            <td className="px-3 py-1.5">
-              {roi.status === "outstanding" && (
-                <button
-                  onClick={() =>
-                    onMarkReceived({
-                      itemId: item.id,
-                      subId: roi.type,
-                      name: `ROI — ${roi.type}`,
-                    })
-                  }
-                  className="inline-flex items-center rounded-full h-6 px-2.5 border transition-colors hover:bg-white text-[11px]"
-                  style={{
-                    borderColor:
-                      "var(--slds-g-color-border-base-1)",
-                    color: "var(--slds-g-color-text-default)",
-                  }}
-                >
-                  Received
-                </button>
-              )}
-            </td>
-          </tr>
-        ))}
-    </>
-  );
-}
-
 // ─────────────────────────────────────────────────────────────
 // Section Accordion
 // ─────────────────────────────────────────────────────────────
@@ -1710,14 +1509,6 @@ function SectionAccordion({
                       onAddDoc={onAddDoc}
                     />
                   );
-                if (item.type === "roi")
-                  return (
-                    <RoiRow
-                      key={item.id}
-                      item={item}
-                      onMarkReceived={onMarkReceived}
-                    />
-                  );
                 return null;
               })}
             </tbody>
@@ -1732,9 +1523,50 @@ function SectionAccordion({
 // Main Panel (exported)
 // ─────────────────────────────────────────────────────────────
 
-export function DocumentsChecklistPanel() {
+function ROIAccordion({
+  scope,
+  recordCount,
+}: {
+  scope: DocumentOwnerScope | null;
+  recordCount: number;
+}) {
+  return (
+    <Accordion type="single" collapsible>
+      <AccordionItem
+        value="releases-of-information"
+        className="overflow-hidden border-b-0"
+        style={{
+          border: ROW_BORDER,
+          borderRadius: "var(--slds-c-card-radius-border)",
+          background: "var(--slds-g-color-background-base)",
+        }}
+      >
+        <AccordionTrigger className="px-3 py-2.5 text-left transition-colors hover:no-underline data-[state=open]:border-b data-[state=open]:bg-[var(--slds-g-color-background-alt)] [&>svg]:order-first">
+          <span className="flex flex-1 items-center justify-between gap-3">
+            <span className="text-[13px] font-semibold text-[var(--slds-g-color-text-default)]">
+              Releases of Information
+            </span>
+            <span className="text-[11px] font-normal whitespace-nowrap text-[var(--slds-g-color-text-weak)]">
+              {recordCount} records
+            </span>
+          </span>
+        </AccordionTrigger>
+        <AccordionContent className="p-3">
+          <ROITrackingSection scope={scope} />
+        </AccordionContent>
+      </AccordionItem>
+    </Accordion>
+  );
+}
+
+export function DocumentsChecklistPanel({
+  scope,
+}: {
+  scope: DocumentOwnerScope | null;
+}) {
   const [sections, setSections] =
     useState<Section[]>(INITIAL_SECTIONS);
+  const roiRecords = useROIRecords(scope);
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState<
     "all" | ItemStatus
@@ -1830,19 +1662,6 @@ export function DocumentsChecklistPanel() {
                         ? d
                         : {
                             ...d,
-                            status: "received" as ItemStatus,
-                            dateFiledReceived: isoDate,
-                          },
-                    ),
-                  };
-                if (item.type === "roi" && subId)
-                  return {
-                    ...item,
-                    roiItems: item.roiItems.map((r) =>
-                      r.type !== subId
-                        ? r
-                        : {
-                            ...r,
                             status: "received" as ItemStatus,
                             dateFiledReceived: isoDate,
                           },
@@ -2038,29 +1857,7 @@ export function DocumentsChecklistPanel() {
       </div>
 
       {/* Filter bar */}
-      <div className="flex items-center gap-2 flex-wrap">
-        <div
-          className="flex items-center gap-1.5 flex-1 min-w-40 rounded-full h-8 px-2.5"
-          style={{ border: ROW_BORDER }}
-        >
-          <Search
-            size={12}
-            style={{
-              color: "var(--slds-g-color-text-weak)",
-              flexShrink: 0,
-            }}
-          />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search documents…"
-            className="flex-1 bg-transparent text-[13px] outline-none"
-            style={{
-              color: "var(--slds-g-color-text-default)",
-            }}
-          />
-        </div>
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-1">
           {(
             [
@@ -2099,6 +1896,28 @@ export function DocumentsChecklistPanel() {
             </button>
           ))}
         </div>
+        <div
+          className="flex h-8 w-full min-w-40 items-center gap-1.5 rounded-full px-2.5 sm:w-56"
+          style={{ border: ROW_BORDER }}
+        >
+          <Search
+            size={12}
+            style={{
+              color: "var(--slds-g-color-text-weak)",
+              flexShrink: 0,
+            }}
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search documents…"
+            className="min-w-0 flex-1 bg-transparent text-[13px] outline-none"
+            style={{
+              color: "var(--slds-g-color-text-default)",
+            }}
+          />
+        </div>
       </div>
 
       {/* Legend */}
@@ -2129,7 +1948,7 @@ export function DocumentsChecklistPanel() {
       </div>
 
       {/* Sections */}
-      {filteredSections.length === 0 ? (
+      {filteredSections.length === 0 && (
         <div
           className="rounded-lg flex flex-col items-center justify-center py-12 text-center"
           style={{
@@ -2162,20 +1981,38 @@ export function DocumentsChecklistPanel() {
             Clear filters
           </button>
         </div>
-      ) : (
-        <div className="space-y-2">
-          {filteredSections.map((section, idx) => (
-            <SectionAccordion
-              key={section.id}
-              section={section}
-              defaultOpen={idx < 2}
-              onMarkReceived={setMarkTarget}
-              onToggleNotNeeded={handleToggleNotNeeded}
-              onAddDoc={handleAddDoc}
-            />
-          ))}
-        </div>
       )}
+      <div className="space-y-2">
+        {sections.map((sourceSection) => {
+          const section = filteredSections.find(
+            (candidate) => candidate.id === sourceSection.id,
+          );
+          const visibleIndex = section
+            ? filteredSections.findIndex(
+                (candidate) => candidate.id === section.id,
+              )
+            : -1;
+          return (
+            <Fragment key={sourceSection.id}>
+              {section && (
+                <SectionAccordion
+                  section={section}
+                  defaultOpen={visibleIndex < 2}
+                  onMarkReceived={setMarkTarget}
+                  onToggleNotNeeded={handleToggleNotNeeded}
+                  onAddDoc={handleAddDoc}
+                />
+              )}
+              {sourceSection.id === "consent" && (
+                <ROIAccordion
+                  scope={scope}
+                  recordCount={roiRecords.length}
+                />
+              )}
+            </Fragment>
+          );
+        })}
+      </div>
 
       {/* Modals */}
       {markTarget && (

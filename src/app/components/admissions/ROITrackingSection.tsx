@@ -1,1356 +1,1104 @@
-import { useState, useMemo } from "react";
+import { useId, useMemo, useState } from "react"
 import {
-  Plus,
-  Pencil,
-  Trash2,
-  FileText,
   ChevronDown,
+  ChevronUp,
+  FileText,
   MessageSquare,
+  Pencil,
+  Plus,
   Search,
-} from "@/app/lib/lucide-icons";
-import { toast } from "sonner@2.0.3";
+  Trash2,
+  Upload,
+} from "@/app/lib/lucide-icons"
+import { toast } from "sonner@2.0.3"
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "../ui/popover";
-import { Button } from "../ui/button";
+  createROIRecord,
+  deleteROIRecord,
+  effectiveROI,
+  ROI_STATUSES,
+  updateROIRecord,
+  useROIRecords,
+  validateROIInput,
+  type EffectiveROIRecord,
+  type ROIFieldErrors,
+  type ROIInput,
+  type ROIRecord,
+} from "../../data/roiTrackingStore"
+import {
+  resolveYouthDocument,
+  useYouthDocuments,
+} from "../../data/youthDocumentStore"
+import type {
+  DocumentOwnerScope,
+  YouthDocument,
+} from "../../data/youthDocumentTypes"
+import {
+  findEntryByTypeAndName,
+  getCatalog,
+  namesForType,
+} from "../../data/youthDocumentCatalog"
+import { can, useDocumentAccess } from "../../data/youthDocumentAccess"
+import {
+  gatewaySupportsAdmissionOwner,
+  getDocumentGateway,
+} from "../../data/youthDocumentGateway"
+import { isoToMdy, mdyToIso } from "../../lib/dateFormat"
+import { BLANK_FILTER_VALUE, dateSortKey } from "../../lib/mentorSearch"
+import { uploadAvailability } from "../../lib/youthDocumentsAvailability"
+import { useUnsavedChangesGuard } from "../../lib/useUnsavedChangesGuard"
+import { Alert, AlertDescription } from "../ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../ui/alert-dialog"
+import { Badge } from "../ui/badge"
+import { Button } from "../ui/button"
+import { Card } from "../ui/card"
+import { ColumnFilter } from "../ui/column-filter"
+import { DateInput } from "../ui/date-input"
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "../ui/dialog";
-import { Label } from "../ui/label";
+} from "../ui/dialog"
+import { EmptyState } from "../ui/empty-state"
+import { FieldError, FieldLabel } from "../ui/field"
+import { Input } from "../ui/input"
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "../ui/select";
-import { Textarea } from "../ui/textarea";
-import { DateInput } from "../ui/date-input";
+} from "../ui/select"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../ui/table"
+import { TableToolbar } from "../ui/table-toolbar"
+import { Textarea } from "../ui/textarea"
+import { YouthDocumentFormDialog } from "./youth-documents/YouthDocumentFormDialog"
+import { YouthDocumentPreviewDialog } from "./youth-documents/YouthDocumentPreviewDialog"
 
-interface ROIRecord {
-  id: number;
-  recipientType: string;
-  organization: string;
-  otherOrganization: string;
-  recipient: string;
-  otherRecipient: string;
-  roiType: string;
-  signedDate: string;
-  passedDate: string;
-  dateSent: string;
-  receivedDate: string;
-  status: string;
-  linkedDocument: string | null;
-  followUpNotes: string;
+const STATUS_OPTIONS = ROI_STATUSES.filter(
+  (status): status is Exclude<typeof ROI_STATUSES[number], ""> => status !== "",
+)
+const DOCUMENT_TYPE = "Release of Information"
+
+const STATUS_VARIANT = {
+  Signed: "neutral",
+  Sent: "info",
+  "Partially Received": "warning",
+  Completed: "success",
+} as const
+
+type ColumnKey = "organization" | "executedDate" | "roiPassedDate" | "dateSent" | "receivedDate" | "status" | "linkedDocument"
+
+type SortDirection = "asc" | "desc"
+type ColumnFilters = Partial<Record<ColumnKey, string[]>>
+
+interface ROITrackingRow {
+  record: ROIRecord
+  effective: EffectiveROIRecord
+  linkedDocument: YouthDocument | null
 }
 
-const ACCOUNT_OPTIONS = [
-  "City of Chicago - DCFS",
-  "Cook County Juvenile Court",
-  "Department of Police",
-  "Holy Family Clinic",
-  "Lincoln Elementary School",
-  "Rush University Medical Center",
-  "Upgrade Pharmacy #100",
-  "Other",
-];
-
-const CONSTITUENT_OPTIONS = [
-  "Dr. James Wilson",
-  "Maria Garcia",
-  "Officer James Rodriguez",
-  "Rev. Thomas Hayes",
-  "Sarah Johnson",
-  "Other",
-];
-
-const ROI_TYPES = [
-  "School (New & Old School ROI)",
-  "Hospital",
-  "Employer",
-  "Law Enforcement / Missing Persons",
-  "Significant Others",
-  "Upgrade Pharmacy #100",
-  "Mercy Home",
-  "Blank",
-];
-
-const STATUS_OPTIONS = [
-  "Executed",
-  "Passed",
-  "Sent",
-  "Partially Received",
-  "Completed",
-];
-
-const STATUS_STYLES: Record<
-  string,
-  { bg: string; color: string }
-> = {
-  Executed: { bg: "#f3f2f2", color: "#706e6b" },
-  Signed: { bg: "#fef3c7", color: "#92400e" },
-  Sent: { bg: "#dbeafe", color: "#1e40af" },
-  "Partially Received": { bg: "#fff7ed", color: "#9a3412" },
-  Completed: { bg: "#d4edda", color: "#155724" },
-};
-
-const EMPTY_FORM: Omit<ROIRecord, "id"> = {
-  recipientType: "Organization",
-  organization: "",
-  otherOrganization: "",
-  recipient: "",
-  otherRecipient: "",
-  roiType: "",
-  signedDate: "",
-  passedDate: "",
-  dateSent: "",
-  receivedDate: "",
-  status: "Signed",
-  linkedDocument: null,
-  followUpNotes: "",
-};
-
-const INITIAL_RECORDS: ROIRecord[] = [
-  {
-    id: 1,
-    recipientType: "Organization",
-    organization: "Lincoln Elementary School",
-    otherOrganization: "",
-    recipient: "",
-    otherRecipient: "",
-    roiType: "School (New & Old School ROI)",
-    signedDate: "01/15/2025",
-    passedDate: "01/17/2025",
-    dateSent: "01/20/2025",
-    receivedDate: "02/05/2025",
-    status: "Completed",
-    linkedDocument: "ROI_School_Lincoln.pdf",
-    followUpNotes: "Records received in full.",
-  },
-  {
-    id: 2,
-    recipientType: "Organization",
-    organization: "Rush University Medical Center",
-    otherOrganization: "",
-    recipient: "",
-    otherRecipient: "",
-    roiType: "Hospital",
-    signedDate: "01/15/2025",
-    passedDate: "01/17/2025",
-    dateSent: "01/22/2025",
-    receivedDate: "",
-    status: "Sent",
-    linkedDocument: null,
-    followUpNotes: "Follow up call placed 02/01.",
-  },
-  {
-    id: 3,
-    recipientType: "Individual",
-    organization: "",
-    otherOrganization: "",
-    recipient: "Officer James Rodriguez",
-    otherRecipient: "",
-    roiType: "Law Enforcement / Missing Persons",
-    signedDate: "01/20/2025",
-    passedDate: "",
-    dateSent: "",
-    receivedDate: "",
-    status: "Signed",
-    linkedDocument: null,
-    followUpNotes: "",
-  },
-  {
-    id: 4,
-    recipientType: "Organization",
-    organization: "Upgrade Pharmacy #100",
-    otherOrganization: "",
-    recipient: "",
-    otherRecipient: "",
-    roiType: "Upgrade Pharmacy #100",
-    signedDate: "01/15/2025",
-    passedDate: "01/17/2025",
-    dateSent: "01/25/2025",
-    receivedDate: "",
-    status: "Partially Received",
-    linkedDocument: "ROI_Pharmacy_Partial.pdf",
-    followUpNotes: "Awaiting remaining records.",
-  },
-];
-
-function StatusBadge({ status }: { status: string }) {
-  const s = STATUS_STYLES[status] ?? {
-    bg: "#f3f2f2",
-    color: "#3e3e3c",
-  };
-  return (
-    <span
-      className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap"
-      style={{ backgroundColor: s.bg, color: s.color }}
-    >
-      {status}
-    </span>
-  );
+interface SortableColumn {
+  key: ColumnKey
+  label: string
+  sortable: true
 }
 
-export function ROITrackingSection() {
-  const [records, setRecords] =
-    useState<ROIRecord[]>(INITIAL_RECORDS);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(
+interface StaticColumn {
+  key: "followUpNotes" | "actions"
+  label: string
+  sortable: false
+}
+
+const COLUMNS: Array<SortableColumn | StaticColumn> = [
+  {
+    key: "organization",
+    label: "ORGANIZATION/INDIVIDUAL",
+    sortable: true,
+  },
+  { key: "executedDate", label: "EXECUTED DATE", sortable: true },
+  { key: "roiPassedDate", label: "ROI PASSED DATE", sortable: true },
+  { key: "dateSent", label: "DATE SENT", sortable: true },
+  { key: "receivedDate", label: "RECEIVED DATE", sortable: true },
+  { key: "status", label: "STATUS", sortable: true },
+  { key: "followUpNotes", label: "FOLLOW UP NOTES", sortable: false },
+  { key: "linkedDocument", label: "LINKED DOCUMENT", sortable: true },
+  { key: "actions", label: "ACTIONS", sortable: false },
+]
+
+const DATE_COLUMNS: ColumnKey[] = [
+  "executedDate",
+  "roiPassedDate",
+  "dateSent",
+  "receivedDate",
+]
+
+function columnText(row: ROITrackingRow, key: ColumnKey): string {
+  switch (key) {
+    case "organization":
+      return row.effective.organization
+    case "executedDate":
+      return row.effective.executedDate
+        ? isoToMdy(row.effective.executedDate)
+        : ""
+    case "roiPassedDate":
+      return row.effective.roiPassedDate
+        ? isoToMdy(row.effective.roiPassedDate)
+        : ""
+    case "dateSent":
+      return row.effective.dateSent ? isoToMdy(row.effective.dateSent) : ""
+    case "receivedDate":
+      return row.effective.receivedDate
+        ? isoToMdy(row.effective.receivedDate)
+        : ""
+    case "status":
+      return row.effective.status
+    case "linkedDocument":
+      return row.linkedDocument ? row.effective.documentName : ""
+  }
+}
+
+function columnFilterOptions(rows: ROITrackingRow[], key: ColumnKey): string[] {
+  const values = new Set<string>()
+  let hasBlank = false
+  rows.forEach((row) => {
+    const value = columnText(row, key)
+    if (value) values.add(value)
+    else hasBlank = true
+  })
+  const sorted = [...values].sort((a, b) =>
+    DATE_COLUMNS.includes(key)
+      ? dateSortKey(a).localeCompare(dateSortKey(b))
+      : a.localeCompare(b),
+  )
+  return hasBlank ? [BLANK_FILTER_VALUE, ...sorted] : sorted
+}
+
+function matchesColumnFilters(
+  row: ROITrackingRow,
+  filters: ColumnFilters,
+): boolean {
+  return (Object.entries(filters) as [ColumnKey, string[]][]).every(
+    ([key, selected]) => {
+      if (!selected.length) return true
+      const value = columnText(row, key)
+      return selected.includes(value || BLANK_FILTER_VALUE)
+    },
+  )
+}
+
+function sortRows(
+  rows: ROITrackingRow[],
+  key: ColumnKey | null,
+  direction: SortDirection,
+): ROITrackingRow[] {
+  if (!key) return rows
+  const sign = direction === "asc" ? 1 : -1
+  return [...rows].sort((a, b) => {
+    const aText = columnText(a, key)
+    const bText = columnText(b, key)
+    if (!aText && !bText)
+      return a.effective.organization.localeCompare(b.effective.organization)
+    if (!aText) return 1
+    if (!bText) return -1
+    const aValue = DATE_COLUMNS.includes(key)
+      ? dateSortKey(aText)
+      : aText.toLocaleLowerCase()
+    const bValue = DATE_COLUMNS.includes(key)
+      ? dateSortKey(bText)
+      : bText.toLocaleLowerCase()
+    const comparison = aValue.localeCompare(bValue)
+    return comparison
+      ? comparison * sign
+      : a.effective.organization.localeCompare(b.effective.organization) * sign
+  })
+}
+
+export function ROITrackingSection({
+  scope,
+}: {
+  scope: DocumentOwnerScope | null
+}) {
+  const records = useROIRecords(scope)
+  const [search, setSearch] = useState("")
+  const [statusFilter, setStatusFilter] = useState("all")
+  const [columnFilters, setColumnFilters] = useState<ColumnFilters>({})
+  const [sortKey, setSortKey] = useState<ColumnKey | null>(null)
+  const [sortDirection, setSortDirection] = useState<SortDirection>("asc")
+  const [previewDocument, setPreviewDocument] = useState<YouthDocument | null>(
     null,
-  );
-  const [formData, setFormData] =
-    useState<Omit<ROIRecord, "id">>(EMPTY_FORM);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [typeFilter, setTypeFilter] = useState("all");
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [orgOpen, setOrgOpen] = useState(false);
-  const [orgSearch, setOrgSearch] = useState("");
-  const [recipientOpen, setRecipientOpen] = useState(false);
-  const [recipientSearch, setRecipientSearch] = useState("");
+  )
+  const [formRecord, setFormRecord] = useState<ROIRecord | null | undefined>(
+    undefined,
+  )
+  const [deleteRecord, setDeleteRecord] = useState<ROIRecord | null>(null)
 
-  const openNew = () => {
-    setEditingId(null);
-    setFormData({ ...EMPTY_FORM });
-    setOrgSearch("");
-    setRecipientSearch("");
-    setDialogOpen(true);
-  };
+  const rows = useMemo<ROITrackingRow[]>(() => {
+    if (!scope) return []
+    return records.map((record) => {
+      const result = record.linkedDocumentId
+        ? resolveYouthDocument(record.linkedDocumentId, { scope })
+        : null
+      return {
+        record,
+        effective: effectiveROI(record, scope),
+        linkedDocument: result?.ok ? result.value : null,
+      }
+    })
+  }, [records, scope])
 
-  const openEdit = (record: ROIRecord) => {
-    setEditingId(record.id);
-    setFormData({
-      recipientType: record.recipientType,
-      organization: record.organization,
-      otherOrganization: record.otherOrganization,
-      recipient: record.recipient,
-      otherRecipient: record.otherRecipient,
-      roiType: record.roiType,
-      signedDate: record.signedDate,
-      passedDate: record.passedDate,
-      dateSent: record.dateSent,
-      receivedDate: record.receivedDate,
-      status: record.status,
-      linkedDocument: record.linkedDocument,
-      followUpNotes: record.followUpNotes,
-    });
-    setOrgSearch("");
-    setRecipientSearch("");
-    setDialogOpen(true);
-  };
+  const optionsByColumn = useMemo(() => {
+    const options = {} as Record<ColumnKey, string[]>
+    COLUMNS.forEach((column) => {
+      if (column.sortable)
+        options[column.key] = columnFilterOptions(rows, column.key)
+    })
+    return options
+  }, [rows])
 
-  const deleteRecord = (id: number) => {
-    setRecords((prev) => prev.filter((r) => r.id !== id));
-    toast.success("ROI record deleted.");
-  };
+  const visibleRows = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase()
+    const filtered = rows.filter(
+      (row) =>
+        (!query ||
+          row.effective.documentName.toLocaleLowerCase().includes(query) ||
+          row.effective.organization.toLocaleLowerCase().includes(query)) &&
+        (statusFilter === "all" || row.effective.status === statusFilter) &&
+        matchesColumnFilters(row, columnFilters),
+    )
+    return sortRows(filtered, sortKey, sortDirection)
+  }, [rows, search, statusFilter, columnFilters, sortKey, sortDirection])
 
-  const save = () => {
-    if (!formData.recipientType) {
-      toast.error("Recipient Type is required.");
-      return;
-    }
-    if (
-      formData.recipientType === "Organization" &&
-      !formData.organization
-    ) {
-      toast.error("Organization is required.");
-      return;
-    }
-    if (
-      formData.organization === "Other" &&
-      !formData.otherOrganization.trim()
-    ) {
-      toast.error("Other Organization is required.");
-      return;
-    }
-    if (
-      formData.recipientType === "Individual" &&
-      !formData.recipient
-    ) {
-      toast.error("Recipient is required.");
-      return;
-    }
-    if (
-      formData.recipient === "Other" &&
-      !formData.otherRecipient.trim()
-    ) {
-      toast.error("Other Recipient is required.");
-      return;
-    }
-    if (!formData.roiType) {
-      toast.error("ROI Type is required.");
-      return;
-    }
-    if (editingId !== null) {
-      setRecords((prev) =>
-        prev.map((r) =>
-          r.id === editingId ? { ...r, ...formData } : r,
-        ),
-      );
-      toast.success("ROI record updated.");
-    } else {
-      const newId =
-        Math.max(0, ...records.map((r) => r.id)) + 1;
-      setRecords((prev) => [
-        ...prev,
-        { id: newId, ...formData },
-      ]);
-      toast.success("ROI record added.");
-    }
-    setDialogOpen(false);
-  };
-
-  const set = <K extends keyof typeof formData>(
-    key: K,
-    value: (typeof formData)[K],
-  ) => setFormData((prev) => ({ ...prev, [key]: value }));
-
-  const filtered = records.filter((r) => {
-    const q = searchQuery.toLowerCase();
+  if (!scope)
     return (
-      (!q ||
-        r.organization.toLowerCase().includes(q) ||
-        r.roiType.toLowerCase().includes(q)) &&
-      (typeFilter === "all" || r.roiType === typeFilter) &&
-      (statusFilter === "all" || r.status === statusFilter)
-    );
-  });
+      <div className="py-10">
+        <EmptyState
+          icon={FileText}
+          title="Releases of Information can be tracked once this profile has a verified owner."
+        />
+      </div>
+    )
 
-  const [sortCol, setSortCol] = useState<"roiType" | null>(
-    null,
-  );
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
-  const handleSort = (col: "roiType") => {
-    if (sortCol === col) {
-      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
-    } else {
-      setSortCol(col);
-      setSortDir("asc");
+  const handleSort = (key: ColumnKey) => {
+    if (sortKey === key)
+      setSortDirection((current) => (current === "asc" ? "desc" : "asc"))
+    else {
+      setSortKey(key)
+      setSortDirection("asc")
     }
-  };
-  const sortedFiltered = useMemo(() => {
-    if (!sortCol) return filtered;
-    return [...filtered].sort((a, b) => {
-      const aVal = a.roiType ?? "";
-      const bVal = b.roiType ?? "";
-      const cmp = aVal.localeCompare(bVal);
-      return sortDir === "asc" ? cmp : -cmp;
-    });
-  }, [filtered, sortCol, sortDir]);
+  }
 
   return (
     <>
-      {/* Card */}
-      <div
-        className="overflow-hidden"
-        style={{
-          border: "1px solid var(--slds-g-color-border-base-1)",
-          borderRadius: "var(--slds-c-card-radius-border)",
-          backgroundColor:
-            "var(--slds-g-color-background-base)",
-        }}
-      >
-        {/* Card Header */}
-        <div
-          className="px-4 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2"
-          style={{
-            borderBottom:
-              "1px solid var(--slds-g-color-border-base-1)",
-            backgroundColor:
-              "var(--slds-g-color-background-alt)",
-          }}
-        >
-          <div>
-            <h3 className="text-[13px] font-semibold text-[#080707]">
-              Release of Information (ROI) Tracking
-            </h3>
-            {/*<p
-              className="text-[12px] mt-0.5"
-              style={{ color: "var(--slds-g-color-text-weak)" }}
-            >
-              Track ROI requests and their status from signed
-              through completed.
-            </p>
-            <p
-              className="text-[11px] mt-0.5 italic"
-              style={{ color: "var(--slds-g-color-text-weak)" }}
-            >
-              Status values are proposed placeholders and
-              require Admissions confirmation.
-            </p>*/}
-          </div>
-          <Button
+      <Card variant="container" elevation="sm">
+        <TableToolbar title={`Releases of Information (${records.length})`}>
+          <Input
             size="sm"
-            onClick={openNew}
-            className="h-7 text-[11px] rounded-full bg-[#145F33] hover:bg-[#0f4a26] text-white flex-shrink-0"
-          >
-            <Plus className="h-3.5 w-3.5 mr-1" />
-            Add
-          </Button>
-        </div>
-
-        {/* Card Body */}
-        <div className="p-4 space-y-3">
-          {/* Filters */}
-          <div className="flex flex-wrap gap-2">
-            <input
-              type="text"
-              placeholder="Search organization or type…"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="h-8 text-[13px] rounded px-3 border flex-1 min-w-[180px]"
-              style={{
-                borderColor:
-                  "var(--slds-g-color-border-base-1)",
-                outline: "none",
-              }}
-            />
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
-              className="h-8 text-[12px] rounded px-2 border"
-              style={{
-                borderColor:
-                  "var(--slds-g-color-border-base-1)",
-                color: "var(--slds-g-color-text-default)",
-              }}
+            className="w-72"
+            aria-label="Search releases of information"
+            placeholder="Search document name or organization…"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger
+              size="sm"
+              className="w-44"
+              aria-label="Filter by status"
             >
-              <option value="all">All Types</option>
-              {[...ROI_TYPES]
-                .sort((a, b) => a.localeCompare(b))
-                .map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-            </select>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="h-8 text-[12px] rounded px-2 border"
-              style={{
-                borderColor:
-                  "var(--slds-g-color-border-base-1)",
-                color: "var(--slds-g-color-text-default)",
-              }}
-            >
-              <option value="all">All Statuses</option>
-              {STATUS_OPTIONS.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
+              <SelectValue placeholder="All Statuses" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Statuses</SelectItem>
+              {STATUS_OPTIONS.map((status) => (
+                <SelectItem key={status} value={status}>
+                  {status}
+                </SelectItem>
               ))}
-            </select>
-          </div>
+            </SelectContent>
+          </Select>
+          <Button type="button" size="sm" onClick={() => setFormRecord(null)}>
+            <Plus aria-hidden />
+            Add ROI
+          </Button>
+        </TableToolbar>
 
-          {/* Table / Empty State */}
-          {filtered.length === 0 ? (
-            <div
-              className="flex flex-col items-center justify-center py-12 rounded-lg"
-              style={{
-                border:
-                  "1.5px dashed var(--slds-g-color-border-base-1)",
+        {records.length === 0 ? (
+          <div className="py-12">
+            <EmptyState
+              icon={FileText}
+              title="No releases of information yet. Use + Add ROI to record one."
+            />
+          </div>
+        ) : visibleRows.length === 0 ? (
+          <div className="py-12">
+            <EmptyState
+              icon={Search}
+              title="No records match your search or filters."
+            />
+          </div>
+        ) : (
+          <Table className="min-w-[1320px]">
+            <TableHeader>
+              <TableRow hoverable={false}>
+                {COLUMNS.map((column) => {
+                  if (!column.sortable)
+                    return (
+                      <TableHead key={column.key} variant="slds" size="md">
+                        {column.label}
+                      </TableHead>
+                    )
+                  const active = sortKey === column.key
+                  const SortIcon =
+                    active && sortDirection === "asc" ? ChevronUp : ChevronDown
+                  return (
+                    <TableHead
+                      key={column.key}
+                      variant="slds"
+                      size="md"
+                      active={active}
+                      aria-sort={
+                        active
+                          ? sortDirection === "asc"
+                            ? "ascending"
+                            : "descending"
+                          : "none"
+                      }
+                    >
+                      <div className="inline-flex items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="inline"
+                          onClick={() => handleSort(column.key)}
+                          aria-label={`Sort by ${column.label}`}
+                        >
+                          {column.label}
+                          <SortIcon
+                            className={active ? "size-3" : "size-3 opacity-40"}
+                          />
+                        </Button>
+                        <ColumnFilter
+                          label={column.label}
+                          options={optionsByColumn[column.key]}
+                          value={columnFilters[column.key] ?? []}
+                          onValueChange={(value) =>
+                            setColumnFilters((current) => ({
+                              ...current,
+                              [column.key]: value,
+                            }))
+                          }
+                        />
+                      </div>
+                    </TableHead>
+                  )
+                })}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {visibleRows.map((row) => {
+                const roi = row.effective
+                return (
+                  <TableRow key={roi.id}>
+                    <TableCell className="font-medium">
+                      {roi.organization}
+                    </TableCell>
+                    <DateCell value={roi.executedDate} />
+                    <DateCell value={roi.roiPassedDate} />
+                    <DateCell value={roi.dateSent} />
+                    <DateCell value={roi.receivedDate} />
+                    <TableCell>
+                      {roi.status ? (
+                        <Badge variant={STATUS_VARIANT[roi.status]}>
+                          {roi.status}
+                        </Badge>
+                      ) : (
+                        "-"
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {roi.followUpNotes ? (
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              aria-label={`Follow up notes for ${roi.organization}`}
+                            >
+                              <MessageSquare aria-hidden />
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent align="start" className="w-72">
+                            <p className="slds-text-4 whitespace-pre-wrap break-words">
+                              {roi.followUpNotes}
+                            </p>
+                          </PopoverContent>
+                        </Popover>
+                      ) : (
+                        "-"
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {row.linkedDocument ? (
+                        <Button
+                          type="button"
+                          variant="link-info"
+                          size="inline"
+                          onClick={() => setPreviewDocument(row.linkedDocument)}
+                        >
+                          {roi.documentName}
+                        </Button>
+                      ) : (
+                        "-"
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={`Edit ROI for ${roi.organization}`}
+                          onClick={() => setFormRecord(row.record)}
+                        >
+                          <Pencil aria-hidden />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost-destructive"
+                          size="icon-xs"
+                          aria-label={`Delete ROI for ${roi.organization}`}
+                          onClick={() => setDeleteRecord(row.record)}
+                        >
+                          <Trash2 aria-hidden />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </Card>
+
+      <YouthDocumentPreviewDialog
+        document={previewDocument}
+        scope={scope}
+        onClose={() => setPreviewDocument(null)}
+      />
+      {formRecord !== undefined && (
+        <ROIFormDialog
+          key={formRecord?.id ?? "new"}
+          scope={scope}
+          record={formRecord}
+          onClose={() => setFormRecord(undefined)}
+        />
+      )}
+      <AlertDialog
+        open={deleteRecord !== null}
+        onOpenChange={(open) => !open && setDeleteRecord(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this ROI record?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The linked document is not deleted.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (!deleteRecord) return
+                const result = deleteROIRecord(deleteRecord.id, scope)
+                if (result.ok) {
+                  toast.success("ROI deleted")
+                  setDeleteRecord(null)
+                } else {
+                  toast.error(
+                    result.fieldErrors._form ??
+                      "The ROI record could not be deleted.",
+                  )
+                }
               }}
             >
-              <FileText
-                className="h-8 w-8 mb-2"
-                style={{
-                  color: "var(--slds-g-color-text-weak)",
-                }}
-              />
-              <p
-                className="text-[13px] font-medium"
-                style={{
-                  color: "var(--slds-g-color-text-weak)",
-                }}
-              >
-                {records.length === 0
-                  ? "No ROI records yet"
-                  : "No records match your filters"}
-              </p>
-              {records.length === 0 && (
-                <>
-                  <p
-                    className="text-[12px] mt-1 text-center max-w-[280px]"
-                    style={{
-                      color: "var(--slds-g-color-text-weak)",
-                    }}
-                  >
-                    Create an ROI record to begin tracking
-                    release activity for this youth.
-                  </p>
-                  <Button
-                    size="sm"
-                    onClick={openNew}
-                    className="mt-4 h-7 text-[11px] rounded-full bg-[#145F33] hover:bg-[#0f4a26] text-white"
-                  >
-                    <Plus className="h-3.5 w-3.5 mr-1" />
-                    Add
-                  </Button>
-                </>
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+}
+
+function DateCell({ value }: { value: string | null }) {
+  return <TableCell tone="muted">{value ? isoToMdy(value) : "-"}</TableCell>
+}
+
+interface HelpProps {
+  id?: string
+  children: React.ReactNode
+}
+
+function Help({ id, children }: HelpProps) {
+  return (
+    <p
+      id={id}
+      className="slds-text-3 mt-1 text-[var(--slds-g-color-text-weak)]"
+    >
+      {children}
+    </p>
+  )
+}
+
+function initialROIDraft(
+  record: ROIRecord | null,
+  scope: DocumentOwnerScope,
+): ROIInput {
+  const linked =
+    record?.linkedDocumentId &&
+    resolveYouthDocument(record.linkedDocumentId, { scope })
+  return {
+    organization: record?.organization ?? "",
+    documentName:
+      linked && linked.ok
+        ? linked.value.documentName
+        : (record?.documentName ?? ""),
+    recipient: record?.recipient ?? "",
+    receivedDate:
+      linked && linked.ok
+        ? linked.value.dateFiled
+        : (record?.receivedDate ?? null),
+    executedDate:
+      linked && linked.ok
+        ? linked.value.dateExecuted
+        : (record?.executedDate ?? null),
+    roiPassedDate: record?.roiPassedDate ?? null,
+    dateSent: record?.dateSent ?? null,
+    followUpNotes: record?.followUpNotes ?? "",
+    status: record?.status ?? "",
+    linkedDocumentId: linked && linked.ok ? linked.value.id : null,
+  }
+}
+
+interface ROIFormDialogProps {
+  scope: DocumentOwnerScope
+  record: ROIRecord | null
+  onClose: () => void
+}
+
+function ROIFormDialog({ scope, record, onClose }: ROIFormDialogProps) {
+  const base = useId()
+  const [initial] = useState(() => initialROIDraft(record, scope))
+  const [draft, setDraft] = useState<ROIInput>(initial)
+  const [errors, setErrors] = useState<ROIFieldErrors>({})
+  const [submitting, setSubmitting] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [uploadOpen, setUploadOpen] = useState(false)
+  const { documents } = useYouthDocuments(scope)
+  const access = useDocumentAccess()
+
+  const roiDocuments = documents.filter(
+    (document) => document.documentType === DOCUMENT_TYPE,
+  )
+  const linkedDocument =
+    roiDocuments.find((document) => document.id === draft.linkedDocumentId) ??
+    null
+  const catalogEntries = namesForType(DOCUMENT_TYPE)
+  const currentEntry = findEntryByTypeAndName(DOCUMENT_TYPE, draft.documentName)
+  const availability = uploadAvailability({
+    hasOwner: true,
+    canUpload: can(access, "upload"),
+    catalogReady: getCatalog().status === "available",
+    storageReady: getDocumentGateway() !== null,
+    ownerIsAdmission: scope.primary.kind === "admission",
+    admissionFilingReady: gatewaySupportsAdmissionOwner(),
+  })
+
+  const previewRecord: ROIRecord = {
+    ...(record ?? {
+      id: "",
+      ownerKey: `${scope.primary.kind}:${scope.primary.id}`,
+      catalogEntryId: null,
+      createdAt: "",
+      createdBy: "",
+      updatedAt: "",
+      updatedBy: "",
+    }),
+    ...draft,
+    catalogEntryId: currentEntry?.id ?? null,
+  }
+  const effective = effectiveROI(previewRecord, scope)
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initial)
+  const guard = useUnsavedChangesGuard(dirty, onClose, "ROI record")
+
+  const ids = {
+    organization: `${base}-organization`,
+    type: `${base}-type`,
+    name: `${base}-name`,
+    recipient: `${base}-recipient`,
+    received: `${base}-received`,
+    executed: `${base}-executed`,
+    passed: `${base}-passed`,
+    sent: `${base}-sent`,
+    expiration: `${base}-expiration`,
+    notes: `${base}-notes`,
+    status: `${base}-status`,
+    linked: `${base}-linked`,
+  }
+
+  const set = <K extends keyof ROIInput>(key: K, value: ROIInput[K]) => {
+    setDraft((current) => ({ ...current, [key]: value }))
+    setErrors((current) => ({ ...current, [key]: undefined, _form: undefined }))
+  }
+
+  const setDate = (
+    key: "receivedDate" | "executedDate" | "roiPassedDate" | "dateSent",
+    value: string,
+  ) => set(key, mdyToIso(value) || null)
+
+  const linkDocument = (document: YouthDocument) => {
+    setDraft((current) => ({
+      ...current,
+      documentName: document.documentName,
+      receivedDate: document.dateFiled,
+      executedDate: document.dateExecuted,
+      linkedDocumentId: document.id,
+    }))
+    setErrors((current) => ({
+      ...current,
+      documentName: undefined,
+      receivedDate: undefined,
+      executedDate: undefined,
+      linkedDocumentId: undefined,
+      _form: undefined,
+    }))
+  }
+
+  const requestClose = () => {
+    if (submitting) return
+    if (dirty) setConfirmDiscard(true)
+    else onClose()
+  }
+
+  const submit = () => {
+    if (submitting) return
+    const fieldErrors = validateROIInput(draft, scope)
+    if (Object.keys(fieldErrors).length) {
+      setErrors(fieldErrors)
+      return
+    }
+    setSubmitting(true)
+    const result = record
+      ? updateROIRecord(record.id, scope, draft)
+      : createROIRecord(scope, draft)
+    setSubmitting(false)
+    if (!result.ok) {
+      setErrors(result.fieldErrors)
+      return
+    }
+    toast.success(record ? "ROI updated" : "ROI saved")
+    onClose()
+  }
+
+  return (
+    <>
+      <Dialog open onOpenChange={(open) => !open && requestClose()}>
+        <DialogContent
+          size="xl"
+          onInteractOutside={(event) => event.preventDefault()}
+        >
+          <DialogHeader>
+            <DialogTitle>{record ? "Edit ROI" : "Add ROI"}</DialogTitle>
+            <DialogDescription>Fields marked * are required.</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            <form
+              id={`${base}-form`}
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault()
+                submit()
+              }}
+              className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2"
+            >
+              {errors._form && (
+                <Alert variant="error" className="sm:col-span-2">
+                  <AlertDescription>{errors._form}</AlertDescription>
+                </Alert>
               )}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[1050px]">
-                <thead>
-                  <tr
-                    style={{
-                      borderBottom:
-                        "1px solid var(--slds-g-color-border-base-1)",
-                      backgroundColor:
-                        "var(--slds-g-color-background-alt)",
-                    }}
+
+              <div>
+                <FieldLabel htmlFor={ids.organization} required>
+                  Organization/Individual
+                </FieldLabel>
+                <Input
+                  id={ids.organization}
+                  value={draft.organization}
+                  disabled={submitting}
+                  aria-invalid={!!errors.organization}
+                  aria-describedby={`${ids.organization}-err`}
+                  onChange={(event) => set("organization", event.target.value)}
+                />
+                <FieldError id={`${ids.organization}-err`} role="alert">
+                  {errors.organization}
+                </FieldError>
+              </div>
+
+              <div>
+                <FieldLabel htmlFor={ids.type}>Document Type</FieldLabel>
+                <Input id={ids.type} readOnly value={DOCUMENT_TYPE} />
+              </div>
+
+              <div>
+                <FieldLabel htmlFor={ids.name} required>
+                  Document Name
+                </FieldLabel>
+                <Select
+                  value={draft.documentName}
+                  disabled={!!linkedDocument || submitting}
+                  onValueChange={(value) => set("documentName", value)}
+                >
+                  <SelectTrigger
+                    id={ids.name}
+                    surface="base"
+                    aria-required
+                    aria-invalid={!!errors.documentName}
+                    aria-describedby={`${ids.name}-help ${ids.name}-err`}
                   >
-                    {[
-                      "ORGANIZATION / INDIVIDUAL",
-                      "ROI TYPE",
-                      "EXECUTED DATE",
-                      "ROI PASSED",
-                      "DATE SENT",
-                      "RECEIVED",
-                      "STATUS",
-                      "FOLLOW UP NOTES",
-                      "LINKED DOCUMENT",
-                      "ACTIONS",
-                    ].map((col) => (
-                      <th
-                        key={col}
-                        className="text-left py-2 px-3 text-[11px] whitespace-nowrap"
-                        style={{
-                          color:
-                            sortCol === "roiType" &&
-                            col === "ROI TYPE"
-                              ? "#145F33"
-                              : "#706e6b",
-                          letterSpacing: "0.025em",
-                          fontWeight: "500",
-                          cursor:
-                            col === "ROI TYPE"
-                              ? "pointer"
-                              : "default",
-                          userSelect:
-                            col === "ROI TYPE"
-                              ? "none"
-                              : undefined,
-                        }}
-                        onClick={
-                          col === "ROI TYPE"
-                            ? () => handleSort("roiType")
-                            : undefined
-                        }
-                      >
-                        {col === "ROI TYPE" ? (
-                          <span
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "4px",
-                            }}
-                          >
-                            {col}
-                            <ChevronDown
-                              className="h-3 w-3"
-                              style={{
-                                opacity:
-                                  sortCol === "roiType"
-                                    ? 1
-                                    : 0.3,
-                                transform:
-                                  sortCol === "roiType" &&
-                                  sortDir === "asc"
-                                    ? "rotate(180deg)"
-                                    : "none",
-                                color:
-                                  sortCol === "roiType"
-                                    ? "#145F33"
-                                    : "#706e6b",
-                              }}
-                            />
-                          </span>
-                        ) : (
-                          col
-                        )}
-                      </th>
+                    <SelectValue placeholder="Select a name…" />
+                  </SelectTrigger>
+                  <SelectContent wrapOptions>
+                    {catalogEntries.map((entry) => (
+                      <SelectItem key={entry.id} value={entry.documentName}>
+                        {entry.documentName}
+                      </SelectItem>
                     ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {sortedFiltered.map((record, idx) => (
-                    <tr
-                      key={record.id}
-                      style={{
-                        borderBottom:
-                          idx < sortedFiltered.length - 1
-                            ? "1px solid var(--slds-g-color-border-base-1)"
-                            : "none",
+                  </SelectContent>
+                </Select>
+                {linkedDocument ? (
+                  <Help id={`${ids.name}-help`}>
+                    Edit these on the document.
+                  </Help>
+                ) : (
+                  catalogEntries.length === 0 && (
+                    <Help id={`${ids.name}-help`}>
+                      No Release of Information names are configured.
+                    </Help>
+                  )
+                )}
+                <FieldError id={`${ids.name}-err`} role="alert">
+                  {errors.documentName}
+                </FieldError>
+              </div>
+
+              <div>
+                <FieldLabel htmlFor={ids.recipient}>Recipient</FieldLabel>
+                <Input
+                  id={ids.recipient}
+                  value={draft.recipient}
+                  disabled={submitting}
+                  onChange={(event) => set("recipient", event.target.value)}
+                />
+              </div>
+
+              <ROIDateField
+                id={ids.received}
+                label="Received Date"
+                required
+                value={effective.receivedDate}
+                disabled={!!linkedDocument || submitting}
+                error={errors.receivedDate}
+                linked={!!linkedDocument}
+                onChange={(value) => setDate("receivedDate", value)}
+              />
+              <ROIDateField
+                id={ids.executed}
+                label="Executed Date"
+                value={effective.executedDate}
+                disabled={!!linkedDocument || submitting}
+                error={errors.executedDate}
+                linked={!!linkedDocument}
+                onChange={(value) => setDate("executedDate", value)}
+              />
+              <ROIDateField
+                id={ids.passed}
+                label="ROI Passed Date"
+                value={draft.roiPassedDate}
+                disabled={submitting}
+                error={errors.roiPassedDate}
+                onChange={(value) => setDate("roiPassedDate", value)}
+              />
+              <ROIDateField
+                id={ids.sent}
+                label="Date Sent"
+                value={draft.dateSent}
+                disabled={submitting}
+                error={errors.dateSent}
+                onChange={(value) => setDate("dateSent", value)}
+              />
+
+              <div>
+                <FieldLabel htmlFor={ids.expiration}>
+                  Expiration Date
+                </FieldLabel>
+                <Input
+                  id={ids.expiration}
+                  readOnly
+                  value={
+                    effective.expirationDate
+                      ? isoToMdy(effective.expirationDate)
+                      : "-"
+                  }
+                  aria-describedby={`${ids.expiration}-help`}
+                />
+                <Help id={`${ids.expiration}-help`}>
+                  {linkedDocument
+                    ? "Edit these on the document."
+                    : "Calculated from the document name's renewal rule"}
+                </Help>
+              </div>
+
+              <div>
+                <FieldLabel htmlFor={ids.status}>Status</FieldLabel>
+                <Select
+                  value={draft.status || "none"}
+                  disabled={submitting}
+                  onValueChange={(value) =>
+                    set(
+                      "status",
+                      value === "none" ? "" : value as ROIInput["status"],
+                    )
+                  }
+                >
+                  <SelectTrigger
+                    id={ids.status}
+                    surface="base"
+                    aria-invalid={!!errors.status}
+                    aria-describedby={`${ids.status}-err`}
+                  >
+                    <SelectValue placeholder="Select a status…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">None</SelectItem>
+                    {STATUS_OPTIONS.map((status) => (
+                      <SelectItem key={status} value={status}>
+                        {status}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FieldError id={`${ids.status}-err`} role="alert">
+                  {errors.status}
+                </FieldError>
+              </div>
+
+              <div className="sm:col-span-2">
+                <FieldLabel htmlFor={ids.notes}>Follow Up Notes</FieldLabel>
+                <Textarea
+                  id={ids.notes}
+                  value={draft.followUpNotes}
+                  disabled={submitting}
+                  onChange={(event) => set("followUpNotes", event.target.value)}
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <FieldLabel htmlFor={ids.linked}>Linked Document</FieldLabel>
+                {linkedDocument ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span
+                      id={ids.linked}
+                      className="slds-text-4 font-medium text-[var(--slds-g-color-text-default)]"
+                    >
+                      {linkedDocument.documentName}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="link-info"
+                      size="inline"
+                      disabled={submitting}
+                      onClick={() => set("linkedDocumentId", null)}
+                    >
+                      Remove link
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <Select
+                      onValueChange={(id) => {
+                        const document = roiDocuments.find(
+                          (candidate) => candidate.id === id,
+                        )
+                        if (document) linkDocument(document)
                       }}
                     >
-                      <td className="py-3 px-3 text-[13px] text-[#080707] font-medium max-w-[160px]">
-                        {(() => {
-                          const org = record.organization === "Other" ? record.otherOrganization : record.organization;
-                          const rec = record.recipient === "Other" ? record.otherRecipient : record.recipient;
-                          const display = org && rec ? `${org} · ${rec}` : org || rec || "—";
-                          return (
-                            <span className="block truncate" title={display}>
-                              {display}
-                            </span>
-                          );
-                        })()}
-                      </td>
-                      <td className="py-3 px-3 text-[13px] text-[#080707] max-w-[140px]">
-                        <span
-                          className="block truncate"
-                          title={record.roiType}
-                        >
-                          {record.roiType}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3 text-[13px] text-[var(--slds-g-color-text-weak)] whitespace-nowrap">
-                        {record.signedDate || "—"}
-                      </td>
-                      <td className="py-3 px-3 text-[13px] text-[var(--slds-g-color-text-weak)] whitespace-nowrap">
-                        {record.passedDate || "—"}
-                      </td>
-                      <td className="py-3 px-3 text-[13px] text-[var(--slds-g-color-text-weak)] whitespace-nowrap">
-                        {record.dateSent || "—"}
-                      </td>
-                      <td className="py-3 px-3 text-[13px] text-[var(--slds-g-color-text-weak)] whitespace-nowrap">
-                        {record.receivedDate || "—"}
-                      </td>
-                      <td className="py-3 px-3">
-                        <StatusBadge status={record.status} />
-                      </td>
-                      <td className="py-3 px-3">
-                        {record.followUpNotes ? (
-                          <Popover>
-                            <PopoverTrigger asChild>
-                              <button
-                                type="button"
-                                className="p-1 hover:bg-[#f3f2f2] rounded transition-colors"
-                                title="View follow-up notes"
-                              >
-                                <MessageSquare
-                                  className="h-3.5 w-3.5"
-                                  style={{
-                                    color:
-                                      "var(--slds-g-color-text-weak)",
-                                  }}
-                                />
-                              </button>
-                            </PopoverTrigger>
-                            <PopoverContent
-                              className="w-[260px] p-3"
-                              align="start"
-                              style={{
-                                border:
-                                  "1px solid var(--slds-g-color-border-base-1)",
-                                backgroundColor:
-                                  "var(--slds-g-color-background-base)",
-                              }}
-                            >
-                              <p
-                                className="text-[11px] font-medium mb-1.5 uppercase"
-                                style={{
-                                  color:
-                                    "var(--slds-g-color-text-weak)",
-                                }}
-                              >
-                                Follow Up Notes
-                              </p>
-                              <p
-                                className="text-[13px]"
-                                style={{
-                                  color:
-                                    "var(--slds-g-color-text-default)",
-                                }}
-                              >
-                                {record.followUpNotes}
-                              </p>
-                            </PopoverContent>
-                          </Popover>
-                        ) : (
-                          <span
-                            className="text-[13px]"
-                            style={{
-                              color:
-                                "var(--slds-g-color-text-weak)",
-                            }}
-                          >
-                            —
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-3">
-                        {record.linkedDocument ? (
-                          <button
-                            type="button"
-                            className="flex items-center gap-1.5 text-[12px] text-[#145F33] hover:underline max-w-[140px]"
-                            title={record.linkedDocument}
-                          >
-                            <FileText className="h-3.5 w-3.5 flex-shrink-0" />
-                            <span className="truncate">
-                              {record.linkedDocument}
-                            </span>
-                          </button>
-                        ) : (
-                          <span
-                            className="text-[13px]"
-                            style={{
-                              color:
-                                "var(--slds-g-color-text-weak)",
-                            }}
-                          >
-                            —
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-3">
-                        <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => openEdit(record)}
-                            className="p-1 hover:bg-[#f3f3f3] rounded transition-colors"
-                            title="Edit ROI"
-                          >
-                            <Pencil
-                              className="h-3.5 w-3.5"
-                              style={{
-                                color:
-                                  "var(--slds-g-color-text-weak)",
-                              }}
-                            />
-                          </button>
-                          <button
-                            onClick={() =>
-                              deleteRecord(record.id)
-                            }
-                            className="p-1 hover:bg-[#f3f3f3] rounded transition-colors"
-                            title="Delete ROI"
-                          >
-                            <Trash2 className="h-3.5 w-3.5 text-[#c23934]" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* New / Edit Dialog */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent
-          className="sm:max-w-[560px] rounded-[8px] bg-white border border-[#dddbda] p-0 gap-0 overflow-hidden"
-          aria-describedby={undefined}
-        >
-          <DialogHeader className="px-5 py-4 border-b border-[#dddbda]">
-            <DialogTitle className="text-[16px] font-bold text-[#080707]">
-              {editingId ? "Edit ROI Record" : "New ROI Record"}
-            </DialogTitle>
-            <DialogDescription className="text-[13px] text-[#706e6b]">
-              {editingId
-                ? "Update release of information details and status."
-                : "Record a new release of information request for this youth."}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="px-5 py-4 space-y-4 max-h-[65vh] overflow-y-auto">
-            {/* Recipient Type */}
-            <div>
-              <Label
-                htmlFor="roi-recipient-type"
-                className="block text-[11px] font-medium mb-1.5 uppercase"
-                style={{
-                  color: "var(--slds-g-color-text-weak)",
-                }}
-              >
-                Recipient Type{" "}
-                <span style={{ color: "#c23934" }}>*</span>
-              </Label>
-              <Select
-                value={formData.recipientType}
-                onValueChange={(v) => {
-                  setFormData((prev) => ({ ...prev, recipientType: v }));
-                }}
-              >
-                <SelectTrigger
-                  id="roi-recipient-type"
-                  className="h-9 text-[13px]"
-                  style={{
-                    borderColor:
-                      "var(--slds-g-color-border-base-1)",
-                    backgroundColor:
-                      "var(--slds-g-color-background-base)",
-                  }}
-                >
-                  <SelectValue placeholder="Select recipient type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="Organization">
-                    Organization
-                  </SelectItem>
-                  <SelectItem value="Individual">
-                    Individual
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Organization (Account lookup) — always visible; required when Recipient Type = Organization */}
-            <div>
-              <Label
-                className="block text-[11px] font-medium mb-1.5 uppercase"
-                style={{
-                  color: "var(--slds-g-color-text-weak)",
-                }}
-              >
-                Organization{" "}
-                {formData.recipientType === "Organization" && (
-                  <span style={{ color: "#c23934" }}>*</span>
-                )}
-              </Label>
-              <Popover open={orgOpen} onOpenChange={setOrgOpen}>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    className="w-full h-9 rounded px-3 text-[13px] text-left flex items-center"
-                    style={{
-                      border:
-                        "1px solid var(--slds-g-color-border-base-1)",
-                      backgroundColor:
-                        "var(--slds-g-color-background-base)",
-                      color: formData.organization
-                        ? "var(--slds-g-color-text-default)"
-                        : "var(--slds-g-color-text-placeholder)",
-                    }}
-                  >
-                    <Search
-                      className="h-3.5 w-3.5 flex-shrink-0 mr-2"
-                      style={{
-                        color: "var(--slds-g-color-text-weak)",
-                      }}
-                    />
-
-                    <span className="truncate">
-                      {formData.organization ||
-                        "Search accounts"}
-                    </span>
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent
-                  className="p-0"
-                  align="start"
-                  style={{
-                    width: "var(--radix-popover-trigger-width)",
-                    border:
-                      "1px solid var(--slds-g-color-border-base-1)",
-                    backgroundColor:
-                      "var(--slds-g-color-background-base)",
-                  }}
-                >
-                  <div
-                    className="px-3 py-2 border-b"
-                    style={{
-                      borderColor:
-                        "var(--slds-g-color-border-base-1)",
-                    }}
-                  >
-                    <div className="relative">
-                      <Search
-                        className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5"
-                        style={{
-                          color:
-                            "var(--slds-g-color-text-weak)",
-                        }}
-                      />
-                      <input
-                        type="text"
-                        value={orgSearch}
-                        onChange={(e) =>
-                          setOrgSearch(e.target.value)
-                        }
-                        placeholder="Search accounts…"
-                        className="w-full h-7 pl-7 pr-2 text-[12px] rounded"
-                        style={{
-                          border:
-                            "1px solid var(--slds-g-color-border-base-1)",
-                          outline: "none",
-                        }}
-                        autoFocus
-                      />
-                    </div>
-                  </div>
-                  <div className="max-h-[200px] overflow-y-auto">
-                    {ACCOUNT_OPTIONS.filter((a) =>
-                      a
-                        .toLowerCase()
-                        .includes(orgSearch.toLowerCase()),
-                    ).map((account) => (
-                      <button
-                        key={account}
-                        type="button"
-                        className="w-full text-left px-3 py-2 text-[13px] hover:bg-[#f3f2f2] transition-colors"
-                        style={{
-                          color:
-                            formData.organization === account
-                              ? "#145F33"
-                              : "var(--slds-g-color-text-default)",
-                          fontWeight:
-                            formData.organization === account
-                              ? 600
-                              : 400,
-                        }}
-                        onClick={() => {
-                          set("organization", account);
-                          if (account !== "Other")
-                            set("otherOrganization", "");
-                          setOrgOpen(false);
-                          setOrgSearch("");
-                        }}
+                      <SelectTrigger
+                        id={ids.linked}
+                        surface="base"
+                        disabled={roiDocuments.length === 0 || submitting}
                       >
-                        {account}
-                      </button>
-                    ))}
-                  </div>
-                </PopoverContent>
-              </Popover>
-              {formData.organization === "Other" && (
-                <div className="mt-2">
-                  <Label
-                    className="block text-[11px] font-medium mb-1.5 uppercase"
-                    style={{
-                      color: "var(--slds-g-color-text-weak)",
-                    }}
-                  >
-                    Other Organization{" "}
-                    <span style={{ color: "#c23934" }}>*</span>
-                  </Label>
-                  <input
-                    type="text"
-                    value={formData.otherOrganization}
-                    onChange={(e) =>
-                      set("otherOrganization", e.target.value)
-                    }
-                    placeholder="Enter organization name"
-                    className="w-full h-9 rounded px-3 text-[13px]"
-                    style={{
-                      border:
-                        "1px solid var(--slds-g-color-border-base-1)",
-                      outline: "none",
-                    }}
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Recipient (Constituent lookup) — always visible; required when Recipient Type = Individual */}
-            <div>
-              <Label
-                className="block text-[11px] font-medium mb-1.5 uppercase"
-                style={{
-                  color: "var(--slds-g-color-text-weak)",
-                }}
-              >
-                Recipient{" "}
-                {formData.recipientType === "Individual" && (
-                  <span style={{ color: "#c23934" }}>*</span>
-                )}
-              </Label>
-              <Popover
-                open={recipientOpen}
-                onOpenChange={setRecipientOpen}
-              >
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    className="w-full h-9 rounded px-3 text-[13px] text-left flex items-center"
-                    style={{
-                      border:
-                        "1px solid var(--slds-g-color-border-base-1)",
-                      backgroundColor:
-                        "var(--slds-g-color-background-base)",
-                      color: formData.recipient
-                        ? "var(--slds-g-color-text-default)"
-                        : "var(--slds-g-color-text-placeholder)",
-                    }}
-                  >
-                    <Search
-                      className="h-3.5 w-3.5 flex-shrink-0 mr-2"
-                      style={{
-                        color: "var(--slds-g-color-text-weak)",
-                      }}
-                    />
-
-                    <span className="truncate">
-                      {formData.recipient ||
-                        "Search constituents"}
-                    </span>
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent
-                  className="p-0"
-                  align="start"
-                  style={{
-                    width: "var(--radix-popover-trigger-width)",
-                    border:
-                      "1px solid var(--slds-g-color-border-base-1)",
-                    backgroundColor:
-                      "var(--slds-g-color-background-base)",
-                  }}
-                >
-                  <div
-                    className="px-3 py-2 border-b"
-                    style={{
-                      borderColor:
-                        "var(--slds-g-color-border-base-1)",
-                    }}
-                  >
-                    <div className="relative">
-                      <Search
-                        className="absolute left-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5"
-                        style={{
-                          color:
-                            "var(--slds-g-color-text-weak)",
-                        }}
-                      />
-                      <input
-                        type="text"
-                        value={recipientSearch}
-                        onChange={(e) =>
-                          setRecipientSearch(e.target.value)
-                        }
-                        placeholder="Search constituents…"
-                        className="w-full h-7 pl-7 pr-2 text-[12px] rounded"
-                        style={{
-                          border:
-                            "1px solid var(--slds-g-color-border-base-1)",
-                          outline: "none",
-                        }}
-                        autoFocus
-                      />
-                    </div>
-                  </div>
-                  <div className="max-h-[200px] overflow-y-auto">
-                    {CONSTITUENT_OPTIONS.filter((c) =>
-                      c
-                        .toLowerCase()
-                        .includes(
-                          recipientSearch.toLowerCase(),
-                        ),
-                    ).map((constituent) => (
-                      <button
-                        key={constituent}
+                        <SelectValue placeholder="Select an existing document…" />
+                      </SelectTrigger>
+                      <SelectContent wrapOptions>
+                        {roiDocuments.map((document) => (
+                          <SelectItem key={document.id} value={document.id}>
+                            {document.documentName}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {availability.state !== "hidden" && (
+                      <Button
                         type="button"
-                        className="w-full text-left px-3 py-2 text-[13px] hover:bg-[#f3f2f2] transition-colors"
-                        style={{
-                          color:
-                            formData.recipient === constituent
-                              ? "#145F33"
-                              : "var(--slds-g-color-text-default)",
-                          fontWeight:
-                            formData.recipient === constituent
-                              ? 600
-                              : 400,
-                        }}
-                        onClick={() => {
-                          set("recipient", constituent);
-                          if (constituent !== "Other")
-                            set("otherRecipient", "");
-                          setRecipientOpen(false);
-                          setRecipientSearch("");
-                        }}
+                        variant="outline"
+                        size="sm"
+                        disabled={
+                          availability.state === "disabled" || submitting
+                        }
+                        onClick={() => setUploadOpen(true)}
                       >
-                        {constituent}
-                      </button>
-                    ))}
+                        <Upload aria-hidden />
+                        Upload Document
+                      </Button>
+                    )}
+                    {availability.state === "disabled" && (
+                      <Help>{availability.reason}</Help>
+                    )}
                   </div>
-                </PopoverContent>
-              </Popover>
-              {formData.recipient === "Other" && (
-                <div className="mt-2">
-                  <Label
-                    className="block text-[11px] font-medium mb-1.5 uppercase"
-                    style={{
-                      color: "var(--slds-g-color-text-weak)",
-                    }}
-                  >
-                    Other Recipient{" "}
-                    <span style={{ color: "#c23934" }}>*</span>
-                  </Label>
-                  <input
-                    type="text"
-                    value={formData.otherRecipient}
-                    onChange={(e) =>
-                      set("otherRecipient", e.target.value)
-                    }
-                    placeholder="Enter recipient name"
-                    className="w-full h-9 rounded px-3 text-[13px]"
-                    style={{
-                      border:
-                        "1px solid var(--slds-g-color-border-base-1)",
-                      outline: "none",
-                    }}
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* ROI Type */}
-            <div>
-              <Label
-                htmlFor="roi-type"
-                className="block text-[11px] font-medium mb-1.5 uppercase"
-                style={{
-                  color: "var(--slds-g-color-text-weak)",
-                }}
-              >
-                ROI Type{" "}
-                <span style={{ color: "#c23934" }}>*</span>
-              </Label>
-              <Select
-                value={formData.roiType}
-                onValueChange={(v) => set("roiType", v)}
-              >
-                <SelectTrigger
-                  id="roi-type"
-                  className="h-9 text-[13px]"
-                  style={{
-                    borderColor:
-                      "var(--slds-g-color-border-base-1)",
-                    backgroundColor:
-                      "var(--slds-g-color-background-base)",
-                  }}
-                >
-                  <SelectValue placeholder="Select ROI type" />
-                </SelectTrigger>
-                <SelectContent>
-                  {[
-                    "Blank",
-                    "Employer",
-                    "Hospital",
-                    "Law Enforcement / Missing Persons",
-                    "Mercy Home",
-                    "School",
-                    "Significant Others",
-                    "Upgrade Pharmacy #100",
-                  ].map((t) => (
-                    <SelectItem key={t} value={t}>
-                      {t}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Dates row 1 */}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label
-                  htmlFor="roi-signed"
-                  className="block text-[11px] font-medium mb-1.5 uppercase"
-                  style={{
-                    color: "var(--slds-g-color-text-weak)",
-                  }}
-                >
-                  Executed Date
-                </Label>
-                <DateInput
-                  id="roi-signed"
-                  value={formData.signedDate}
-                  onChange={(v) => set("signedDate", v)}
-                  className="h-9 text-[13px] rounded"
-                  style={{
-                    borderColor:
-                      "var(--slds-g-color-border-base-1)",
-                  }}
-                />
+                )}
+                <FieldError id={`${ids.linked}-err`} role="alert">
+                  {errors.linkedDocumentId}
+                </FieldError>
               </div>
-              <div>
-                <Label
-                  htmlFor="roi-passed"
-                  className="block text-[11px] font-medium mb-1.5 uppercase"
-                  style={{
-                    color: "var(--slds-g-color-text-weak)",
-                  }}
-                >
-                  Passed Date
-                </Label>
-                <DateInput
-                  id="roi-passed"
-                  value={formData.passedDate}
-                  onChange={(v) => set("passedDate", v)}
-                  className="h-9 text-[13px] rounded"
-                  style={{
-                    borderColor:
-                      "var(--slds-g-color-border-base-1)",
-                  }}
-                />
-              </div>
-            </div>
-
-            {/* Dates row 2 */}
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label
-                  htmlFor="roi-sent"
-                  className="block text-[11px] font-medium mb-1.5 uppercase"
-                  style={{
-                    color: "var(--slds-g-color-text-weak)",
-                  }}
-                >
-                  Date Sent
-                </Label>
-                <DateInput
-                  id="roi-sent"
-                  value={formData.dateSent}
-                  onChange={(v) => set("dateSent", v)}
-                  className="h-9 text-[13px] rounded"
-                  style={{
-                    borderColor:
-                      "var(--slds-g-color-border-base-1)",
-                  }}
-                />
-              </div>
-              <div>
-                <Label
-                  htmlFor="roi-received"
-                  className="block text-[11px] font-medium mb-1.5 uppercase"
-                  style={{
-                    color: "var(--slds-g-color-text-weak)",
-                  }}
-                >
-                  Received Date
-                </Label>
-                <DateInput
-                  id="roi-received"
-                  value={formData.receivedDate}
-                  onChange={(v) => set("receivedDate", v)}
-                  className="h-9 text-[13px] rounded"
-                  style={{
-                    borderColor:
-                      "var(--slds-g-color-border-base-1)",
-                  }}
-                />
-              </div>
-            </div>
-
-            {/* Status */}
-            <div>
-              <Label
-                htmlFor="roi-status"
-                className="block text-[11px] font-medium mb-1.5 uppercase"
-                style={{
-                  color: "var(--slds-g-color-text-weak)",
-                }}
-              >
-                Status
-              </Label>
-              <Select
-                value={formData.status}
-                onValueChange={(v) => set("status", v)}
-              >
-                <SelectTrigger
-                  id="roi-status"
-                  className="h-9 text-[13px]"
-                  style={{
-                    borderColor:
-                      "var(--slds-g-color-border-base-1)",
-                    backgroundColor:
-                      "var(--slds-g-color-background-base)",
-                  }}
-                >
-                  <SelectValue placeholder="Select status" />
-                </SelectTrigger>
-                <SelectContent>
-                  {STATUS_OPTIONS.map((s) => (
-                    <SelectItem key={s} value={s}>
-                      {s}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Follow Up Notes */}
-            <div>
-              <Label
-                htmlFor="roi-notes"
-                className="block text-[11px] font-medium mb-1.5 uppercase"
-                style={{
-                  color: "var(--slds-g-color-text-weak)",
-                }}
-              >
-                Follow Up Notes
-              </Label>
-              <Textarea
-                id="roi-notes"
-                value={formData.followUpNotes}
-                onChange={(e) =>
-                  set("followUpNotes", e.target.value)
-                }
-                placeholder="Enter any follow-up notes…"
-                className="text-[13px] rounded min-h-[72px]"
-                style={{
-                  borderColor:
-                    "var(--slds-g-color-border-base-1)",
-                  backgroundColor:
-                    "var(--slds-g-color-background-base)",
-                }}
-              />
-            </div>
-
-            {/* Linked Document — placeholder */}
-            <div>
-              <Label
-                className="block text-[11px] font-medium mb-1.5 uppercase"
-                style={{
-                  color: "var(--slds-g-color-text-weak)",
-                }}
-              >
-                Linked Document
-              </Label>
-              <div
-                className="h-9 rounded px-3 flex items-center text-[13px]"
-                style={{
-                  border:
-                    "1px dashed var(--slds-g-color-border-base-1)",
-                  color: "var(--slds-g-color-text-weak)",
-                }}
-              >
-                <FileText className="h-4 w-4 mr-2 flex-shrink-0" />
-                Document linking — pending Laserfiche
-                integration
-              </div>
-            </div>
-          </div>
-
-          <DialogFooter className="px-5 py-3 flex items-center justify-end gap-2 border-t border-[#dddbda]">
+            </form>
+          </DialogBody>
+          <DialogFooter>
             <Button
+              type="button"
               variant="outline"
-              onClick={() => setDialogOpen(false)}
-              className="h-9 rounded-full text-[13px] border-[#dddbda] bg-white hover:bg-[#f3f2f2] shadow-none"
+              disabled={submitting}
+              onClick={requestClose}
             >
               Cancel
             </Button>
-            <Button
-              className="h-9 rounded-full text-[13px] bg-[#145F33] hover:bg-[#0f4a26] text-white shadow-none"
-              onClick={save}
-            >
-              {editingId ? "Update" : "Save"}
+            <Button type="submit" form={`${base}-form`} disabled={submitting}>
+              {submitting ? "Saving…" : "Save"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {uploadOpen && (
+        <YouthDocumentFormDialog
+          mode="create"
+          scope={scope}
+          document={null}
+          open
+          initialValues={{
+            documentType: DOCUMENT_TYPE,
+            documentName: draft.documentName,
+            dateFiled: draft.receivedDate ?? "",
+            dateExecuted: draft.executedDate ?? "",
+          }}
+          lockDocumentType
+          onClose={() => setUploadOpen(false)}
+          onSaved={(document) => {
+            linkDocument(document)
+            setUploadOpen(false)
+          }}
+        />
+      )}
+
+      <AlertDialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your changes have not been saved.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep Editing</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                setConfirmDiscard(false)
+                onClose()
+              }}
+            >
+              Discard Changes
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      {guard}
     </>
-  );
+  )
+}
+
+interface ROIDateFieldProps {
+  id: string
+  label: string
+  value: string | null
+  required?: boolean
+  disabled: boolean
+  linked?: boolean
+  error?: string
+  onChange: (value: string) => void
+}
+
+function ROIDateField({
+  id,
+  label,
+  value,
+  required,
+  disabled,
+  linked,
+  error,
+  onChange,
+}: ROIDateFieldProps) {
+  return (
+    <div>
+      <FieldLabel htmlFor={id} required={required}>
+        {label}
+      </FieldLabel>
+      <DateInput
+        id={id}
+        value={isoToMdy(value)}
+        required={required}
+        disabled={disabled}
+        aria-invalid={!!error}
+        aria-describedby={`${id}-help ${id}-err`}
+        onChange={onChange}
+      />
+      {linked && <Help id={`${id}-help`}>Edit these on the document.</Help>}
+      <FieldError id={`${id}-err`} role="alert">
+        {error}
+      </FieldError>
+    </div>
+  )
 }
