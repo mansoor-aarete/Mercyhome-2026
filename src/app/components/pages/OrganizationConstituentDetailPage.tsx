@@ -45,7 +45,22 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Input } from "../ui/input";
+import { Textarea } from "../ui/textarea";
 import { Checkbox } from "../ui/checkbox";
+import {
+  Card,
+  CardAction,
+  CardHeader,
+  CardTitle,
+} from "../ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../ui/table";
 import { ConstituentContactView } from "../admissions/ConstituentContactView";
 import { LeadDetailCredentialsTab } from "../admissions/LeadDetailCredentialsTab";
 import { LeadDetailSpecialtyTab } from "../admissions/LeadDetailSpecialtyTab";
@@ -98,14 +113,6 @@ import {
   type FFMentorRecordSectionId,
 } from "../ff-mentor/FFMentorApplicationRecord";
 import {
-  TUTOR_RECORD_SECTIONS,
-  TutorApplicantRecord,
-  type TutorRecordSectionId,
-} from "../TutorApplicantRecord";
-import { TutorInactiveToggle } from "../tutor/TutorInactiveToggle";
-import { getTutorApplicantById } from "../../data/mockTutorApplicantData";
-import { tutorApplicantIdFor } from "../../data/tutorConstituentLinks";
-import {
   CommunityCareSection,
   discardCommunityCareNotes,
   saveCommunityCareNotes,
@@ -134,6 +141,11 @@ import {
 import { DateInput } from "../ui/date-input";
 import { ConstituentPassWorkspace } from "../passes/ConstituentPassWorkspace";
 import { isPassTabConstituent } from "../../lib/constituentPassContext";
+import {
+  CONSTITUENT_TITLE_OPTIONS,
+  addConstituentTitle,
+  useConstituentTitles,
+} from "../../data/constituentTitleStore";
 
 // Same email-format convention as ConstituentContactView / Employment tab.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -232,9 +244,7 @@ type NavTab =
   // Constituent Pass (Youth / Community Care Member only)
   | "pass"
   // Friends First mentor: the Mentor Application group (US 20269)
-  | `mentor-app:${FFMentorRecordSectionId}`
-  // Tutor: the Tutor Application group (US 20273)
-  | `tutor-app:${TutorRecordSectionId}`;
+  | `mentor-app:${FFMentorRecordSectionId}`;
 
 const EDUCATION_CHILDREN: NavTab[] = [
   "academicCourses",
@@ -2021,6 +2031,278 @@ export function OrgConstituentRolesView({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+// ── Constituent Titles view ──────────────────────────────────────────────────
+
+function isValidMdyDate(value: string) {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+  if (!match) return false;
+  const month = Number(match[1]);
+  const day = Number(match[2]);
+  const year = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  return (
+    year >= 1900 &&
+    year <= 2100 &&
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
+  );
+}
+
+function ConstituentTitlesView({
+  constituent,
+}: {
+  constituent: Constituent;
+}) {
+  const titles = useConstituentTitles(String(constituent.id));
+  const [addOpen, setAddOpen] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [customTitle, setCustomTitle] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const resetForm = () => {
+    setNewTitle("");
+    setCustomTitle("");
+    setStartDate("");
+    setEndDate("");
+    setNotes("");
+  };
+
+  const handleOpenChange = (open: boolean) => {
+    setAddOpen(open);
+    if (!open) resetForm();
+  };
+
+  const handleAdd = () => {
+    const resolvedTitle =
+      newTitle === "Other" ? customTitle.trim() : newTitle;
+
+    if (!resolvedTitle || !startDate) {
+      toast.error(
+        newTitle === "Other"
+          ? "Title, Custom Title, and Start Date are required."
+          : "Title and Start Date are required.",
+      );
+      return;
+    }
+    if (!isValidMdyDate(startDate)) {
+      toast.error("Enter a valid Start Date in MM/DD/YYYY format.");
+      return;
+    }
+    if (endDate && !isValidMdyDate(endDate)) {
+      toast.error("Enter a valid End Date in MM/DD/YYYY format.");
+      return;
+    }
+
+    const saved = addConstituentTitle(String(constituent.id), {
+        id: `${constituent.id}-title-${Date.now()}`,
+        title: resolvedTitle,
+        startDate,
+        endDate: endDate || "—",
+        notes: notes.trim() || "—",
+      });
+    if (!saved) {
+      toast.error(
+        "Title could not be saved. Check browser storage and try again.",
+      );
+      return;
+    }
+    setAddOpen(false);
+    resetForm();
+    toast.success("Title added.");
+  };
+
+  return (
+    <Card variant="section">
+      <CardHeader size="sm" separated>
+        <CardTitle size="sm">Constituent Titles</CardTitle>
+        <CardAction>
+          <Button
+            onClick={() => setAddOpen(true)}
+            size="sm"
+            className="h-7 rounded-full px-3 text-[11px] text-white"
+            style={{ backgroundColor: "var(--color-brand-primary)" }}
+          >
+            + New
+          </Button>
+        </CardAction>
+      </CardHeader>
+
+      <Table>
+        <TableHeader>
+          <TableRow hoverable={false}>
+            {["Title", "Start Date", "End Date", "Notes"].map(
+              (heading) => (
+                <TableHead key={heading} variant="slds">
+                  {heading}
+                </TableHead>
+              ),
+            )}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {titles.map((title) => (
+            <TableRow key={title.id}>
+              <TableCell className="px-4 py-3 slds-text-4 font-medium">
+                {title.title}
+              </TableCell>
+              <TableCell className="px-4 py-3 slds-text-4">
+                {title.startDate}
+              </TableCell>
+              <TableCell className="px-4 py-3 slds-text-4">
+                {title.endDate}
+              </TableCell>
+              <TableCell
+                wrap
+                className="min-w-64 px-4 py-3 slds-text-4 text-[var(--slds-g-color-text-weak)]"
+              >
+                {title.notes}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+
+      <Dialog open={addOpen} onOpenChange={handleOpenChange}>
+        <DialogContent
+          className="max-w-lg"
+          aria-describedby={undefined}
+        >
+          <DialogHeader>
+            <DialogTitle className="slds-text-6 font-semibold">
+              Add Constituent Title
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="constituent-title"
+                className="slds-form-label"
+              >
+                TITLE <span aria-hidden="true">*</span>
+              </Label>
+              <Select
+                value={newTitle}
+                onValueChange={(value) => {
+                  setNewTitle(value);
+                  if (value !== "Other") setCustomTitle("");
+                }}
+              >
+                <SelectTrigger
+                  id="constituent-title"
+                  className="h-9 slds-text-4"
+                  aria-required="true"
+                >
+                  <SelectValue placeholder="Select title" />
+                </SelectTrigger>
+                <SelectContent>
+                  {CONSTITUENT_TITLE_OPTIONS.map((title) => (
+                    <SelectItem
+                      key={title}
+                      value={title}
+                      className="slds-text-4"
+                    >
+                      {title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {newTitle === "Other" && (
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="constituent-custom-title"
+                  className="slds-form-label"
+                >
+                  CUSTOM TITLE <span aria-hidden="true">*</span>
+                </Label>
+                <Input
+                  id="constituent-custom-title"
+                  size="md"
+                  value={customTitle}
+                  onChange={(event) =>
+                    setCustomTitle(event.target.value)
+                  }
+                  placeholder="Enter custom title"
+                  required
+                />
+              </div>
+            )}
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="constituent-title-start"
+                  className="slds-form-label"
+                >
+                  START DATE <span aria-hidden="true">*</span>
+                </Label>
+                <DateInput
+                  id="constituent-title-start"
+                  value={startDate}
+                  onChange={setStartDate}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="constituent-title-end"
+                  className="slds-form-label"
+                >
+                  END DATE
+                </Label>
+                <DateInput
+                  id="constituent-title-end"
+                  value={endDate}
+                  onChange={setEndDate}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="constituent-title-notes"
+                className="slds-form-label"
+              >
+                NOTES
+              </Label>
+              <Textarea
+                id="constituent-title-notes"
+                size="md"
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                placeholder="Add notes about this title"
+                rows={4}
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="gap-2 pt-2">
+            <Button
+              variant="outline"
+              className="h-9 rounded-full px-5 slds-text-4"
+              onClick={() => handleOpenChange(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="h-9 rounded-full px-5 slds-text-4 font-medium text-white"
+              style={{ backgroundColor: "var(--color-brand-primary)" }}
+              onClick={handleAdd}
+            >
+              Add Title
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </Card>
   );
 }
 
@@ -5166,14 +5448,6 @@ export function OrganizationConstituentDetailPage({
     mentorLookup.status === "found" ? mentorLookup : null;
   const [mentorAppExpanded, setMentorAppExpanded] = useState(false);
 
-  // Tutor (US 20273): the Tutor Application linked to this constituent
-  // (TUTOR_CONSTITUENT_LINKS — never matched by name).
-  const tutorApplicantId = tutorApplicantIdFor(constituent.id);
-  const tutorApplicant = tutorApplicantId
-    ? getTutorApplicantById(tutorApplicantId)
-    : undefined;
-  const [tutorAppExpanded, setTutorAppExpanded] = useState(false);
-
   const isIndividual = constituent.type === "Individual";
   const isCommunityCareMember =
     isIndividual && hasRole(constituent, "Community Care Member");
@@ -5385,11 +5659,6 @@ export function OrganizationConstituentDetailPage({
                   />
                   {constituent.status}
                 </span>
-                {/* Tutor Inactive toggle (US 20273, moved from the
-                    application record's Overview). */}
-                {tutorApplicant && hasRole(constituent, "Tutor") && (
-                  <TutorInactiveToggle applicant={tutorApplicant} />
-                )}
               </div>
 
               {/* Meta row */}
@@ -5816,41 +6085,6 @@ export function OrganizationConstituentDetailPage({
                     </div>
                   )}
 
-                  {/* Tutor Application — the tutor's own application
-                      subtabs (US 20273); same group markup as the
-                      Mentor Application group. */}
-                  {isIndividual && tutorApplicant && (
-                    <div className="pt-1" data-leave-guard>
-                      <button
-                        onClick={() =>
-                          setTutorAppExpanded((prev) => !prev)
-                        }
-                        aria-expanded={tutorAppExpanded}
-                        className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors ${
-                          activeTab.startsWith("tutor-app:")
-                            ? "bg-[#145F33] text-white"
-                            : "text-[#080707] hover:bg-[#f3f3f3]"
-                        }`}
-                      >
-                        <span className="text-left">
-                          Tutor Application
-                        </span>
-                        {tutorAppExpanded ? (
-                          <ChevronUp className="h-3.5 w-3.5 flex-shrink-0" />
-                        ) : (
-                          <ChevronDown className="h-3.5 w-3.5 flex-shrink-0" />
-                        )}
-                      </button>
-                      {tutorAppExpanded && (
-                        <div className="mt-1 space-y-0.5">
-                          {TUTOR_RECORD_SECTIONS.map((s) =>
-                            navBtn(`tutor-app:${s.id}`, s.label, true),
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
                   {/* Mentor Application — a Friends First mentor's own
                       application tabs (US 20269); same group markup. */}
                   {isIndividual && mentorApp && (
@@ -5956,6 +6190,12 @@ export function OrganizationConstituentDetailPage({
                   <OrgConstituentRolesView
                     constituent={constituent}
                   />
+                  {hasRole(constituent, "Community Care Staff") && (
+                    <ConstituentTitlesView
+                      key={`constituent-titles-${constituent.id}`}
+                      constituent={constituent}
+                    />
+                  )}
                   {/* MHBG Staff Title Assignments (20127): Individuals with
                       the saved MHBG Staff role only. Keyed by constituent so
                       no editor carries over to another profile. */}
@@ -6076,23 +6316,6 @@ export function OrganizationConstituentDetailPage({
                   onNavigateSection={(id) => {
                     setMentorAppExpanded(true);
                     setActiveTab(`mentor-app:${id}`);
-                  }}
-                />
-              )}
-              {/* Tutor Application (US 20273): the application record's own
-                  subtabs, embedded (no second copy of any panel). */}
-              {tutorApplicant && activeTab.startsWith("tutor-app:") && (
-                <TutorApplicantRecord
-                  key={tutorApplicant.id}
-                  applicant={tutorApplicant}
-                  embeddedSection={
-                    activeTab.slice(
-                      "tutor-app:".length,
-                    ) as TutorRecordSectionId
-                  }
-                  onNavigateSection={(id) => {
-                    setTutorAppExpanded(true);
-                    setActiveTab(`tutor-app:${id}`);
                   }}
                 />
               )}

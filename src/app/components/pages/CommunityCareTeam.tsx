@@ -1,7 +1,7 @@
 // Community Care → Community Care Team (Community care 001). Staff who hold
 // a Community Care title, with their role, the members they have an active
 // relationship with (shown like the Community Care tab's Active Relationship
-// column: "Name (Relationship)", then "+N"), and their position. Same search
+// column: "Name (Relationship)", then "+N"), and their title. Same search
 // + table + pagination pattern as the Community Care members table; names
 // open the staff member's constituent profile. PROTOTYPE data: see
 // data/communityCareTeam.ts.
@@ -25,6 +25,11 @@ import {
 } from "../ui/table"
 import { CONSTITUENTS } from "../../data/mockConstituents"
 import { COMMUNITY_CARE_TEAM } from "../../data/communityCareTeam"
+import {
+  currentConstituentTitle,
+  titlesForConstituent,
+  useAllConstituentTitles,
+} from "../../data/constituentTitleStore"
 import { MEMBER_ROWS } from "./CommunityCareMemberPage"
 
 const PAGE_SIZE = 12
@@ -36,6 +41,7 @@ export function CommunityCareTeam() {
   const navigate = useNavigate()
   const [searchTerm, setSearchTerm] = useState("")
   const [page, setPage] = useState(1)
+  const titlesByConstituent = useAllConstituentTitles()
 
   const staff = COMMUNITY_CARE_TEAM.map((s) => ({
     ...s,
@@ -47,13 +53,20 @@ export function CommunityCareTeam() {
       const m = MEMBER_ROWS.find((r) => r.id === id)
       return m ? [`${m.name} (${m.relationship})`] : []
     }),
+    title:
+      currentConstituentTitle(
+        titlesForConstituent(
+          titlesByConstituent,
+          String(s.constituentId),
+        ),
+      )?.title ?? "—",
   })).sort((a, b) => a.name.localeCompare(b.name))
 
   const query = searchTerm.trim().toLowerCase()
   const results = staff.filter(
     (s) =>
       !query ||
-      [s.name, s.role, s.position].join(" ").toLowerCase().includes(query),
+      [s.name, s.role, s.title].join(" ").toLowerCase().includes(query),
   )
   const totalPages = Math.max(1, Math.ceil(results.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
@@ -83,7 +96,7 @@ export function CommunityCareTeam() {
             style={{ color: "var(--slds-g-color-text-weak)" }}
           />
           <Input
-            aria-label="Search staff by name, role or position"
+            aria-label="Search staff by name, role or title"
             placeholder="Search staff"
             className="pl-9 pr-9 h-9 w-full text-[13px]"
             surface="base"
@@ -127,8 +140,8 @@ export function CommunityCareTeam() {
                 {([
                   ["Staff Name", "w-[22%]"],
                   ["Role", "w-[20%]"],
+                  ["Title", "w-[20%]"],
                   ["Active Relationships", "w-[38%]"],
-                  ["Position", "w-[20%]"],
                 ] as const).map(([h, w]) => (
                   <TableHead key={h} variant="slds" className={w}>
                     {h}
@@ -166,6 +179,9 @@ export function CommunityCareTeam() {
                   <TableCell wrap className={dsCell} style={dsMeta}>
                     {s.role}
                   </TableCell>
+                  <TableCell wrap className={dsCell} style={dsMeta}>
+                    {s.title}
+                  </TableCell>
                   <TableCell
                     className={`${dsCell} overflow-hidden`}
                     style={dsMeta}
@@ -174,9 +190,6 @@ export function CommunityCareTeam() {
                       items={s.activeRelationships}
                       label="Active Relationships"
                     />
-                  </TableCell>
-                  <TableCell wrap className={dsCell} style={dsMeta}>
-                    {s.position}
                   </TableCell>
                 </TableRow>
               ))}
