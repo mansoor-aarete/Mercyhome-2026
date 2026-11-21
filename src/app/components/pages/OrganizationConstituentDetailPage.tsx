@@ -21,6 +21,7 @@ import {
   Link2,
   Pencil,
   Plus,
+  Trash2,
 } from "@/app/lib/lucide-icons";
 import { toast } from "sonner@2.0.3";
 import {
@@ -144,7 +145,10 @@ import { isPassTabConstituent } from "../../lib/constituentPassContext";
 import {
   CONSTITUENT_TITLE_OPTIONS,
   addConstituentTitle,
+  deleteConstituentTitle,
+  updateConstituentTitle,
   useConstituentTitles,
+  type ConstituentTitle,
 } from "../../data/constituentTitleStore";
 
 // Same email-format convention as ConstituentContactView / Employment tab.
@@ -1690,10 +1694,9 @@ function MedLeaderEligibilitySection({
           <div className="flex justify-end gap-2">
             <Button
               variant="outline"
-              className="h-9 px-5 rounded-full slds-text-4 font-medium"
+              className="h-9 px-5 rounded-full slds-text-4"
               style={{
                 borderColor: "var(--slds-g-color-border-base-1)",
-                color: "var(--slds-g-color-text-default)",
               }}
               onClick={handleCancel}
             >
@@ -2064,6 +2067,9 @@ function ConstituentTitlesView({
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [notes, setNotes] = useState("");
+  const [editingTitleId, setEditingTitleId] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [titleToDelete, setTitleToDelete] = useState<ConstituentTitle | null>(null);
 
   const resetForm = () => {
     setNewTitle("");
@@ -2071,6 +2077,7 @@ function ConstituentTitlesView({
     setStartDate("");
     setEndDate("");
     setNotes("");
+    setEditingTitleId(null);
   };
 
   const handleOpenChange = (open: boolean) => {
@@ -2078,7 +2085,20 @@ function ConstituentTitlesView({
     if (!open) resetForm();
   };
 
-  const handleAdd = () => {
+  const openEdit = (title: ConstituentTitle) => {
+    const isStandardOption = CONSTITUENT_TITLE_OPTIONS.includes(
+      title.title as (typeof CONSTITUENT_TITLE_OPTIONS)[number],
+    );
+    setEditingTitleId(title.id);
+    setNewTitle(isStandardOption ? title.title : "Other");
+    setCustomTitle(isStandardOption ? "" : title.title);
+    setStartDate(title.startDate);
+    setEndDate(title.endDate === "—" ? "" : title.endDate);
+    setNotes(title.notes === "—" ? "" : title.notes);
+    setAddOpen(true);
+  };
+
+  const handleSave = () => {
     const resolvedTitle =
       newTitle === "Other" ? customTitle.trim() : newTitle;
 
@@ -2099,22 +2119,54 @@ function ConstituentTitlesView({
       return;
     }
 
-    const saved = addConstituentTitle(String(constituent.id), {
-        id: `${constituent.id}-title-${Date.now()}`,
-        title: resolvedTitle,
-        startDate,
-        endDate: endDate || "—",
-        notes: notes.trim() || "—",
-      });
+    const nextTitle: ConstituentTitle = {
+      id: editingTitleId ?? `${constituent.id}-title-${Date.now()}`,
+      title: resolvedTitle,
+      startDate,
+      endDate: endDate || "—",
+      notes: notes.trim() || "—",
+    };
+
+    const saved = editingTitleId
+      ? updateConstituentTitle(
+          String(constituent.id),
+          editingTitleId,
+          nextTitle,
+        )
+      : addConstituentTitle(String(constituent.id), nextTitle);
+
     if (!saved) {
       toast.error(
         "Title could not be saved. Check browser storage and try again.",
       );
       return;
     }
+    const wasEditing = editingTitleId !== null;
     setAddOpen(false);
     resetForm();
-    toast.success("Title added.");
+    toast.success(wasEditing ? "Title updated." : "Title added.");
+  };
+
+  const openDelete = (title: ConstituentTitle) => {
+    setTitleToDelete(title);
+    setDeleteOpen(true);
+  };
+
+  const handleDelete = () => {
+    if (!titleToDelete) return;
+    const deleted = deleteConstituentTitle(
+      String(constituent.id),
+      titleToDelete.id,
+    );
+    if (!deleted) {
+      toast.error(
+        "Title could not be deleted. Check browser storage and try again.",
+      );
+      return;
+    }
+    setDeleteOpen(false);
+    setTitleToDelete(null);
+    toast.success("Title deleted.");
   };
 
   return (
@@ -2136,9 +2188,13 @@ function ConstituentTitlesView({
       <Table>
         <TableHeader>
           <TableRow hoverable={false}>
-            {["Title", "Start Date", "End Date", "Notes"].map(
+            {["Title", "Start Date", "End Date", "Notes", "Actions"].map(
               (heading) => (
-                <TableHead key={heading} variant="slds">
+                <TableHead
+                  key={heading}
+                  variant="slds"
+                  className={heading === "Actions" ? "w-20 text-center" : undefined}
+                >
                   {heading}
                 </TableHead>
               ),
@@ -2163,6 +2219,30 @@ function ConstituentTitlesView({
               >
                 {title.notes}
               </TableCell>
+              <TableCell className="px-4 py-3">
+                <div className="flex items-center justify-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost-primary"
+                    size="icon-xs"
+                    aria-label={`Edit ${title.title} title`}
+                    title="Edit"
+                    onClick={() => openEdit(title)}
+                  >
+                    <Pencil className="size-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost-destructive"
+                    size="icon-xs"
+                    aria-label={`Delete ${title.title} title`}
+                    title="Delete"
+                    onClick={() => openDelete(title)}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </div>
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -2175,7 +2255,7 @@ function ConstituentTitlesView({
         >
           <DialogHeader>
             <DialogTitle className="slds-text-6 font-semibold">
-              Add Constituent Title
+              {editingTitleId ? "Edit Constituent Title" : "Add Constituent Title"}
             </DialogTitle>
           </DialogHeader>
 
@@ -2295,9 +2375,42 @@ function ConstituentTitlesView({
             <Button
               className="h-9 rounded-full px-5 slds-text-4 font-medium text-white"
               style={{ backgroundColor: "var(--color-brand-primary)" }}
-              onClick={handleAdd}
+              onClick={handleSave}
             >
-              Add Title
+              {editingTitleId ? "Save Changes" : "Add Title"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <DialogContent className="max-w-md" aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle className="slds-text-6 font-semibold">
+              Delete Constituent Title
+            </DialogTitle>
+          </DialogHeader>
+          <p className="py-2 slds-text-4 text-[var(--slds-g-color-text-weak)]">
+            Delete the <strong>{titleToDelete?.title}</strong> title?
+            This action cannot be undone.
+          </p>
+          <DialogFooter className="gap-2 pt-2">
+            <Button
+              variant="outline"
+              className="h-9 rounded-full px-5 slds-text-4"
+              onClick={() => {
+                setDeleteOpen(false);
+                setTitleToDelete(null);
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              className="h-9 rounded-full px-5 slds-text-4 font-medium"
+              onClick={handleDelete}
+            >
+              Delete
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -3082,9 +3195,7 @@ export function OrgRelationshipsView({
       toast.success("Relationship created successfully.");
     } else if (modalMode === "edit" && editingId) {
       setRecords((prev) =>
-        prev.map((r) =>
-          r.id === editingId ? { ...r, ...form } : r,
-        ),
+        prev.map((r) => (r.id === editingId ? { ...r, ...form } : r)),
       );
       toast.success("Relationship updated successfully.");
     }
@@ -5097,45 +5208,6 @@ export function OrgConnectionsView({
         </Dialog>
       )}
     </>
-  );
-}
-
-// ── Placeholder section ───────────────────────────────────────────────────────
-
-function PlaceholderSection({ title }: { title: string }) {
-  return (
-    <div
-      className="overflow-hidden"
-      style={{
-        border: "1px solid var(--slds-g-color-border-base-1)",
-        borderRadius: "var(--slds-c-card-radius-border)",
-        backgroundColor: "var(--slds-g-color-background-base)",
-      }}
-    >
-      <div
-        className="px-4 py-3"
-        style={{
-          borderBottom:
-            "1px solid var(--slds-g-color-border-base-1)",
-          backgroundColor: "var(--slds-g-color-background-alt)",
-        }}
-      >
-        <h3
-          className="text-[13px] font-semibold"
-          style={{ color: "var(--slds-g-color-text-default)" }}
-        >
-          {title}
-        </h3>
-      </div>
-      <div
-        className="p-10 text-center"
-        style={{ color: "var(--slds-g-color-text-weak)" }}
-      >
-        <p className="slds-text-4">
-          No {title.toLowerCase()} on record.
-        </p>
-      </div>
-    </div>
   );
 }
 

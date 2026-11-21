@@ -187,3 +187,49 @@ export function addConstituentTitle(
   listeners.forEach((listener) => listener());
   return true;
 }
+
+export function updateConstituentTitle(
+  constituentId: string,
+  titleId: string,
+  updates: ConstituentTitle,
+): boolean {
+  if (!isTitle(updates)) return false;
+  const persisted = readPersisted();
+  if (!persisted) return false;
+  const current = persisted[constituentId] ?? getSeedTitles(constituentId);
+  const next = {
+    ...persisted,
+    [constituentId]: current.map((title) =>
+      title.id === titleId ? { ...updates, id: titleId } : title,
+    ),
+  };
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    return false;
+  }
+  titleMap = next;
+  listeners.forEach((listener) => listener());
+  return true;
+}
+
+export function deleteConstituentTitle(
+  constituentId: string,
+  titleId: string,
+): boolean {
+  const persisted = readPersisted();
+  if (!persisted) return false;
+  const current = persisted[constituentId] ?? getSeedTitles(constituentId);
+  const next = {
+    ...persisted,
+    [constituentId]: current.filter((title) => title.id !== titleId),
+  };
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    return false;
+  }
+  titleMap = next;
+  listeners.forEach((listener) => listener());
+  return true;
+}
