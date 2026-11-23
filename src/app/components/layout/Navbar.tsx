@@ -113,6 +113,14 @@ const NAV_ITEMS = [
     hasDropdown: false,
   },
   {
+    label: "Compliance",
+    id: "Compliance",
+    active: false,
+    disabled: false,
+    module: "program",
+    hasDropdown: false,
+  },
+  {
     label: "Program Log",
     id: "Program Log",
     active: false,

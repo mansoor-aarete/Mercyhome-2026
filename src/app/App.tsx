@@ -142,6 +142,11 @@ const PassListPage = lazyNamed(
   () => import("./components/pages/PassListPage"),
   "PassListPage",
 )
+// Agency-wide Compliance (US 20359).
+const CompliancePage = lazyNamed(
+  () => import("./components/pages/CompliancePage"),
+  "CompliancePage",
+)
 const SubstanceTestListPage = lazyNamed(
   () => import("./components/pages/SubstanceTestListPage"),
   "SubstanceTestListPage",
@@ -348,6 +353,7 @@ function AppContent() {
     if (location.pathname === "/substance-tests") return "Program"
     if (location.pathname === "/pass" || location.pathname.startsWith("/pass/"))
       return "Pass"
+    if (location.pathname === "/compliance") return "Compliance"
     if (location.pathname === "/program-log") return "Program Log"
     if (location.pathname === "/medications") return "Medications"
     if (location.pathname === "/itp-module") return "ITPs"
@@ -432,6 +438,9 @@ function AppContent() {
           break
         case "Pass":
           navigate("/pass")
+          break
+        case "Compliance":
+          navigate("/compliance")
           break
         case "Medications":
           navigate("/medications")
@@ -533,6 +542,7 @@ function AppContent() {
                 matched before the /pass/:id param route by React Router's
                 ranking, independent of order. */}
               <Route path="/pass" element={<PassListPage />} />
+              <Route path="/compliance" element={<CompliancePage />} />
               {/* Pass Calendar (20041) — static segment, ranked above /pass/:id */}
               <Route path="/pass/calendar" element={<PassCalendarPage />} />
               <Route path="/pass/new" element={<PassRecordPage />} />

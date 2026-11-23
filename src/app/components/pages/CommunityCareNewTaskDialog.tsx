@@ -41,6 +41,14 @@ const PL_CONSTITUENTS = MEMBER_ROWS.map(
   (r) => `${r.name} (${r.relationship})`,
 );
 
+/** What New Task submits (US 20359: onSubmit). */
+export interface NewTaskValues {
+  subject: string;
+  dueDate: string;
+  assignedTo: string;
+  description: string;
+}
+
 export function CommunityCareNewTaskDialog({
   open,
   onOpenChange,
@@ -49,6 +57,7 @@ export function CommunityCareNewTaskDialog({
   initialAssignedTo,
   hideRelatedTo = false,
   onCreated,
+  onSubmit,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -65,6 +74,11 @@ export function CommunityCareNewTaskDialog({
   hideRelatedTo?: boolean;
   /** Called after the task is saved. */
   onCreated?: () => void;
+  /** Optional, additive (US 20359, agency Compliance): saves the task
+   *  somewhere else instead of the Community Care task store. Return false
+   *  to keep the dialog open (e.g. the save was refused). Omitted = the
+   *  Community Care store, as before. */
+  onSubmit?: (values: NewTaskValues) => boolean | void;
 }) {
   const [ntSubject, setNtSubject] = useState("");
   const [ntDue, setNtDue] = useState("");
@@ -109,6 +123,19 @@ export function CommunityCareNewTaskDialog({
     setNtSubmitted(true);
     if (!ntSubject.trim() || !ntAssigned) return;
     if (ntDue && !/^\d{2}\/\d{2}\/\d{4}$/.test(ntDue)) return;
+    if (onSubmit) {
+      const saved = onSubmit({
+        subject: ntSubject.trim(),
+        dueDate: ntDue,
+        assignedTo: ntAssigned,
+        description: ntDescription.trim(),
+      });
+      if (saved === false) return;
+      onOpenChange(false);
+      toast.success("Task created.");
+      onCreated?.();
+      return;
+    }
     setCommunityCareTasks((ts) => [
       {
         id: Date.now(),

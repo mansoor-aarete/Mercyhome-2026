@@ -636,6 +636,51 @@ const SEED_CONNECTIONS: ConnectionRecord[] = [
     notes:
       "Youth (Kevin Martinez) no longer active in the Program — must not appear.",
   },
+  // DEMO (US 20359 Compliance): Annual Physical / Dentist appointments so
+  // the Physicals and Dentals categories have data — one overdue (past, not
+  // finalized, within 30 days) and one that is not (older / finalized).
+  // The overdue ones also count as unfinalized Connections on their
+  // Program records.
+  {
+    id: 206,
+    constituentIds: [2],
+    startDateTime: dateTimeDaysAgo(6, "10:00"),
+    status: "Not Started",
+    isFinalized: false,
+    connectionType: "Annual Physical Appointment",
+    staff: "Sarah Johnson",
+    notes: "Annual physical — visit not documented yet.",
+  },
+  {
+    id: 207,
+    constituentIds: [20],
+    startDateTime: dateTimeDaysAgo(50, "09:30"),
+    status: "In Progress",
+    isFinalized: false,
+    connectionType: "Annual Physical Appointment",
+    staff: "Emily Davis",
+    notes: "Older than 30 days — not listed as overdue.",
+  },
+  {
+    id: 208,
+    constituentIds: [12],
+    startDateTime: dateTimeDaysAgo(12, "15:00"),
+    status: "In Progress",
+    isFinalized: false,
+    connectionType: "Dentist Appointment",
+    staff: "Michael Brown",
+    notes: "Dental cleaning — notes pending.",
+  },
+  {
+    id: 209,
+    constituentIds: [8],
+    startDateTime: dateTimeDaysAgo(9, "13:30"),
+    status: FINALIZED_STATUS,
+    isFinalized: true,
+    connectionType: "Dentist Appointment",
+    staff: "John Smith",
+    notes: "Finalized — not overdue.",
+  },
 ];
 
 const SEED_ITPS: ItpRecord[] = [
@@ -937,6 +982,88 @@ export function getUnfinalizedItpsForProgram(
         youthIds.has(i.constituentId),
     )
     .sort((a, b) => a.itpDate.localeCompare(b.itpDate));
+}
+
+// ─── Agency-wide Compliance (US 20359) ──────────────────────────────────────
+
+export interface ComplianceItpRow {
+  itp: ItpRecord;
+  /** "Overdue" when the ITP date has passed, else "Due soon". */
+  flag: "Overdue" | "Due soon";
+}
+
+/** Program → active Youth → ITPs not Finalized whose ITP date is between
+ *  today − 30 and today + 30 days, soonest first, each flagged Overdue /
+ *  Due soon. (The Program record keeps getUnfinalizedItpsForProgram.) */
+export function getComplianceItpsForProgram(
+  programId: number,
+): ComplianceItpRow[] {
+  const youthIds = activeYouthIds(programId);
+  const today = daysFromToday(0);
+  const from = daysFromToday(-30);
+  const to = daysFromToday(30);
+  return getItps()
+    .filter(
+      (i) =>
+        i.status !== FINALIZED_STATUS &&
+        youthIds.has(i.constituentId) &&
+        i.itpDate >= from &&
+        i.itpDate <= to,
+    )
+    .sort((a, b) => a.itpDate.localeCompare(b.itpDate))
+    .map((itp) => ({
+      itp,
+      flag: itp.itpDate < today ? "Overdue" : "Due soon",
+    }));
+}
+
+export const ANNUAL_PHYSICAL_CONNECTION_TYPE =
+  "Annual Physical Appointment";
+export const DENTIST_CONNECTION_TYPE = "Dentist Appointment";
+
+function localNowIso(): string {
+  const d = new Date();
+  return `${isoDate(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+/** Program → active Youth → appointments of one type that are not
+ *  Finalized and started in the past, no more than 30 days ago (overdue by
+ *  up to 30 days), newest first. */
+function overdueAppointmentsForProgram(
+  programId: number,
+  connectionType: string,
+): ConnectionRecord[] {
+  const youthIds = activeYouthIds(programId);
+  const from = `${daysFromToday(-30)}T00:00:00`;
+  const now = localNowIso();
+  return getConnections()
+    .filter(
+      (c) =>
+        c.connectionType === connectionType &&
+        c.status !== FINALIZED_STATUS &&
+        c.startDateTime >= from &&
+        c.startDateTime < now &&
+        c.constituentIds.some((id) => youthIds.has(id)),
+    )
+    .sort((a, b) => b.startDateTime.localeCompare(a.startDateTime));
+}
+
+export function getOverduePhysicalsForProgram(
+  programId: number,
+): ConnectionRecord[] {
+  return overdueAppointmentsForProgram(
+    programId,
+    ANNUAL_PHYSICAL_CONNECTION_TYPE,
+  );
+}
+
+export function getOverdueDentalsForProgram(
+  programId: number,
+): ConnectionRecord[] {
+  return overdueAppointmentsForProgram(
+    programId,
+    DENTIST_CONNECTION_TYPE,
+  );
 }
 
 /** Program → active Youth → Med Documentation Review records with Status
