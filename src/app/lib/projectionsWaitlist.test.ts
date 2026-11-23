@@ -5,7 +5,7 @@ import {
   type ProgramEnrollment,
   type ResidentialHome,
   type WaitlistCandidate,
-} from "../../src/app/data/mockProjectionsWaitlistData";
+} from "../data/mockProjectionsWaitlistData";
 import {
   PROJECTIONS_ROLES,
   buildBedProjections,
@@ -14,15 +14,16 @@ import {
   getActiveWaitlist,
   getProjectionMonths,
   getProjectionsPermissions,
+  getTransitioningResidents,
   overrideKey,
   referralRangeError,
   sortWaitlist,
   type WaitlistCriteria,
-} from "../../src/app/lib/projectionsWaitlist";
+} from "./projectionsWaitlist";
 import {
   getCandidateFullProfile,
   getResidentFullProfile,
-} from "../../src/app/lib/youthIdentity";
+} from "./youthIdentity";
 
 // Fixed clock: 10/16/2026 → window Oct 2026 … Mar 2027.
 const TODAY = new Date(2026, 9, 16);
@@ -242,6 +243,25 @@ describe("availability vs occupancy", () => {
         p.agency.capacity[0],
       ),
     ).toBe("41.18%");
+  });
+
+  it("AC61: campus and agency summaries read current residents (2 open, 50.00%)", () => {
+    // Only the 10-bed Program on the campus, so its example is the campus
+    // and agency figure (t1/t2 still reserve beds from outside it).
+    const p = fixture({ homes: [HOMES[0]] });
+    const wl = p.campuses.find(
+      (c) => c.campus === "West Loop",
+    )!;
+    for (const t of [wl, p.agency]) {
+      expect(t.capacity[0]).toBe(10);
+      expect(t.occupiedResidents[0]).toBe(5);
+      expect(t.reserved[0]).toBe(2);
+      expect(t.anticipated[0]).toBe(1);
+      expect(t.open[0]).toBe(2);
+      expect(
+        formatOccupancy(t.occupiedResidents[0], t.capacity[0]),
+      ).toBe("50.00%");
+    }
   });
 
   it("commitments count from the move month (provisional policy)", () => {
@@ -491,6 +511,54 @@ describe("closure leaves the active waitlist immediately", () => {
         (c) => c.id,
       ),
     ).toEqual(["A"]);
+  });
+});
+
+describe("Transitioning youth (AC31)", () => {
+  it("lists current Transitioning residents by move-in date, empty last, then name", () => {
+    const plan = (anticipatedMoveInDate?: string) => ({
+      status: "Transitioning" as const,
+      anticipatedProgram: anticipatedMoveInDate ? "fx" : undefined,
+      anticipatedMoveInDate,
+      history: [],
+    });
+    const rows = getTransitioningResidents(
+      [
+        enr("b", "src"),
+        enr("a", "src"),
+        enr("c", "src"),
+        enr("d", "src"),
+        enr("active", "src"),
+        enr("left", "src", "2026-01-01", {
+          actualMoveOutDate: "2026-10-01",
+        }),
+        enr("future", "src", "2026-11-01"),
+      ],
+      {
+        b: plan("2026-12-01"),
+        a: plan(),
+        c: plan("2026-11-01"),
+        d: plan(),
+        active: { status: "Active", history: [] },
+        left: plan("2026-11-01"),
+        future: plan("2026-11-01"),
+      },
+      TODAY_ISO,
+    );
+    expect(rows.map((r) => r.enrollmentId)).toEqual([
+      "c",
+      "b",
+      "a",
+      "d",
+    ]);
+    expect(rows[0]).toEqual({
+      enrollmentId: "c",
+      name: "Youth c",
+      dateOfBirth: "2010-01-01",
+      homeId: "src",
+      anticipatedProgram: "fx",
+      anticipatedMoveInDate: "2026-11-01",
+    });
   });
 });
 

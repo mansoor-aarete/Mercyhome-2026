@@ -390,7 +390,7 @@ export const WaitlistQueue = memo(function WaitlistQueue({
                       </span>
                       {c.isInternalTransfer && (
                         <Badge variant="success">
-                          Internal transfer
+                          Internal transition
                         </Badge>
                       )}
                     </div>

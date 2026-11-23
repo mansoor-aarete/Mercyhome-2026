@@ -35,7 +35,10 @@ import {
   type ProjectedYouth,
   type ProjectionMonth,
 } from "../../lib/projectionsWaitlist";
-import { BedProjectionProgramRow } from "./BedProjectionProgramRow";
+import {
+  AvailabilityCell,
+  BedProjectionProgramRow,
+} from "./BedProjectionProgramRow";
 import { ProjectionCodeBadge } from "./BedProjectionYouthRow";
 
 interface BedProjectionsProps {
@@ -43,6 +46,8 @@ interface BedProjectionsProps {
   months: ProjectionMonth[];
   notes: Record<string, ProjectionNote>;
   canEdit: boolean;
+  /** Occupancy codes: Admissions Team only (AC55). */
+  canEditCodes: boolean;
   onCodeChange: (
     youthKey: string,
     monthKey: string,
@@ -71,10 +76,10 @@ function CapacityCard({
   totals: CapacityTotals;
   index: number;
 }) {
-  const open = totals.open?.[index] ?? 0;
+  const open = totals.open[index];
   const pct = formatOccupancy(
-    totals.occupied?.[index] ?? 0,
-    totals.capacity?.[index] ?? 0,
+    totals.occupiedResidents[index],
+    totals.capacity[index],
   );
   return (
     <Card variant="section" elevation="sm">
@@ -94,8 +99,8 @@ function CapacityCard({
           </p>
           <p className="slds-text-7 font-bold">{pct}</p>
           <p className="slds-text-2 text-[var(--slds-g-color-text-weak)]">
-            {totals.occupied?.[index] ?? 0} of {totals.capacity?.[index] ?? 0}{" "}
-            beds
+            {totals.occupiedResidents[index]} of{" "}
+            {totals.capacity[index]} beds
           </p>
         </div>
       </CardContent>
@@ -127,12 +132,12 @@ const LEGEND: {
   {
     variant: "success",
     label: "Confirmed",
-    meaning: "Program Waitlist confirmed / internal transfer",
+    meaning: "Program Waitlist confirmed / internal transition",
   },
   {
     variant: "error",
     label: "Departing",
-    meaning: "Planned discharge, departure, bed pause or delay",
+    meaning: "Planned transition, departure, bed pause or delay",
   },
   {
     variant: "purple",
@@ -151,6 +156,7 @@ export function BedProjections({
   months,
   notes,
   canEdit,
+  canEditCodes,
   onCodeChange,
   onNoteSave,
   onOpenYouth,
@@ -295,6 +301,7 @@ export function BedProjections({
               onToggle={toggle}
               notes={notes}
               canEdit={canEdit}
+              canEditCodes={canEditCodes}
               onCodeChange={onCodeChange}
               onNoteSave={onNoteSave}
               onOpenYouth={onOpenYouth}
@@ -302,6 +309,11 @@ export function BedProjections({
               onSetRank={onSetRank}
             />
           ))}
+          <TotalsRow
+            label="Agency Totals"
+            totals={data.agency}
+            months={months}
+          />
         </TableBody>
       </Table>
     </Card>
@@ -315,6 +327,7 @@ function CampusRows({
   onToggle,
   notes,
   canEdit,
+  canEditCodes,
   onCodeChange,
   onNoteSave,
   onOpenYouth,
@@ -327,6 +340,7 @@ function CampusRows({
   onToggle: (homeId: string) => void;
   notes: Record<string, ProjectionNote>;
   canEdit: boolean;
+  canEditCodes: boolean;
   onCodeChange: (
     youthKey: string,
     monthKey: string,
@@ -357,18 +371,10 @@ function CampusRows({
         <TableCell className="slds-text-3 text-[var(--slds-g-color-text-weak)]">
           {campus.homes.length} homes
         </TableCell>
-        {/* Campus summary — open beds · projected occupancy per month. */}
-        {months.map((m, i) => (
-          <TableCell
-            key={m.key}
-            className="text-center slds-text-3 font-semibold"
-          >
-            {campus.open?.[i] ?? 0} open ·{" "}
-            {formatOccupancy(
-              campus.occupied?.[i] ?? 0,
-              campus.capacity?.[i] ?? 0,
-            )}
-          </TableCell>
+        {/* Section header only — the campus figures are in the Totals row
+            after its homes. */}
+        {months.map((m) => (
+          <TableCell key={m.key} />
         ))}
         <TableCell />
       </TableRow>
@@ -381,6 +387,7 @@ function CampusRows({
           onToggle={onToggle}
           notes={notes}
           canEdit={canEdit}
+          canEditCodes={canEditCodes}
           onCodeChange={onCodeChange}
           onNoteSave={onNoteSave}
           onOpenYouth={onOpenYouth}
@@ -388,6 +395,51 @@ function CampusRows({
           onSetRank={onSetRank}
         />
       ))}
+      <TotalsRow
+        label={`${campus.campus} Campus Totals`}
+        totals={campus}
+        months={months}
+      />
     </>
+  );
+}
+
+/** Campus / Agency totals per month: open · reserved · anticipated
+ *  (AvailabilityCell) plus projected occupancy (current residents only). */
+function TotalsRow({
+  label,
+  totals,
+  months,
+}: {
+  label: string;
+  totals: CapacityTotals;
+  months: ProjectionMonth[];
+}) {
+  return (
+    <TableRow
+      hoverable={false}
+      className="bg-[var(--slds-g-color-background-alt)]"
+    >
+      <TableCell className="sticky left-0 z-10 bg-[var(--slds-g-color-background-alt)] pl-4 slds-text-3 font-semibold uppercase tracking-wide">
+        {label}
+      </TableCell>
+      <TableCell />
+      {months.map((m, i) => (
+        <TableCell key={m.key} className="text-center">
+          <AvailabilityCell
+            totals={totals}
+            index={i}
+            monthLabel={m.longLabel}
+          />
+          <span className="block slds-text-2 font-normal text-[var(--slds-g-color-text-weak)]">
+            {formatOccupancy(
+              totals.occupiedResidents[i],
+              totals.capacity[i],
+            )}
+          </span>
+        </TableCell>
+      ))}
+      <TableCell />
+    </TableRow>
   );
 }

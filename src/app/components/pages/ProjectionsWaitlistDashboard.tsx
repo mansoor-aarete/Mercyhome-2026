@@ -57,6 +57,7 @@ import {
   getResidentFullProfile,
 } from "../../lib/youthIdentity";
 import { ClosingList } from "../admissions/ClosingList";
+import { TransitioningList } from "../admissions/TransitioningList";
 import { ClosureDataNotice } from "../admissions/ClosureDataNotice";
 import {
   EMPTY_RESIDENT_PLAN,
@@ -69,6 +70,7 @@ import {
   getProjectionMonths,
   getEnrolledLeadIds,
   getProjectionsPermissions,
+  getTransitioningResidents,
   indexConnectionDates,
   normalizeRanks,
   overrideKey,
@@ -200,6 +202,16 @@ export function ProjectionsWaitlistDashboard() {
       today_iso,
       closedCaseIds,
     ],
+  );
+
+  const transitioningResidents = useMemo(
+    () =>
+      getTransitioningResidents(
+        PROGRAM_ENROLLMENTS,
+        residentPlans,
+        today_iso,
+      ),
+    [residentPlans, today_iso],
   );
 
   const connections = useMemo(
@@ -608,6 +620,11 @@ export function ProjectionsWaitlistDashboard() {
           onOpenYouth={handleOpenYouth}
           onMoveRank={handleMoveRank}
           onSetRank={handleSetRank}
+        />
+
+        <TransitioningList
+          residents={transitioningResidents}
+          onOpen={setOpenResidentId}
         />
 
         <WaitlistQueue

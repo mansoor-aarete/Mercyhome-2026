@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Search } from "@/app/lib/lucide-icons";
 import { Input } from "../ui/input";
 import { Button } from "../ui/button";
@@ -16,6 +17,12 @@ import {
   YOUTH_TYPES,
 } from "../../data/mockProjectionsWaitlistData";
 import type { WaitlistOrder } from "../../lib/projectionsWaitlist";
+
+/** Closed cases leave the active waitlist for the Closing List, so the
+ *  Category filter never offers "Closed" (the quick edit still does). */
+const FILTER_CATEGORIES = WAITLIST_CATEGORIES.filter(
+  (c) => c !== "Closed",
+);
 
 export interface WaitlistFilterState {
   search: string;
@@ -60,10 +67,18 @@ export function WaitlistFilters({
     v: WaitlistFilterState[K],
   ) => onChange({ ...value, [key]: v });
 
+  // An old saved "Closed" filter state falls back to All Categories.
+  const category =
+    value.category === "Closed" ? "all" : value.category;
+  useEffect(() => {
+    if (value.category === "Closed")
+      onChange({ ...value, category: "all" });
+  }, [value, onChange]);
+
   const hasFilters =
     value.search !== "" ||
     value.ageGroup !== "all" ||
-    value.category !== "all" ||
+    category !== "all" ||
     value.caseManager !== "all" ||
     value.youthType !== "all" ||
     value.referralFrom !== "" ||
@@ -104,7 +119,7 @@ export function WaitlistFilters({
       </Select>
 
       <Select
-        value={value.category}
+        value={category}
         onValueChange={(v) => set("category", v)}
       >
         <SelectTrigger
@@ -115,7 +130,7 @@ export function WaitlistFilters({
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="all">All Categories</SelectItem>
-          {WAITLIST_CATEGORIES.map((c) => (
+          {FILTER_CATEGORIES.map((c) => (
             <SelectItem key={c} value={c}>
               {c}
             </SelectItem>

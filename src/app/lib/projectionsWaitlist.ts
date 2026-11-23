@@ -352,6 +352,17 @@ export function computeAvailability(
   };
 }
 
+/** Moved in on or before today and not yet moved out. */
+export function isCurrentResident(
+  e: ProgramEnrollment,
+  todayIso: string,
+): boolean {
+  return (
+    e.actualMoveInDate <= todayIso &&
+    (!e.actualMoveOutDate || e.actualMoveOutDate > todayIso)
+  );
+}
+
 export function buildBedProjections(args: {
   months: ProjectionMonth[];
   enrollments: ProgramEnrollment[];
@@ -379,8 +390,7 @@ export function buildBedProjections(args: {
     homes: allHomes = RESIDENTIAL_HOMES,
   } = args;
   const isCurrent = (e: ProgramEnrollment) =>
-    e.actualMoveInDate <= todayIso &&
-    (!e.actualMoveOutDate || e.actualMoveOutDate > todayIso);
+    isCurrentResident(e, todayIso);
   const enrolledLeadIds = getEnrolledLeadIds(enrollments);
   const enrollmentLead = new Map(
     enrollments
@@ -586,6 +596,54 @@ export function formatOccupancy(
   capacity: number,
 ): string {
   return `${occupancyPercent(occupied, capacity).toFixed(2)}%`;
+}
+
+// ─── Transitioning youth (AC31) ──────────────────────────────────────────────
+
+export interface TransitioningResident {
+  enrollmentId: string;
+  name: string;
+  dateOfBirth: string;
+  /** Current Program (ResidentialHome.id). */
+  homeId: string;
+  anticipatedProgram?: string;
+  anticipatedMoveInDate?: string;
+}
+
+/** Current residents whose plan status is Transitioning, by Anticipated
+ *  Move-In Date ascending (no date last), then name. */
+export function getTransitioningResidents(
+  enrollments: ProgramEnrollment[],
+  residentPlans: Record<string, ResidentPlan>,
+  todayIso: string,
+): TransitioningResident[] {
+  return enrollments
+    .filter(
+      (e) =>
+        isCurrentResident(e, todayIso) &&
+        residentPlans[e.id]?.status === "Transitioning",
+    )
+    .map((e) => {
+      const plan = residentPlans[e.id];
+      return {
+        enrollmentId: e.id,
+        name: e.youthName,
+        dateOfBirth: e.dateOfBirth,
+        homeId: e.homeId,
+        anticipatedProgram: plan.anticipatedProgram,
+        anticipatedMoveInDate: plan.anticipatedMoveInDate,
+      };
+    })
+    .sort((a, b) => {
+      const da = a.anticipatedMoveInDate;
+      const db = b.anticipatedMoveInDate;
+      if (da !== db) {
+        if (!da) return 1;
+        if (!db) return -1;
+        return da.localeCompare(db);
+      }
+      return a.name.localeCompare(b.name);
+    });
 }
 
 /** Moves `key` to 1-based `rank` in `order` and returns contiguous ranks
