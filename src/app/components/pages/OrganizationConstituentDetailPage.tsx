@@ -2172,7 +2172,7 @@ function ConstituentTitlesView({
   return (
     <Card variant="section">
       <CardHeader size="sm" separated>
-        <CardTitle size="sm">Constituent Titles</CardTitle>
+        <CardTitle size="sm">Title Assignment</CardTitle>
         <CardAction>
           <Button
             onClick={() => setAddOpen(true)}
