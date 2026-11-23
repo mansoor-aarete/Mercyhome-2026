@@ -31,7 +31,9 @@ import {
   advanceExternalSummary,
   createTransitionSummary,
   getTransitionSummarySnapshot,
+  updateTransitionSummaryContent,
 } from "./transitionSummaryStore";
+import { eligibleStaffOptions } from "./programStaffAssignmentForm";
 import { getUnfinalizedTransitionSummariesForProgram } from "./mockYouthProgramData";
 import {
   MSG_NO_APPROVER,
@@ -762,6 +764,22 @@ describe("Program dashboard → Transition Summaries (Step 04 partial)", () => {
       ),
     ).toBe(false);
 
+    // US 20274: Ready for Review needs the Actual Transition Date and Time
+    // and a Reviewer — set them first. The Actual date is the report's
+    // Transition Date, so the row now shows it (dated rows sort first).
+    expect(
+      updateTransitionSummaryContent({
+        id: "TS-TEST-ADVOCATE",
+        youthId: "12",
+        type: "External",
+        content: {},
+        transition: {
+          actualDate: "05/01/2027",
+          actualTime: "9:00 AM",
+          reviewerId: eligibleStaffOptions()[0].id,
+        },
+      }).ok,
+    ).toBe(true);
     const advance = (action: "Ready for Review" | "Reviewed" | "Finalized") =>
       advanceExternalSummary({
         id: "TS-TEST-ADVOCATE",
@@ -773,9 +791,9 @@ describe("Program dashboard → Transition Summaries (Step 04 partial)", () => {
         actor: "Tester",
       });
     expect(advance("Ready for Review").ok).toBe(true);
-    expect(rows()[1]).toEqual(["Patricia Lee", "Bernardin", "", "Awaiting Review"]);
+    expect(rows()[1]).toEqual(["Patricia Lee", "Bernardin", "05/01/2027", "Awaiting Review"]);
     expect(advance("Reviewed").ok).toBe(true);
-    expect(rows()[1]).toEqual(["Patricia Lee", "Bernardin", "", "Awaiting Review"]);
+    expect(rows()[1]).toEqual(["Patricia Lee", "Bernardin", "05/01/2027", "Awaiting Review"]);
     expect(advance("Finalized").ok).toBe(true);
     expect(rows()).toEqual([["Daniel White", "Bernardin", "04/01/2027", "Open"]]);
   });

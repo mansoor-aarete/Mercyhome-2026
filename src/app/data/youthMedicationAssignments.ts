@@ -27,6 +27,9 @@ export interface YouthMedicationAssignment {
   countType: CountType;
   /** Instructions / frequency shown as "Inst" in the Log. */
   instance: string;
+  /** US 20274: ended by Transition Automation at this ISO date-time; the
+   *  assignment is hidden from then on. */
+  endsAt?: string;
 }
 
 export const YOUTH_MEDICATION_ASSIGNMENTS: YouthMedicationAssignment[] =
@@ -116,12 +119,17 @@ export const YOUTH_MEDICATION_ASSIGNMENTS: YouthMedicationAssignment[] =
     },
   ];
 
-/** A youth's own medication assignments (never another youth's). */
+/** A youth's own medication assignments (never another youth's). An
+ *  assignment ended by Transition Automation (US 20274) is hidden once its
+ *  end time has passed. */
 export function getAssignmentsForYouth(
   youthId: string,
+  now: Date = new Date(),
 ): YouthMedicationAssignment[] {
   return YOUTH_MEDICATION_ASSIGNMENTS.filter(
-    (a) => a.youthId === youthId,
+    (a) =>
+      a.youthId === youthId &&
+      (!a.endsAt || new Date(a.endsAt).getTime() > now.getTime()),
   );
 }
 

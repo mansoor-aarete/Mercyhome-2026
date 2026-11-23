@@ -368,6 +368,10 @@ export const TRANSITION_SUMMARY_CONNECTION_TYPES = [
   "Post-Transition Contact",
   "Transition Meeting",
   "Transition Shadow",
+  // US 20274 (DEFAULT): goodbye milieu and individual / family transition
+  // therapy are scheduled on the Plan with these existing types.
+  "Milieu meeting",
+  "Therapy Session",
 ];
 
 export type ConnectionsMode =
@@ -1013,6 +1017,9 @@ export interface ConnectionFormDialogProps {
   /** Pre-selects the Type dropdown when opening a brand-new (non-editing) connection.
    *  Ignored when editingConnection is set. */
   initialType?: string;
+  /** Optional, additive (US 20274 Plan calendar): Start / End Date of a NEW
+   *  connection (MM/DD/YYYY), e.g. the calendar day clicked. */
+  initialStartDate?: string;
   /** When true (with initialType set), renders Type as a readonly field instead
    *  of an editable dropdown — the type is fixed for this entry point. */
   lockType?: boolean;
@@ -1096,6 +1103,7 @@ export function ConnectionFormDialog({
   setConnections,
   getNextParticipantId,
   initialType,
+  initialStartDate,
   lockType,
   relatedAdmissionAttemptOptions,
   readOnly = false,
@@ -2198,8 +2206,10 @@ export function ConnectionFormDialog({
         status: "Scheduled" as ConnectionStatus,
         startDate: isNewFriendsFirst
           ? ""
-          : getCurrentDateLocal(),
-        endDate: isNewFriendsFirst ? "" : getCurrentDateLocal(),
+          : initialStartDate || getCurrentDateLocal(),
+        endDate: isNewFriendsFirst
+          ? ""
+          : initialStartDate || getCurrentDateLocal(),
         startTime: isNewFriendsFirst
           ? ""
           : getCurrentTimeLocal(),

@@ -308,6 +308,9 @@ export function ConstituentLeadDetailPage() {
       initialOverviewSection={
         searchParams.get("section") === "documents"
           ? "documents"
+          : // US 20274: Transition Checklist links.
+            searchParams.get("section") === "relationships"
+            ? "relationships"
           : searchParams.get("section") === "pass" &&
               isPassTabConstituent(constituent)
             ? "pass"
@@ -326,6 +329,14 @@ export function ConstituentLeadDetailPage() {
       hideTreatmentPlanningTabs={["supplementalPlans"]}
       useConstituentIncidentDialog={true}
       showTransitionSummary={true}
+      // US 20274: Transition Checklist links open these profile tabs.
+      initialTab={
+        ["programEnrollment", "treatmentPlanning", "healthOverview"].includes(
+          searchParams.get("tab") ?? "",
+        )
+          ? (searchParams.get("tab") as string)
+          : undefined
+      }
       initialTransitionSummaryId={
         searchParams.get("section") === "transition-summary"
           ? (searchParams.get("summary") ?? undefined)

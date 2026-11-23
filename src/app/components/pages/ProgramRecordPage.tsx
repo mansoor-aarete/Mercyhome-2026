@@ -2774,6 +2774,12 @@ export function ProgramRecordPage() {
                                   <Badge variant="neutral">
                                     {s.status}
                                   </Badge>
+                                  {/* US 20274: an open task is overdue. */}
+                                  {s.overdue && (
+                                    <Badge variant="error" className="ml-1.5">
+                                      Overdue
+                                    </Badge>
+                                  )}
                                 </TableCell>
                                 {[
                                   "contributors",

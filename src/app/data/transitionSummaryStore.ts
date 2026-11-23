@@ -25,7 +25,9 @@
 
 import { useSyncExternalStore } from "react";
 import { resolveYouthConstituent } from "../lib/youthIdentity";
+import { getDemoUserName } from "../lib/demoIdentity";
 import { DEMO_TRANSITION_SUMMARIES } from "./transitioningDemoData";
+import { eligibleStaffOptions } from "./programStaffAssignmentForm";
 import type {
   TransitionSummary,
   TransitionSummaryStatus,
@@ -39,7 +41,10 @@ export type TransitionSummaryType = "Internal" | "External";
 export type ExternalTransitionSummaryContent = Omit<
   TransitionSummary,
   "status"
->;
+> & {
+  /** US 20274: the External summary's Plan connections. */
+  planConnections?: PlanConnection[];
+};
 
 export const PLANNED_STATUS_OPTIONS = [
   "Planned Transition",
@@ -106,6 +111,9 @@ export const PLAN_CONNECTION_TYPES = [
   "Post-Transition Contact",
   "Transition Meeting",
   "Transition Shadow",
+  // US 20274 (DEFAULT): goodbye milieu / transition therapy sessions.
+  "Milieu meeting",
+  "Therapy Session",
 ] as const;
 
 export interface PlanParticipant {
@@ -141,6 +149,45 @@ export type InternalTransitionSummaryContent = {
   planConnections?: PlanConnection[];
 } & Record<string, unknown>;
 
+/**
+ * Transition workflow fields (US 20274, Step 03), on both summary types.
+ * The Actual Transition Date of an Internal summary IS details.transitionDate
+ * and of an External summary its report transitionDate (read as actualDate
+ * when absent here; both are written on save). Internal Planned/Unplanned
+ * stays in details.plannedStatus; External keeps it here.
+ */
+export interface TransitionWorkflowFields {
+  /** Provisional only — never used for deadlines or automation. */
+  expectedDate?: string; // MM/DD/YYYY
+  actualDate?: string; // MM/DD/YYYY
+  actualTime?: string; // h:mm AM/PM
+  plannedStatus?: PlannedStatus;
+  /** Staff Constituent IDs. */
+  contributorIds?: number[];
+  reviewerId?: number;
+  /** Who created the summary (display name). */
+  createdBy?: string;
+}
+
+export const CHECKLIST_STATUS_OPTIONS = [
+  "Complete",
+  "Incomplete",
+  "Ongoing at Transition",
+  "Not Applicable",
+] as const;
+export type ChecklistStatus = (typeof CHECKLIST_STATUS_OPTIONS)[number];
+
+/** One Checklist task's saved state (US 20274), keyed by task code. */
+export interface ChecklistEntry {
+  status: ChecklistStatus;
+  /** Set by Transition Automation. */
+  completedBySystem?: boolean;
+  /** ISO timestamp of the system completion / failure. */
+  at?: string;
+  /** Why automation could not complete the task. */
+  reason?: string;
+}
+
 interface TransitionSummaryMeta {
   id: string;
   youthId: string; // owning Youth Constituent ID
@@ -150,8 +197,12 @@ interface TransitionSummaryMeta {
   /** Increments on every write; workflow actions must name the revision
    *  they acted on (stale-version check). Absent on older records = 0. */
   revision?: number;
-  /** External review workflow (US 20103). */
+  /** Review workflow (US 20103 External; US 20274 also Internal). */
   workflow?: ExternalWorkflow;
+  /** US 20274: dates, contributors, reviewer. */
+  transition?: TransitionWorkflowFields;
+  /** US 20274: Checklist task states by code. */
+  checklist?: Record<string, ChecklistEntry>;
 }
 
 export type WorkflowAction =
@@ -212,6 +263,7 @@ export type TransitionSummaryErrorCode =
   | "finalized"
   | "not-draft"
   | "invalid-transition"
+  | "incomplete"
   | "stale"
   | "storage-unreadable"
   | "persistence-failed";
@@ -483,8 +535,61 @@ function isContentFor(
   v: unknown,
 ): boolean {
   return type === "External"
-    ? isExternalContent(v)
+    ? isExternalContent(v) &&
+        // US 20274: an External summary's Plan connections.
+        optional((v as Record<string, unknown>).planConnections, isPlanList)
     : isInternalContent(v);
+}
+
+function isPlanList(x: unknown): boolean {
+  return (
+    Array.isArray(x) &&
+    x.every(isPlanConnection) &&
+    new Set(x.map((c: PlanConnection) => c.id)).size === x.length
+  );
+}
+
+/** "h:mm AM/PM" (TimeInput's 12-hour value). */
+export function isValidTime12(v: string): boolean {
+  return /^(1[0-2]|[1-9]):[0-5]\d (AM|PM)$/.test(v);
+}
+
+const isMdyOrEmpty = (x: unknown) =>
+  typeof x === "string" && (x === "" || isValidMdy(x));
+
+function isTransitionFields(v: unknown): v is TransitionWorkflowFields {
+  return (
+    isObj(v) &&
+    optional(v.expectedDate, isMdyOrEmpty) &&
+    optional(v.actualDate, isMdyOrEmpty) &&
+    optional(
+      v.actualTime,
+      (x) => typeof x === "string" && (x === "" || isValidTime12(x)),
+    ) &&
+    optional(v.plannedStatus, (x) =>
+      (PLANNED_STATUS_OPTIONS as readonly unknown[]).includes(x),
+    ) &&
+    optional(
+      v.contributorIds,
+      (x) => Array.isArray(x) && x.every(Number.isInteger),
+    ) &&
+    optional(v.reviewerId, Number.isInteger) &&
+    optional(v.createdBy, (x) => typeof x === "string")
+  );
+}
+
+function isChecklist(v: unknown): boolean {
+  return (
+    isObj(v) &&
+    Object.values(v).every(
+      (e) =>
+        isObj(e) &&
+        (CHECKLIST_STATUS_OPTIONS as readonly unknown[]).includes(e.status) &&
+        optional(e.completedBySystem, (x) => typeof x === "boolean") &&
+        optional(e.at, (x) => typeof x === "string") &&
+        optional(e.reason, (x) => typeof x === "string"),
+    )
+  );
 }
 
 function isRecord(
@@ -501,12 +606,13 @@ function isRecord(
     v.id === id &&
     isType(v.type) &&
     isStatus(v.status) &&
-    // The review statuses and workflow belong to External summaries only.
-    (v.type === "External" ||
-      ((v.status === "Draft" || v.status === "Finalized") &&
-        v.workflow === undefined)) &&
+    // Internal: Draft → Ready for Review → Finalized (US 20274, no
+    // Reviewed step); External: the full review workflow.
+    (v.type === "External" || v.status !== "Reviewed") &&
     optional(v.revision, Number.isInteger) &&
     optional(v.workflow, isWorkflow) &&
+    optional(v.transition, isTransitionFields) &&
+    optional(v.checklist, isChecklist) &&
     isContentFor(v.type, v.content)
   );
 }
@@ -704,6 +810,69 @@ const PERSIST_FAILED = () =>
     "The Transition Summary could not be saved. Your previous saved version is unchanged.",
   );
 
+// ─── Transition workflow fields (US 20274) ──────────────────────────────────
+
+/** The summary's workflow fields with the Actual date / Planned status read
+ *  from where each type keeps them. */
+export function effectiveTransition(
+  r: TransitionSummaryRecord,
+): TransitionWorkflowFields {
+  const t = r.transition ?? {};
+  const actualDate =
+    t.actualDate ||
+    (r.type === "Internal"
+      ? r.content.details?.transitionDate
+      : r.content.transitionDate) ||
+    undefined;
+  const plannedStatus =
+    r.type === "Internal"
+      ? (r.content.details?.plannedStatus ?? t.plannedStatus)
+      : t.plannedStatus;
+  return {
+    ...t,
+    ...(actualDate ? { actualDate } : { actualDate: undefined }),
+    ...(plannedStatus ? { plannedStatus } : { plannedStatus: undefined }),
+  };
+}
+
+/** Write-time checks: dates MM/DD/YYYY, time h:mm AM/PM, staff ids from
+ *  the staff options (a saved id that is no longer offered may stay). */
+export function validateTransitionFields(
+  t: TransitionWorkflowFields,
+  saved: TransitionWorkflowFields = {},
+): string | null {
+  if (!isTransitionFields(t))
+    return "Enter valid dates (MM/DD/YYYY), a valid time (h:mm AM/PM) and choose staff from the list.";
+  const staff = new Set(eligibleStaffOptions().map((o) => o.id));
+  const savedIds = new Set([
+    ...(saved.contributorIds ?? []),
+    ...(saved.reviewerId !== undefined ? [saved.reviewerId] : []),
+  ]);
+  const ids = [
+    ...(t.contributorIds ?? []),
+    ...(t.reviewerId !== undefined ? [t.reviewerId] : []),
+  ];
+  if (ids.some((id) => !staff.has(id) && !savedIds.has(id)))
+    return "Choose contributors and the reviewer from the staff list.";
+  return null;
+}
+
+/** Mirrors the Actual date into the content field each type reads. */
+function withActualDate(
+  type: TransitionSummaryType,
+  content: Record<string, unknown>,
+  actualDate: string | undefined,
+): Record<string, unknown> {
+  if (type === "External")
+    return { ...content, transitionDate: actualDate ?? "" };
+  const details = {
+    ...((content.details as InternalTransitionDetails | undefined) ?? {}),
+  };
+  if (actualDate) details.transitionDate = actualDate;
+  else delete details.transitionDate;
+  return { ...content, details };
+}
+
 /** Creates a new Draft summary owned by a Youth Constituent. */
 export function createTransitionSummary<
   T extends TransitionSummaryType,
@@ -713,6 +882,8 @@ export function createTransitionSummary<
     youthId: string;
     type: T;
     content: ContentFor<T>;
+    /** US 20274: e.g. the Expected Transition Date pre-fill. */
+    transition?: TransitionWorkflowFields;
   },
   now: Date = new Date(),
 ): TransitionSummaryResult {
@@ -737,8 +908,14 @@ export function createTransitionSummary<
       "already-exists",
       "A summary with this id already exists.",
     );
+  if (input.transition) {
+    const msg = validateTransitionFields(input.transition);
+    if (msg) return fail("invalid-content", msg);
+  }
 
   const at = now.toISOString();
+  // US 20274 (FR-01): no transition-request state is checked — a summary
+  // can be created whatever the youth's request status.
   const record = {
     id: input.id,
     youthId: input.youthId,
@@ -747,6 +924,10 @@ export function createTransitionSummary<
     createdAt: at,
     updatedAt: at,
     content: structuredClone(input.content),
+    transition: {
+      ...structuredClone(input.transition ?? {}),
+      createdBy: getDemoUserName(),
+    },
   } as TransitionSummaryRecord;
   const next: Snapshot = {
     version: 1,
@@ -768,6 +949,9 @@ export function updateTransitionSummaryContent<
     youthId: string;
     type: T;
     content: Partial<ContentFor<T>>;
+    /** US 20274: the workflow fields, saved in the same write. The Actual
+     *  date is mirrored into the content date the type reads. */
+    transition?: TransitionWorkflowFields;
   },
   now: Date = new Date(),
 ): TransitionSummaryResult {
@@ -809,10 +993,26 @@ export function updateTransitionSummaryContent<
       `The ${input.type} summary content is invalid.`,
     );
 
-  const content = {
+  let content: Record<string, unknown> = {
     ...prev.content,
     ...structuredClone(input.content),
   };
+  let transition = prev.transition;
+  if (input.transition !== undefined) {
+    const msg = validateTransitionFields(
+      input.transition,
+      prev.transition,
+    );
+    if (msg) return fail("invalid-content", msg);
+    // createdBy never changes.
+    transition = {
+      ...structuredClone(input.transition),
+      ...(prev.transition?.createdBy
+        ? { createdBy: prev.transition.createdBy }
+        : {}),
+    };
+    content = withActualDate(prev.type, content, transition.actualDate);
+  }
   if (!isContentFor(prev.type, content))
     return fail(
       "invalid-content",
@@ -822,6 +1022,7 @@ export function updateTransitionSummaryContent<
   const record = {
     ...prev,
     content,
+    ...(transition ? { transition } : {}),
     updatedAt: now.toISOString(),
     revision: (prev.revision ?? 0) + 1,
   } as TransitionSummaryRecord;
@@ -832,30 +1033,68 @@ export function updateTransitionSummaryContent<
   return commit(next) ? { ok: true, record } : PERSIST_FAILED();
 }
 
-/** The status each workflow action requires (no skipping, no going back). */
+/** The status each workflow action requires (no skipping, no going back).
+ *  External: Draft → Ready for Review → Reviewed → Finalized. Internal
+ *  (US 20274): Draft → Ready for Review → Finalized, no Reviewed step. */
 const REQUIRED_STATUS: Record<
-  WorkflowAction,
-  TransitionSummaryStatus
+  TransitionSummaryType,
+  Partial<Record<WorkflowAction, TransitionSummaryStatus>>
 > = {
-  "Ready for Review": "Draft",
-  Reviewed: "Ready for Review",
-  Finalized: "Reviewed",
+  External: {
+    "Ready for Review": "Draft",
+    Reviewed: "Ready for Review",
+    Finalized: "Reviewed",
+  },
+  Internal: {
+    "Ready for Review": "Draft",
+    Finalized: "Ready for Review",
+  },
 };
 
+/** The next workflow action from a status, per type. */
+export function nextWorkflowAction(
+  type: TransitionSummaryType,
+  status: TransitionSummaryStatus,
+): WorkflowAction | null {
+  const entry = Object.entries(REQUIRED_STATUS[type]).find(
+    ([, from]) => from === status,
+  );
+  return entry ? (entry[0] as WorkflowAction) : null;
+}
+
+export const READY_FOR_REVIEW_DATE_MESSAGE =
+  "Enter the Actual Transition Date and Time before Ready for Review.";
+export const READY_FOR_REVIEW_REVIEWER_MESSAGE =
+  "Select a Reviewer before Ready for Review.";
+
+/** Why Ready for Review is refused (AC-03 / AC-04), or null. */
+export function readyForReviewBlock(
+  r: TransitionSummaryRecord,
+): string | null {
+  const t = effectiveTransition(r);
+  if (!t.actualDate || !t.actualTime)
+    return READY_FOR_REVIEW_DATE_MESSAGE;
+  if (t.reviewerId === undefined)
+    return READY_FOR_REVIEW_REVIEWER_MESSAGE;
+  return null;
+}
+
 /**
- * External review workflow: Draft → Ready for Review → Reviewed → Finalized.
+ * Review workflow for both types (US 20103 External; US 20274 Internal).
  * The caller names the revision it acted on; a different saved revision is
- * rejected as stale. Ready for Review must carry the captured report
- * version, which is stored with the status change in one write; Reviewed
- * and Finalized keep that captured version unchanged. Content can't change
- * after Draft (see updateTransitionSummaryContent).
+ * rejected as stale. Ready for Review needs the Actual Transition Date and
+ * Time and a Reviewer. External only: Ready for Review must carry the
+ * captured report version, stored with the status change in one write;
+ * Reviewed and Finalized keep it unchanged. Content can't change after
+ * Draft (see updateTransitionSummaryContent).
  */
-export function advanceExternalSummary(
+export function advanceTransitionSummary(
   input: {
     id: string;
     youthId: string;
     action: WorkflowAction;
     expectedRevision: number;
+    /** External Ready for Review only. */
     snapshot?: unknown;
     actor: string | null;
   },
@@ -873,12 +1112,8 @@ export function advanceExternalSummary(
       "owner-mismatch",
       "This summary belongs to a different youth.",
     );
-  if (prev.type !== "External")
-    return fail(
-      "type-mismatch",
-      "Only External summaries use the review workflow.",
-    );
-  if (prev.status !== REQUIRED_STATUS[input.action])
+  const required = REQUIRED_STATUS[prev.type][input.action];
+  if (!required || prev.status !== required)
     return fail(
       "invalid-transition",
       `A ${prev.status} summary can't be marked ${input.action}.`,
@@ -888,20 +1123,26 @@ export function advanceExternalSummary(
       "stale",
       "This summary changed since it was opened. Reopen it and try again.",
     );
+  if (input.action === "Ready for Review") {
+    const block = readyForReviewBlock(prev);
+    if (block) return fail("incomplete", block);
+  }
   const workflow: ExternalWorkflow = prev.workflow ?? {
     events: [],
   };
-  if (input.action === "Ready for Review") {
-    if (!isObj(input.snapshot))
+  if (prev.type === "External") {
+    if (input.action === "Ready for Review") {
+      if (!isObj(input.snapshot))
+        return fail(
+          "invalid-content",
+          "The report version could not be captured.",
+        );
+    } else if (!isObj(workflow.snapshot)) {
       return fail(
         "invalid-content",
-        "The report version could not be captured.",
+        "This summary has no captured report version.",
       );
-  } else if (!isObj(workflow.snapshot)) {
-    return fail(
-      "invalid-content",
-      "This summary has no captured report version.",
-    );
+    }
   }
   const revision = (prev.revision ?? 0) + 1;
   const at = now.toISOString();
@@ -912,7 +1153,7 @@ export function advanceExternalSummary(
     revision,
     workflow: {
       ...workflow,
-      ...(input.action === "Ready for Review"
+      ...(prev.type === "External" && input.action === "Ready for Review"
         ? {
             snapshot: structuredClone(input.snapshot),
             capturedRevision: revision,
@@ -928,6 +1169,65 @@ export function advanceExternalSummary(
         },
       ],
     },
+  } as TransitionSummaryRecord;
+  return commit({
+    version: 1,
+    records: { ...state.records, [record.id]: record },
+  })
+    ? { ok: true, record }
+    : PERSIST_FAILED();
+}
+
+/** External review workflow (US 20103) — kept for existing callers. */
+export function advanceExternalSummary(
+  input: Parameters<typeof advanceTransitionSummary>[0],
+  now: Date = new Date(),
+): TransitionSummaryResult {
+  const prev = state.records[input.id];
+  if (prev && prev.type !== "External")
+    return fail(
+      "type-mismatch",
+      "Only External summaries use the review workflow.",
+    );
+  return advanceTransitionSummary(input, now);
+}
+
+/**
+ * Saves the Checklist (US 20274). Staff may edit it until the summary is
+ * Finalized; Transition Automation (`bySystem`) may record its results on
+ * a summary in any status. Entries not supplied keep their saved state.
+ */
+export function updateTransitionChecklist(
+  input: {
+    id: string;
+    youthId: string;
+    checklist: Record<string, ChecklistEntry>;
+    bySystem?: boolean;
+  },
+  now: Date = new Date(),
+): TransitionSummaryResult {
+  if (loadIssue) return UNREADABLE();
+  const prev = state.records[input.id];
+  if (!prev)
+    return fail("not-found", "This summary has not been created yet.");
+  if (prev.youthId !== input.youthId)
+    return fail(
+      "owner-mismatch",
+      "This summary belongs to a different youth.",
+    );
+  if (prev.status === "Finalized" && !input.bySystem)
+    return fail("finalized", "Finalized summaries cannot be edited.");
+  const checklist = {
+    ...(prev.checklist ?? {}),
+    ...structuredClone(input.checklist),
+  };
+  if (!isChecklist(checklist))
+    return fail("invalid-content", "Choose a valid status for each task.");
+  const record = {
+    ...prev,
+    checklist,
+    updatedAt: now.toISOString(),
+    revision: (prev.revision ?? 0) + 1,
   } as TransitionSummaryRecord;
   return commit({
     version: 1,

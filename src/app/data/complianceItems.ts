@@ -55,6 +55,8 @@ export interface ComplianceItem {
   /** The source record's status text. */
   status: string;
   subStatus?: ComplianceSubStatus;
+  /** US 20274: a Transition Summary with an overdue open task. */
+  overdue?: boolean;
   /** Route of the source record. */
   sourceLink: string;
 }
@@ -142,6 +144,7 @@ function itemsForProgram(programId: number, today: Date): ComplianceItem[] {
       // Draft = Pending submission; Ready for Review / Reviewed = Awaiting
       // review.
       subStatus: s.status === "Open" ? "Pending submission" : "Awaiting review",
+      ...(s.overdue ? { overdue: true } : {}),
       sourceLink: `/constituents/${s.constituentId}?section=transition-summary`,
     });
 

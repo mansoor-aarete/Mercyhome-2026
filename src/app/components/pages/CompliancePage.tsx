@@ -455,6 +455,7 @@ export function CompliancePage() {
                                   {i.subStatus}
                                 </Badge>
                               )}
+                              {i.overdue && <Badge variant="error">Overdue</Badge>}
                             </div>
                           </TableCell>
                           <TableCell className="px-3 py-2.5">

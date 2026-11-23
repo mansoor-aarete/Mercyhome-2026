@@ -1,4 +1,5 @@
 import { isTransitioningRoleActive } from "./transitioningRoleStore";
+import { roleOverrideDecision } from "./constituentRoleOverrideStore";
 
 export interface Constituent {
   id: number;
@@ -72,6 +73,9 @@ export interface ConstituentMentorDetails {
  *  "Transitioning" is an additional role saved in transitioningRoleStore
  *  (by Constituent ID), so the youth keeps their Youth role. */
 export function hasRole(c: Constituent, role: Constituent["role"]): boolean {
+  // US 20274: a role ended / added by Transition Automation.
+  const decided = roleOverrideDecision(c.id, role);
+  if (decided !== undefined) return decided;
   return (
     c.role === role ||
     !!c.additionalRoles?.includes(role) ||

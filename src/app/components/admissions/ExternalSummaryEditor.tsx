@@ -29,7 +29,6 @@ import {
 } from "./KeyStaffHistorySection";
 import { useUnsavedChangesGuard } from "../../lib/useUnsavedChangesGuard";
 import {
-  advanceExternalSummary,
   updateTransitionSummaryContent,
   type ExternalTransitionSummaryRecord,
   type WorkflowAction,
@@ -42,6 +41,7 @@ import {
 } from "../../data/externalReportModel";
 import { CURRENT_USER_NAME } from "../../data/mockProgramsData";
 import { printExternalReport } from "../../lib/printExternalReport";
+import { advanceSummaryWorkflow } from "../../lib/transitionTasks";
 import type {
   TransitionSummaryNarrative,
   TransitionSummaryStaff,
@@ -251,7 +251,10 @@ export function ExternalSummaryEditor({
       }
       snapshot = cap.snapshot;
     }
-    const result = advanceExternalSummary({
+    // US 20274: same step plus its tasks (reviewer task at Ready for
+    // Review, tasks completed at Finalized); Ready for Review needs the
+    // Actual Transition Date and Time and a Reviewer (Details tab).
+    const result = advanceSummaryWorkflow({
       id: record.id,
       youthId,
       action: next.action,

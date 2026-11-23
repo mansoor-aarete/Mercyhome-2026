@@ -28,7 +28,9 @@ import {
 export type TransitioningRoleSource =
   | "Manual"
   | "Care Planning Meeting"
-  | "Transition Request";
+  | "Transition Request"
+  // US 20274: removed by Transition Automation at the Actual date / time.
+  | "Transition Automation";
 
 export interface TransitioningRoleEvent {
   id: string;
@@ -69,7 +71,8 @@ function isEvent(v: unknown): v is TransitioningRoleEvent {
     typeof v.by === "string" &&
     (v.source === "Manual" ||
       v.source === "Care Planning Meeting" ||
-      v.source === "Transition Request")
+      v.source === "Transition Request" ||
+      v.source === "Transition Automation")
   );
 }
 
@@ -273,10 +276,21 @@ export function addTransitioningRole(
 /** Removes the role. No screen calls this now (the Remove action was taken
  *  off Transition Planning, 11/18/2026); kept with the role history. */
 export function removeTransitioningRole(
-  input: { youthId: string; by: string },
+  input: {
+    youthId: string;
+    by: string;
+    /** US 20274: "Transition Automation"; default "Manual". */
+    source?: TransitioningRoleSource;
+  },
   now: Date = new Date(),
 ): TransitioningRoleResult {
   if (!isTransitioningRoleActive(input.youthId))
     return { ok: true, changed: false };
-  return append(input.youthId, "Removed", input.by, "Manual", now);
+  return append(
+    input.youthId,
+    "Removed",
+    input.by,
+    input.source ?? "Manual",
+    now,
+  );
 }

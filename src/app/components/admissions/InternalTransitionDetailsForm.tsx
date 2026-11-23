@@ -1,5 +1,4 @@
 import { Card } from "../ui/card";
-import { DateInput } from "../ui/date-input";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import {
@@ -18,11 +17,7 @@ import {
   TableRow,
 } from "../ui/table";
 import { Textarea } from "../ui/textarea";
-import {
-  PLANNED_STATUS_OPTIONS,
-  type InternalTransitionDetails,
-  type PlannedStatus,
-} from "../../data/transitionSummaryStore";
+import { type InternalTransitionDetails } from "../../data/transitionSummaryStore";
 import {
   communityCareContactOptions,
   constituentLabel,
@@ -34,6 +29,10 @@ import {
 
 // Internal Transition Summary → Details (US 20101). Controlled by the
 // parent's draft; this component never reads or writes the store.
+// US 20274: the Transition Date (as the Actual Transition Date) and
+// Planned/Unplanned moved to the Transition Workflow section (same saved
+// values); Section,
+// IdSelect, FieldError and ReadValue are shared with that section.
 
 const TRANSITION_TYPE_LABEL = "Internal Transition";
 
@@ -65,7 +64,7 @@ function withSaved(
   };
 }
 
-function FieldError({ id, msg }: { id: string; msg?: string }) {
+export function FieldError({ id, msg }: { id: string; msg?: string }) {
   return msg ? (
     <p
       id={id}
@@ -77,7 +76,7 @@ function FieldError({ id, msg }: { id: string; msg?: string }) {
   ) : null;
 }
 
-function Section({
+export function Section({
   title,
   children,
 }: {
@@ -94,7 +93,7 @@ function Section({
   );
 }
 
-function ReadValue({
+export function ReadValue({
   label,
   value,
   multiline = false,
@@ -117,7 +116,7 @@ function ReadValue({
   );
 }
 
-function IdSelect({
+export function IdSelect({
   id,
   label,
   value,
@@ -276,14 +275,6 @@ export function InternalTransitionDetailsForm({
         <Section title="Transition Information">
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             <ReadValue
-              label="Transition Date"
-              value={draft.transitionDate}
-            />
-            <ReadValue
-              label="Planned/Unplanned"
-              value={draft.plannedStatus}
-            />
-            <ReadValue
               label="Transition Type"
               value={TRANSITION_TYPE_LABEL}
             />
@@ -314,56 +305,6 @@ export function InternalTransitionDetailsForm({
     <div className="space-y-6">
       <Section title="Transition Information">
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          <div className="space-y-1.5">
-            <Label
-              htmlFor="its-transition-date"
-              className="slds-form-label"
-            >
-              Transition Date
-            </Label>
-            <DateInput
-              id="its-transition-date"
-              value={draft.transitionDate ?? ""}
-              onChange={(v) => set("transitionDate", v)}
-              aria-invalid={
-                errors.transitionDate ? true : undefined
-              }
-              aria-describedby={
-                errors.transitionDate
-                  ? "its-transition-date-error"
-                  : undefined
-              }
-            />
-            <FieldError
-              id="its-transition-date-error"
-              msg={errors.transitionDate}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label
-              htmlFor="its-planned"
-              className="slds-form-label"
-            >
-              Planned/Unplanned
-            </Label>
-            <Select
-              value={draft.plannedStatus ?? ""}
-              onValueChange={(v) =>
-                set("plannedStatus", v as PlannedStatus)
-              }
-            >
-              <SelectTrigger id="its-planned">
-                <SelectValue placeholder="Select Planned/Unplanned" />
-              </SelectTrigger>
-              <SelectContent>
-                {PLANNED_STATUS_OPTIONS.map((o) => (
-                  <SelectItem key={o} value={o}>
-                    {o}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
           <div className="space-y-1.5">
             <Label
               htmlFor="its-transition-type"

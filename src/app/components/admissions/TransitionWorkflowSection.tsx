@@ -1,0 +1,278 @@
+import { DateInput } from "../ui/date-input";
+import { Label } from "../ui/label";
+import { MultiSelect } from "../ui/multi-select";
+import { TimeInput } from "../ui/time-input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../ui/select";
+import {
+  FieldError,
+  IdSelect,
+  ReadValue,
+  Section,
+} from "./InternalTransitionDetailsForm";
+import { eligibleStaffOptions } from "../../data/programStaffAssignmentForm";
+import {
+  PLANNED_STATUS_OPTIONS,
+  type PlannedStatus,
+  type TransitionWorkflowFields,
+} from "../../data/transitionSummaryStore";
+import { transitionDeadlines } from "../../lib/transitionDeadlines";
+
+// Transition Workflow (US 20274, Step 03) — top of the Details tab of both
+// Internal and External summaries. Controlled by the parent's draft; never
+// reads or writes the store. Same Section / field markup as
+// InternalTransitionDetailsForm.
+
+export interface WorkflowErrors {
+  expectedDate?: string;
+  actualDate?: string;
+  actualTime?: string;
+  reviewerId?: string;
+  contributorIds?: string;
+}
+
+const required = <span className="text-red-600">*</span>;
+
+export function TransitionWorkflowSection({
+  draft,
+  saved,
+  plannedStatus,
+  showPlannedStatus,
+  onPlannedStatusChange,
+  readOnly,
+  errors,
+  onChange,
+}: {
+  draft: TransitionWorkflowFields;
+  saved: TransitionWorkflowFields;
+  /** Planned/Unplanned the deadlines are counted with (Internal: the
+   *  Details value; External: draft.plannedStatus). */
+  plannedStatus?: PlannedStatus;
+  /** Planned/Unplanned is entered here (both types). */
+  showPlannedStatus?: boolean;
+  /** Internal: Planned/Unplanned is saved on the summary Details, so the
+   *  field shows `plannedStatus` and reports changes here. Omitted
+   *  (External) = draft.plannedStatus. */
+  onPlannedStatusChange?: (v: PlannedStatus) => void;
+  readOnly: boolean;
+  errors: WorkflowErrors;
+  onChange: (next: TransitionWorkflowFields) => void;
+}) {
+  const staff = eligibleStaffOptions();
+  const staffName = (id: number) =>
+    staff.find((o) => o.id === id)?.label;
+  const set = <K extends keyof TransitionWorkflowFields>(
+    k: K,
+    v: TransitionWorkflowFields[K],
+  ) => onChange({ ...draft, [k]: v });
+  const deadlines = transitionDeadlines({
+    actualDate: draft.actualDate,
+    plannedStatus,
+  });
+  // A saved contributor who is no longer offered still shows.
+  const contributorOptions = [
+    ...staff.map((o) => String(o.id)),
+    ...(saved.contributorIds ?? [])
+      .map(String)
+      .filter((id) => !staff.some((o) => String(o.id) === id)),
+  ];
+
+  if (readOnly)
+    return (
+      <Section title="Transition Workflow">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <ReadValue
+            label="Expected Transition Date"
+            value={draft.expectedDate}
+          />
+          <ReadValue
+            label="Actual Transition Date and Time"
+            value={[draft.actualDate, draft.actualTime]
+              .filter(Boolean)
+              .join(" ")}
+          />
+          {showPlannedStatus && (
+            <ReadValue
+              label="Planned/Unplanned"
+              value={
+                onPlannedStatusChange ? plannedStatus : draft.plannedStatus
+              }
+            />
+          )}
+          <ReadValue
+            label="Contributors"
+            value={(draft.contributorIds ?? [])
+              .map((id) => staffName(id) ?? `Record ${id}`)
+              .join(", ")}
+          />
+          <ReadValue
+            label="Reviewer"
+            value={
+              draft.reviewerId !== undefined
+                ? (staffName(draft.reviewerId) ??
+                  `Record ${draft.reviewerId}`)
+                : ""
+            }
+          />
+          <ReadValue
+            label="Submit for review by"
+            value={deadlines?.submitBy ?? "-"}
+          />
+          <ReadValue
+            label="Finalize by"
+            value={deadlines?.finalizeBy ?? "-"}
+          />
+        </div>
+      </Section>
+    );
+
+  return (
+    <Section title="Transition Workflow">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="space-y-1.5">
+          <Label htmlFor="tw-expected-date" className="slds-form-label">
+            Expected Transition Date
+          </Label>
+          <DateInput
+            id="tw-expected-date"
+            value={draft.expectedDate ?? ""}
+            onChange={(v) => set("expectedDate", v)}
+            aria-invalid={errors.expectedDate ? true : undefined}
+            aria-describedby={[
+              "tw-expected-date-hint",
+              errors.expectedDate && "tw-expected-date-error",
+            ]
+              .filter(Boolean)
+              .join(" ")}
+          />
+          <p
+            id="tw-expected-date-hint"
+            className="slds-text-3 text-[var(--slds-g-color-text-weak)]"
+          >
+            Provisional only – not used for deadlines or automation.
+          </p>
+          <FieldError
+            id="tw-expected-date-error"
+            msg={errors.expectedDate}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="tw-actual-date" className="slds-form-label">
+            Actual Transition Date {required}
+          </Label>
+          <DateInput
+            id="tw-actual-date"
+            value={draft.actualDate ?? ""}
+            onChange={(v) => set("actualDate", v)}
+            aria-required
+            aria-invalid={errors.actualDate ? true : undefined}
+            aria-describedby={
+              errors.actualDate ? "tw-actual-date-error" : undefined
+            }
+          />
+          <FieldError id="tw-actual-date-error" msg={errors.actualDate} />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="tw-actual-time" className="slds-form-label">
+            Actual Transition Time {required}
+          </Label>
+          <TimeInput
+            id="tw-actual-time"
+            value={draft.actualTime ?? ""}
+            onChange={(v) => set("actualTime", v)}
+            aria-required
+            aria-invalid={errors.actualTime ? true : undefined}
+            aria-describedby={
+              errors.actualTime ? "tw-actual-time-error" : undefined
+            }
+          />
+          <FieldError id="tw-actual-time-error" msg={errors.actualTime} />
+        </div>
+        {showPlannedStatus && (
+          <div className="space-y-1.5">
+            <Label htmlFor="tw-planned" className="slds-form-label">
+              Planned/Unplanned
+            </Label>
+            <Select
+              value={
+                (onPlannedStatusChange
+                  ? plannedStatus
+                  : draft.plannedStatus) ?? ""
+              }
+              onValueChange={(v) =>
+                onPlannedStatusChange
+                  ? onPlannedStatusChange(v as PlannedStatus)
+                  : set("plannedStatus", v as PlannedStatus)
+              }
+            >
+              <SelectTrigger id="tw-planned">
+                <SelectValue placeholder="Select Planned/Unplanned" />
+              </SelectTrigger>
+              <SelectContent>
+                {PLANNED_STATUS_OPTIONS.map((o) => (
+                  <SelectItem key={o} value={o}>
+                    {o}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+        <div className="space-y-1.5">
+          <Label htmlFor="tw-contributors" className="slds-form-label">
+            Contributors
+          </Label>
+          <MultiSelect
+            id="tw-contributors"
+            value={(draft.contributorIds ?? []).map(String)}
+            onValueChange={(v) =>
+              set(
+                "contributorIds",
+                v.length ? v.map(Number) : undefined,
+              )
+            }
+            options={contributorOptions}
+            getOptionLabel={(v) =>
+              staffName(Number(v)) ?? `Record ${v} (no longer available)`
+            }
+            placeholder="Select Contributors"
+          />
+          <FieldError
+            id="tw-contributors-error"
+            msg={errors.contributorIds}
+          />
+        </div>
+        <IdSelect
+          id="tw-reviewer"
+          label="Reviewer"
+          value={draft.reviewerId}
+          savedValue={saved.reviewerId}
+          options={staff}
+          unavailableLabel={staffName}
+          emptyText="No active staff are available."
+          error={errors.reviewerId}
+          onChange={(v) => set("reviewerId", v)}
+        />
+        <ReadValue
+          label="Submit for review by"
+          value={deadlines?.submitBy ?? "-"}
+        />
+        <ReadValue
+          label="Finalize by"
+          value={deadlines?.finalizeBy ?? "-"}
+        />
+      </div>
+      {!deadlines && (
+        <p className="slds-text-3 text-[var(--slds-g-color-text-weak)]">
+          Submit for review by and Finalize by are calculated once the Actual
+          Transition Date and Planned/Unplanned are set.
+        </p>
+      )}
+    </Section>
+  );
+}

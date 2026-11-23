@@ -19,6 +19,7 @@ import {
   useMentorTrainingReminders,
 } from "./lib/friendsFirstMentorEmails"
 import { useMentorMatchActivityReminders } from "./lib/friendsFirstMatchReminders"
+import { useTransitionAutomation } from "./lib/transitionAutomation"
 import { ViewModeProvider } from "./contexts/ViewModeContext"
 import { PassDialogProvider } from "./contexts/PassDialogContext"
 
@@ -324,6 +325,11 @@ function AppContent() {
 
   // Friends First Mentor Match Activity Log reminder email (US 20269, E10):
   // one app-wide evaluator, same toast handling.
+  // US 20274: Transition Automation at each summary's Actual Transition
+  // Date and Time — one app-wide checker, same pattern as the reminders.
+  useTransitionAutomation((_run, youthName) =>
+    toast.info(`Transition automation completed for ${youthName}`),
+  )
   useMentorMatchActivityReminders((emails) =>
     emails.forEach((e) => toast.info(friendsFirstMentorEmailToast(e))),
   )

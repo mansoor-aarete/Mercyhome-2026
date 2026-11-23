@@ -1,4 +1,5 @@
-import { Pencil, Plus } from "@/app/lib/lucide-icons";
+import { useState } from "react";
+import { Pencil, Plus, Trash2 } from "@/app/lib/lucide-icons";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import {
@@ -13,7 +14,19 @@ import {
   ConnectionFormDialog,
   type Connection,
 } from "./ConnectionFormDialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../ui/alert-dialog";
+import { TransitionPlanCalendar } from "./TransitionPlanCalendar";
 import { isoToMdy } from "../../lib/dateFormat";
+import { removePlanConnection } from "../../lib/transitionPlanCalendar";
 import type { PlanConnection } from "../../data/transitionSummaryStore";
 
 // Internal Transition Summary → Plan (US 20101). Reuses the existing
@@ -27,6 +40,8 @@ import type { PlanConnection } from "../../data/transitionSummaryStore";
 export interface PlanDialogState {
   /** null = adding a new connection. */
   editing: PlanConnection | null;
+  /** US 20274: a new connection's day, from the calendar (MM/DD/YYYY). */
+  startDate?: string;
 }
 
 let participantSeq = 0;
@@ -40,13 +55,19 @@ export function TransitionPlanSection({
   dialog,
   onDialogChange,
   onChange,
+  youthName = "",
+  summaryId = "",
 }: {
   connections: PlanConnection[];
   readOnly: boolean;
   dialog: PlanDialogState | null;
   onDialogChange: (d: PlanDialogState | null) => void;
   onChange: (next: PlanConnection[]) => void;
+  /** US 20274: shown on the printed calendar. */
+  youthName?: string;
+  summaryId?: string;
 }) {
+  const [deleting, setDeleting] = useState<PlanConnection | null>(null);
   // Adapter for the form's list setter. Rows the form adds get a stable
   // Plan id; existing rows keep theirs.
   const setConnections: React.Dispatch<
@@ -75,7 +96,17 @@ export function TransitionPlanSection({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
+      {/* US 20274: every Plan connection on a calendar (Pass Calendar
+          markup); add on a day / open an event → the same dialog. */}
+      <TransitionPlanCalendar
+        connections={connections}
+        readOnly={readOnly}
+        youthName={youthName}
+        summaryId={summaryId}
+        onAdd={(startDate) => onDialogChange({ editing: null, startDate })}
+        onOpen={(c) => !readOnly && onDialogChange({ editing: c })}
+      />
+      <div className="flex items-center justify-between gap-2 pt-3">
         <h4
           id="its-plan-heading"
           className="slds-text-5 font-semibold text-[var(--slds-g-color-text-default)]"
@@ -166,6 +197,16 @@ export function TransitionPlanSection({
                     >
                       <Pencil />
                     </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={`Delete ${c.type} connection`}
+                      className="text-[#c23934] hover:text-[#c23934]"
+                      onClick={() => setDeleting(c)}
+                    >
+                      <Trash2 />
+                    </Button>
                   </TableCell>
                 )}
               </TableRow>
@@ -187,9 +228,38 @@ export function TransitionPlanSection({
           connections={connections as unknown as Connection[]}
           setConnections={setConnections}
           getNextParticipantId={nextParticipantId}
+          initialStartDate={dialog?.startDate}
           mode="transition-summary"
         />
       )}
+      <AlertDialog
+        open={deleting !== null}
+        onOpenChange={(o) => !o && setDeleting(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this connection?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleting
+                ? `${deleting.type} on ${isoToMdy(deleting.startDate) || "—"} is removed from the Plan when the summary is saved.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              style={{ backgroundColor: "#c23934" }}
+              onClick={() => {
+                if (deleting)
+                  onChange(removePlanConnection(connections, deleting.id));
+                setDeleting(null);
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

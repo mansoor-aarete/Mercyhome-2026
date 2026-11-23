@@ -12,6 +12,16 @@ import {
   AlertDescription,
   AlertTitle,
 } from "../ui/alert";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../ui/alert-dialog";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -56,6 +66,11 @@ import {
   type DetailsErrors,
 } from "./InternalTransitionDetailsForm";
 import { InternalTransitionSummaryTab } from "./InternalTransitionSummaryTab";
+import { TransitionChecklistTab } from "./TransitionChecklistTab";
+import {
+  TransitionWorkflowSection,
+  type WorkflowErrors,
+} from "./TransitionWorkflowSection";
 import {
   TransitionPlanSection,
   type PlanDialogState,
@@ -75,14 +90,29 @@ import {
   youthProgramOptions,
 } from "../../data/transitionSummaryDetailsSources";
 import { formatMdy } from "../../lib/dateFormat";
+import { getDemoUserName } from "../../lib/demoIdentity";
+import {
+  advanceSummaryWorkflow,
+  summaryTaskState,
+  syncContributorTasks,
+} from "../../lib/transitionTasks";
+import { useSummaryTasks } from "../../data/transitionSummaryTaskStore";
 import { useUnsavedChangesGuard } from "../../lib/useUnsavedChangesGuard";
-import type { YouthRef } from "../../lib/youthIdentity";
+import { resolveYouthConstituent, type YouthRef } from "../../lib/youthIdentity";
 import {
   createTransitionSummary,
+  effectiveTransition,
   getTransitionSummary,
   getTransitionSummaryLoadIssue,
   isValidMdy,
+  isValidTime12,
+  nextWorkflowAction,
+  updateTransitionChecklist,
   updateTransitionSummaryContent,
+  type ChecklistEntry,
+  type ChecklistStatus,
+  type TransitionWorkflowFields,
+  type WorkflowAction,
   type InternalTransitionDetails,
   type TransitionContact,
   type InternalTransitionSummarySection,
@@ -92,6 +122,7 @@ import {
   transitionSummariesForYouth,
   useTransitionSummarySnapshot,
   type ExternalTransitionSummaryContent,
+  type ExternalTransitionSummaryRecord,
   type InternalTransitionSummaryRecord,
   type TransitionSummaryRecord,
   type TransitionSummaryType,
@@ -198,7 +229,12 @@ function Workspace({
     type: TransitionSummaryType;
   } | null>(
     initialSummaryId
-      ? { id: initialSummaryId, type: "External" }
+      ? {
+          id: initialSummaryId,
+          // US 20274: task links open Internal summaries too; ownership and
+          // type are still rechecked when the record is read.
+          type: snapshot.records[initialSummaryId]?.type ?? "External",
+        }
       : null,
   );
   const [page, setPage] = useState(1);
@@ -219,30 +255,29 @@ function Workspace({
   const confirmCreate = () => {
     if (!createType) return;
     const id = newTransitionSummaryId();
-    // Expected Transition Date → the new summary's Transition Date (Step
-    // 02), only when it is a real date; it stays editable afterwards.
-    const startDate =
+    // US 20274: the youth's Expected Transition Date pre-fills the new
+    // summary's Expected Transition Date (provisional; never used for
+    // deadlines or automation) — no longer the Actual date.
+    const expectedDate =
       initialTransitionDate && isValidMdy(initialTransitionDate)
         ? initialTransitionDate
         : "";
+    const transition = expectedDate ? { expectedDate } : undefined;
     const result =
       createType === "External"
         ? createTransitionSummary({
             id,
             youthId: youth.id,
             type: "External",
-            content: {
-              ...emptyExternalContent(youth),
-              transitionDate: startDate,
-            },
+            content: emptyExternalContent(youth),
+            transition,
           })
         : createTransitionSummary({
             id,
             youthId: youth.id,
             type: "Internal",
-            content: startDate
-              ? { details: { transitionDate: startDate } }
-              : {},
+            content: {},
+            transition,
           });
     if (!result.ok) {
       // Keep the dialog and the chosen type so the user can retry.
@@ -284,7 +319,7 @@ function Workspace({
       );
     }
     return record.type === "External" ? (
-      <ExternalSummaryEditor
+      <ExternalSummaryView
         record={record}
         youthId={youth.id}
         onBack={back}
@@ -505,13 +540,59 @@ function Workspace({
   );
 }
 
-const INTERNAL_TABS = [
-  {
-    value: "checklist",
-    label: "Checklist",
-    empty: "Checklist items are not available yet.",
-  },
-] as const;
+/** Checklist draft helpers (US 20274, Phase 2). */
+function useChecklistDraft(
+  record: TransitionSummaryRecord,
+  youthId: string,
+  onError: (message: string) => void,
+) {
+  const [saved, setSaved] = useState<Record<string, ChecklistEntry>>(
+    () => record.checklist ?? {},
+  );
+  const [draft, setDraft] = useState<Record<string, ChecklistEntry>>(saved);
+  const changed = JSON.stringify(draft) !== JSON.stringify(saved);
+  const set = (code: string, status: ChecklistStatus) =>
+    setDraft((d) => ({
+      ...d,
+      // A staff change replaces any system note on the task.
+      [code]: { status },
+    }));
+  const save = (silent = false): boolean => {
+    if (!changed) {
+      if (!silent) toast.info("No changes to save.");
+      return true;
+    }
+    const r = updateTransitionChecklist({
+      id: record.id,
+      youthId,
+      checklist: draft,
+    });
+    if (!r.ok) {
+      onError(r.message);
+      return false;
+    }
+    const next = r.record.checklist ?? {};
+    setSaved(next);
+    setDraft(next);
+    if (!silent) toast.success("Checklist saved.");
+    return true;
+  };
+  return {
+    draft,
+    changed,
+    set,
+    save,
+    reset: () => setDraft(saved),
+    // Automation may complete rows while the summary is open.
+    sync: () => {
+      const latest = record.checklist ?? {};
+      if (!changed && JSON.stringify(latest) !== JSON.stringify(saved)) {
+        setSaved(latest);
+        setDraft(latest);
+      }
+    },
+  };
+}
 
 /** Summary section without empty narratives / an empty list, so untouched
  *  fields are never stored as defaults and "" vs missing isn't a change. */
@@ -585,6 +666,275 @@ function validateDetails(
   return e;
 }
 
+/** The editable workflow fields of a record (US 20274). Planned/Unplanned
+ *  of an Internal summary stays on its Details. */
+export function workflowDraft(
+  r: TransitionSummaryRecord,
+): TransitionWorkflowFields {
+  const t = effectiveTransition(r);
+  const out: TransitionWorkflowFields = {};
+  if (t.expectedDate) out.expectedDate = t.expectedDate;
+  if (t.actualDate) out.actualDate = t.actualDate;
+  if (t.actualTime) out.actualTime = t.actualTime;
+  if (r.type === "External" && t.plannedStatus)
+    out.plannedStatus = t.plannedStatus;
+  if (t.contributorIds?.length) out.contributorIds = t.contributorIds;
+  if (t.reviewerId !== undefined) out.reviewerId = t.reviewerId;
+  return out;
+}
+
+/** Drops empty values so "" vs missing is not a change. */
+export function normalizeWorkflow(
+  t: TransitionWorkflowFields,
+): TransitionWorkflowFields {
+  return Object.fromEntries(
+    Object.entries(t).filter(
+      ([, v]) =>
+        v !== undefined && v !== "" && !(Array.isArray(v) && v.length === 0),
+    ),
+  ) as TransitionWorkflowFields;
+}
+
+/** Format checks before Save (the Actual date / time are required only
+ *  for Ready for Review). */
+export function validateWorkflow(t: TransitionWorkflowFields): WorkflowErrors {
+  const e: WorkflowErrors = {};
+  if (t.expectedDate && !isValidMdy(t.expectedDate))
+    e.expectedDate = "Enter a complete, valid date (MM/DD/YYYY).";
+  if (t.actualDate && !isValidMdy(t.actualDate))
+    e.actualDate = "Enter a complete, valid date (MM/DD/YYYY).";
+  if (t.actualTime && !isValidTime12(t.actualTime))
+    e.actualTime = "Enter a valid time (h:mm AM/PM).";
+  return e;
+}
+
+/** Confirmation text per workflow step (same AlertDialog pattern as the
+ *  External report). */
+export const WORKFLOW_CONFIRM: Record<WorkflowAction, string> = {
+  "Ready for Review":
+    "This sends the summary to the reviewer. Its content becomes read-only.",
+  Reviewed: "This marks the summary as reviewed.",
+  Finalized:
+    "This finalizes the summary and completes its open tasks. Finalized summaries can't be edited.",
+};
+
+/** "Contributor tasks due … / Review due …" + "Overdue" for the header. */
+export function TaskDeadlineBadges({ summaryId }: { summaryId: string }) {
+  const tasks = useSummaryTasks();
+  const s = summaryTaskState(summaryId, tasks);
+  if (!s.contributorDue && !s.reviewDue && !s.overdue) return null;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      {s.contributorDue && (
+        <span>Contributor tasks due {s.contributorDue}</span>
+      )}
+      {s.reviewDue && <span>Review due {s.reviewDue}</span>}
+      {s.overdue && (
+        <Badge variant="error" bordered>
+          Overdue
+        </Badge>
+      )}
+    </span>
+  );
+}
+
+/**
+ * External summary (US 20274, DEFAULT): the same tabs as Internal —
+ * Details (Transition Workflow), Summary (the existing report editor,
+ * unchanged), Plan and Checklist. Details and Plan have their own Save;
+ * the report keeps its own Edit / Save and workflow buttons.
+ */
+function ExternalSummaryView({
+  record,
+  youthId,
+  onBack,
+}: {
+  record: ExternalTransitionSummaryRecord;
+  youthId: string;
+  onBack: () => void;
+}) {
+  const readOnly = record.status !== "Draft";
+  const [savedWf, setSavedWf] = useState<TransitionWorkflowFields>(() =>
+    workflowDraft(record),
+  );
+  const [wf, setWf] = useState<TransitionWorkflowFields>(savedWf);
+  const [wfErrors, setWfErrors] = useState<WorkflowErrors>({});
+  const [savedPlan, setSavedPlan] = useState<PlanConnection[]>(
+    () => record.content.planConnections ?? [],
+  );
+  const [plan, setPlan] = useState<PlanConnection[]>(savedPlan);
+  const [planDialog, setPlanDialog] =
+    useState<PlanDialogState | null>(null);
+  const [tab, setTab] = useState("summary");
+  const [saveError, setSaveError] = useState("");
+  const checklist = useChecklistDraft(record, youthId, setSaveError);
+  checklist.sync();
+  const wfChanged =
+    JSON.stringify(normalizeWorkflow(wf)) !==
+    JSON.stringify(normalizeWorkflow(savedWf));
+  const planChanged = JSON.stringify(plan) !== JSON.stringify(savedPlan);
+  const dirty =
+    (!readOnly && (wfChanged || planChanged || !!planDialog)) ||
+    (record.status !== "Finalized" && checklist.changed);
+  const leaveGuard = useUnsavedChangesGuard(dirty, () => {
+    setWf(savedWf);
+    setPlan(savedPlan);
+    setPlanDialog(null);
+    checklist.reset();
+  });
+
+  const save = () => {
+    if (planDialog) {
+      setSaveError("Finish or cancel the open dialog before saving.");
+      return;
+    }
+    if (!wfChanged && !planChanged) {
+      setSaveError("");
+      toast.info("No changes to save.");
+      return;
+    }
+    const errs = validateWorkflow(wf);
+    setWfErrors(errs);
+    if (Object.keys(errs).length) {
+      setSaveError("Fix the highlighted fields, then save again.");
+      setTab("details");
+      return;
+    }
+    const result = updateTransitionSummaryContent({
+      id: record.id,
+      youthId,
+      type: "External",
+      content: planChanged ? { planConnections: plan } : {},
+      ...(wfChanged ? { transition: normalizeWorkflow(wf) } : {}),
+    });
+    if (!result.ok) {
+      setSaveError(result.message);
+      return;
+    }
+    setSaveError("");
+    syncContributorTasks(result.record);
+    const nextWf = workflowDraft(result.record);
+    setSavedWf(nextWf);
+    setWf(nextWf);
+    setSavedPlan(plan);
+    toast.success("Transition Summary saved.");
+  };
+
+  const saveBar = !readOnly && (
+    <div className="flex items-center justify-end gap-2 pt-4">
+      <Button type="button" variant="outline-primary" onClick={save}>
+        Save
+      </Button>
+    </div>
+  );
+
+  return (
+    <div className="space-y-4 sm:space-y-6">
+      <Card variant="section">
+        <CardHeader>
+          <CardTitle className="slds-section-title text-[var(--slds-g-color-text-default)]">
+            External Transition Summary
+          </CardTitle>
+          <CardDescription className="slds-text-4">
+            <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span>
+                {record.id} · Last updated {formatUpdated(record.updatedAt)}
+              </span>
+              <TaskDeadlineBadges summaryId={record.id} />
+            </span>
+          </CardDescription>
+          <CardAction>
+            <StatusBadge status={record.status} />
+          </CardAction>
+        </CardHeader>
+        <CardContent className="pt-4 space-y-4">
+          {saveError && (
+            <Alert variant="error" role="alert">
+              <AlertCircle />
+              <AlertTitle>Transition Summary not saved</AlertTitle>
+              <AlertDescription>{saveError}</AlertDescription>
+            </Alert>
+          )}
+          <Tabs value={tab} onValueChange={setTab}>
+            <TabsList variant="underline" separated>
+              <TabsTrigger value="details" variant="underline">
+                Details
+              </TabsTrigger>
+              <TabsTrigger value="summary" variant="underline">
+                Summary
+              </TabsTrigger>
+              <TabsTrigger value="plan" variant="underline">
+                Plan
+              </TabsTrigger>
+              <TabsTrigger value="checklist" variant="underline">
+                Checklist
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="details" className="pt-4">
+              <TransitionWorkflowSection
+                draft={wf}
+                saved={savedWf}
+                plannedStatus={wf.plannedStatus}
+                showPlannedStatus
+                readOnly={readOnly}
+                errors={wfErrors}
+                onChange={(next) => {
+                  setWf(next);
+                  setWfErrors({});
+                }}
+              />
+              {saveBar}
+            </TabsContent>
+            <TabsContent value="summary" className="pt-4">
+              <ExternalSummaryEditor
+                record={record}
+                youthId={youthId}
+                onBack={onBack}
+              />
+            </TabsContent>
+            <TabsContent value="plan" className="pt-4">
+              <TransitionPlanSection
+                connections={plan}
+                readOnly={readOnly}
+                dialog={planDialog}
+                onDialogChange={setPlanDialog}
+                onChange={setPlan}
+                youthName={resolveYouthConstituent(youthId)?.name ?? ""}
+                summaryId={record.id}
+              />
+              {saveBar}
+            </TabsContent>
+            <TabsContent value="checklist" className="pt-4">
+              <TransitionChecklistTab
+                type="External"
+                youthId={youthId}
+                value={checklist.draft}
+                readOnly={record.status === "Finalized"}
+                onChange={checklist.set}
+                onOpenPlan={() => setTab("plan")}
+                footer={
+                  record.status !== "Finalized" && (
+                    <div className="flex items-center justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="outline-primary"
+                        onClick={() => checklist.save()}
+                      >
+                        Save
+                      </Button>
+                    </div>
+                  )
+                }
+              />
+            </TabsContent>
+          </Tabs>
+        </CardContent>
+      </Card>
+      {leaveGuard}
+    </div>
+  );
+}
+
 function InternalSummaryView({
   record,
   youthId,
@@ -594,7 +944,9 @@ function InternalSummaryView({
   youthId: string;
   onBack: () => void;
 }) {
-  const readOnly = record.status === "Finalized";
+  // US 20274: content is editable only while Draft (Ready for Review and
+  // Finalized are read-only).
+  const readOnly = record.status !== "Draft";
   // Saved baseline + draft live above the tabs, so switching tabs keeps
   // unsaved Details changes. Nothing is written until Save.
   const [saved, setSaved] = useState<InternalTransitionDetails>(
@@ -630,8 +982,22 @@ function InternalSummaryView({
   const [plan, setPlan] = useState<PlanConnection[]>(savedPlan);
   const [planDialog, setPlanDialog] =
     useState<PlanDialogState | null>(null);
+  // Transition Workflow fields (US 20274).
+  const [savedWf, setSavedWf] = useState<TransitionWorkflowFields>(() =>
+    workflowDraft(record),
+  );
+  const [wf, setWf] = useState<TransitionWorkflowFields>(savedWf);
+  const [wfErrors, setWfErrors] = useState<WorkflowErrors>({});
+  const wfChanged =
+    JSON.stringify(normalizeWorkflow(wf)) !==
+    JSON.stringify(normalizeWorkflow(savedWf));
+  const [confirming, setConfirming] = useState(false);
+  const nextAction = nextWorkflowAction("Internal", record.status);
   const [tab, setTab] = useState("details");
   const [errors, setErrors] = useState<DetailsErrors>({});
+  const [checklistError, setChecklistError] = useState("");
+  const checklist = useChecklistDraft(record, youthId, setChecklistError);
+  checklist.sync();
   const [saveError, setSaveError] = useState("");
   const [saveErrorOnDetails, setSaveErrorOnDetails] =
     useState(false);
@@ -644,14 +1010,17 @@ function InternalSummaryView({
     JSON.stringify(contacts) !== JSON.stringify(savedContacts);
   const detailsChanged = !sameDetails(draft, saved);
   const dirty =
-    !readOnly &&
-    (!sameDetails(draft, saved) ||
-      contactsChanged ||
-      contactFormDirty(contactForm) ||
-      summaryChanged ||
-      recommendationFormDirty(recForm) ||
-      planChanged ||
-      !!planDialog);
+    (!readOnly &&
+      (!sameDetails(draft, saved) ||
+        contactsChanged ||
+        contactFormDirty(contactForm) ||
+        summaryChanged ||
+        recommendationFormDirty(recForm) ||
+        planChanged ||
+        wfChanged ||
+        !!planDialog)) ||
+    // The Checklist stays editable until Finalized (US 20274).
+    (record.status !== "Finalized" && checklist.changed);
 
   // Confirms before anything that would unmount this editor while it has
   // unsaved changes (route change, Back/Forward, another profile or
@@ -664,6 +1033,8 @@ function InternalSummaryView({
     setRecForm(null);
     setPlan(savedPlan);
     setPlanDialog(null);
+    setWf(savedWf);
+    checklist.reset();
   });
 
   const applyRecommendation = (r: TransitionRecommendation) =>
@@ -702,7 +1073,9 @@ function InternalSummaryView({
     }
     const errs = validateDetails(draft, saved, youthId);
     setErrors(errs);
-    if (Object.keys(errs).length) {
+    const wErrs = validateWorkflow(wf);
+    setWfErrors(wErrs);
+    if (Object.keys(errs).length || Object.keys(wErrs).length) {
       setSaveError(
         tab === "details"
           ? "Fix the highlighted fields, then save again."
@@ -729,20 +1102,56 @@ function InternalSummaryView({
         ...(summaryChanged ? { summary: nextSummary } : {}),
         ...(planChanged ? { planConnections: plan } : {}),
       },
+      // Saved with the content; the Actual date is written to
+      // details.transitionDate too (US 20274).
+      ...(wfChanged ? { transition: normalizeWorkflow(wf) } : {}),
     });
     if (!result.ok) {
       setSaveError(result.message);
       return;
     }
     setSaveError("");
-    setSaved(details);
-    setDraft(details);
+    // Contributor tasks follow the saved contributors and deadlines.
+    syncContributorTasks(result.record);
+    // The Checklist is saved with the summary Save (Draft).
+    if (!checklist.save(true)) {
+      setSaveError(checklistError || "The Checklist could not be saved.");
+      return;
+    }
+    const savedDetails = normalizeDetails(
+      (result.record.content as { details?: InternalTransitionDetails })
+        .details ?? {},
+    );
+    setSaved(savedDetails);
+    setDraft(savedDetails);
+    const nextWf = workflowDraft(result.record);
+    setSavedWf(nextWf);
+    setWf(nextWf);
     setSavedContacts(contacts);
     setSavedSummary(nextSummary);
     setSavedPlan(plan);
     setSummary(nextSummary);
     toast.success("Transition Summary saved.");
     if (close) onBack();
+  };
+
+  const advance = () => {
+    setConfirming(false);
+    if (!nextAction) return;
+    const result = advanceSummaryWorkflow({
+      id: record.id,
+      youthId,
+      action: nextAction,
+      expectedRevision: record.revision ?? 0,
+      actor: getDemoUserName(),
+    });
+    if (!result.ok) {
+      setSaveError(result.message);
+      setSaveErrorOnDetails(result.error === "incomplete");
+      return;
+    }
+    setSaveError("");
+    toast.success(`Transition Summary marked ${nextAction}.`);
   };
 
   return (
@@ -753,10 +1162,18 @@ function InternalSummaryView({
             Internal Transition Summary
           </CardTitle>
           <CardDescription className="slds-text-4">
-            {record.id} · Last updated{" "}
-            {formatUpdated(record.updatedAt)}
-            {readOnly &&
-              " · Finalized summaries are read-only."}
+            <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span>
+                {record.id} · Last updated{" "}
+                {formatUpdated(record.updatedAt)}
+                {record.status === "Finalized"
+                  ? " · Finalized summaries are read-only."
+                  : readOnly
+                    ? " · Read-only while in review."
+                    : ""}
+              </span>
+              <TaskDeadlineBadges summaryId={record.id} />
+            </span>
           </CardDescription>
           <CardAction>
             <StatusBadge status={record.status} />
@@ -794,17 +1211,31 @@ function InternalSummaryView({
               <TabsTrigger value="plan" variant="underline">
                 Plan
               </TabsTrigger>
-              {INTERNAL_TABS.map((t) => (
-                <TabsTrigger
-                  key={t.value}
-                  value={t.value}
-                  variant="underline"
-                >
-                  {t.label}
-                </TabsTrigger>
-              ))}
+              <TabsTrigger value="checklist" variant="underline">
+                Checklist
+              </TabsTrigger>
             </TabsList>
             <TabsContent value="details" className="pt-4">
+              <div className="mb-6">
+                <TransitionWorkflowSection
+                  draft={wf}
+                  saved={savedWf}
+                  plannedStatus={draft.plannedStatus}
+                  // Planned/Unplanned sits next to the Actual date (same
+                  // saved Details field).
+                  showPlannedStatus
+                  onPlannedStatusChange={(v) => {
+                    setDraft((d) => ({ ...d, plannedStatus: v }));
+                    setErrors({});
+                  }}
+                  readOnly={readOnly}
+                  errors={wfErrors}
+                  onChange={(next) => {
+                    setWf(next);
+                    setWfErrors({});
+                  }}
+                />
+              </div>
               <InternalTransitionDetailsForm
                 youthId={youthId}
                 draft={draft}
@@ -852,34 +1283,66 @@ function InternalSummaryView({
                 dialog={planDialog}
                 onDialogChange={setPlanDialog}
                 onChange={setPlan}
+                youthName={resolveYouthConstituent(youthId)?.name ?? ""}
+                summaryId={record.id}
               />
             </TabsContent>
-            {INTERNAL_TABS.map((t) => (
-              <TabsContent
-                key={t.value}
-                value={t.value}
-                className="pt-4"
-              >
-                <EmptyState
-                  icon={FileText}
-                  title={`No ${t.label.toLowerCase()} information yet`}
-                  description={t.empty}
-                />
-              </TabsContent>
-            ))}
+            <TabsContent value="checklist" className="pt-4">
+              {checklistError && (
+                <Alert variant="error" role="alert" className="mb-4">
+                  <AlertCircle />
+                  <AlertTitle>Checklist not saved</AlertTitle>
+                  <AlertDescription>{checklistError}</AlertDescription>
+                </Alert>
+              )}
+              <TransitionChecklistTab
+                type="Internal"
+                youthId={youthId}
+                value={checklist.draft}
+                readOnly={record.status === "Finalized"}
+                onChange={(code, status) => {
+                  checklist.set(code, status);
+                  setChecklistError("");
+                }}
+                onOpenPlan={() => setTab("plan")}
+                footer={
+                  // In review the summary Save is gone; the Checklist keeps
+                  // its own Save until Finalized.
+                  readOnly &&
+                  record.status !== "Finalized" && (
+                    <div className="flex items-center justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="outline-primary"
+                        onClick={() => checklist.save()}
+                      >
+                        Save
+                      </Button>
+                    </div>
+                  )
+                }
+              />
+            </TabsContent>
           </Tabs>
         </CardContent>
       </Card>
       <div className="flex items-center justify-end gap-2">
         {readOnly ? (
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onBack}
-          >
-            <ArrowLeft />
-            Back to Transition Summaries
-          </Button>
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onBack}
+            >
+              <ArrowLeft />
+              Back to Transition Summaries
+            </Button>
+            {nextAction && (
+              <Button type="button" onClick={() => setConfirming(true)}>
+                {nextAction === "Finalized" ? "Finalize" : nextAction}
+              </Button>
+            )}
+          </>
         ) : (
           <>
             <Button
@@ -899,9 +1362,44 @@ function InternalSummaryView({
             <Button type="button" onClick={() => save(true)}>
               Save &amp; Close
             </Button>
+            {nextAction && (
+              <Button
+                type="button"
+                onClick={() => {
+                  // Unsaved changes must be saved first.
+                  if (dirty) {
+                    setSaveError(
+                      "Save your changes before marking the summary Ready for Review.",
+                    );
+                    return;
+                  }
+                  setConfirming(true);
+                }}
+              >
+                {nextAction}
+              </Button>
+            )}
           </>
         )}
       </div>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {nextAction ? `Mark as ${nextAction}?` : ""}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {nextAction ? WORKFLOW_CONFIRM[nextAction] : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={advance}>
+              {nextAction === "Finalized" ? "Finalize" : nextAction}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {leaveGuard}
     </div>
   );

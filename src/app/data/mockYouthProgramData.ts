@@ -20,17 +20,26 @@ import {
   getConstituentStatus,
 } from "./mockConstituents";
 import {
+  effectiveTransition,
   getTransitionSummaryLoadIssue,
   getTransitionSummarySnapshot,
   isValidMdy,
   transitionSummariesForYouth,
   type TransitionSummaryRecord,
 } from "./transitionSummaryStore";
+import { transitionDeadlines } from "../lib/transitionDeadlines";
+import {
+  getSummaryTasks,
+  isSummaryTaskOverdue,
+} from "./transitionSummaryTaskStore";
 
 export interface YouthProgramEnrollment {
   constituentId: number;
   programId: number;
   active: boolean;
+  /** US 20274: set by Transition Automation when the youth moves out
+   *  ("MM/DD/YYYY h:mm AM/PM", the Actual Transition Date and Time). */
+  moveOutDateTime?: string;
 }
 
 /** An Active Youth resolved from CONSTITUENTS. */
@@ -913,6 +922,11 @@ export interface TransitionSummaryMonitorRow {
   status: "Open" | "Awaiting Review";
   /** ISO timestamp of the last save. */
   updatedAt: string;
+  /** US 20274: Submit for review by / Finalize by (MM/DD/YYYY, "" when
+   *  unknown) and whether any open task of the summary is overdue. */
+  submitBy: string;
+  finalizeBy: string;
+  overdue: boolean;
 }
 
 /** A summary's Transition Date: Internal → Details, External → report. */
@@ -940,12 +954,16 @@ export function getUnfinalizedTransitionSummariesForProgram(
   if (getTransitionSummaryLoadIssue()) return [];
   const programName = getProgramById(programId)?.name ?? "";
   const snapshot = getTransitionSummarySnapshot();
+  const tasks = getSummaryTasks();
+  const now = new Date();
+  const today = `${pad(now.getMonth() + 1)}/${pad(now.getDate())}/${now.getFullYear()}`;
   return getActiveYouthForProgram(programId)
     .flatMap((y) =>
       transitionSummariesForYouth(snapshot, String(y.constituentId))
         .filter((r) => r.status !== FINALIZED_STATUS)
-        .map(
-          (r): TransitionSummaryMonitorRow => ({
+        .map((r): TransitionSummaryMonitorRow => {
+          const deadlines = transitionDeadlines(effectiveTransition(r));
+          return {
             id: r.id,
             constituentId: y.constituentId,
             youthName: y.name,
@@ -953,8 +971,13 @@ export function getUnfinalizedTransitionSummariesForProgram(
             transitionDate: summaryTransitionDate(r),
             status: r.status === "Draft" ? "Open" : "Awaiting Review",
             updatedAt: r.updatedAt,
-          }),
-        ),
+            submitBy: deadlines?.submitBy ?? "",
+            finalizeBy: deadlines?.finalizeBy ?? "",
+            overdue: tasks.some(
+              (t) => t.summaryId === r.id && isSummaryTaskOverdue(t, today),
+            ),
+          };
+        }),
     )
     .sort((a, b) => {
       if (a.transitionDate && b.transitionDate)
@@ -1140,6 +1163,8 @@ export interface YouthRelationship {
   /** "(xxx) xxx-xxxx" */
   primaryPhone: string;
   addresses: ContactAddress[];
+  /** US 20274: ended by Transition Automation (MM/DD/YYYY). */
+  endDate?: string;
 }
 
 const SEED_YOUTH_ADDRESSES: Record<string, ContactAddress[]> = {
@@ -1323,6 +1348,20 @@ const SEED_YOUTH_RELATIONSHIPS: YouthRelationship[] = [
       },
     ],
   },
+  // DEMO (US 20274): Patricia Lee's relationship with a staff member of
+  // her program (Bernardin's Therapist, Program record) so Transition
+  // Automation's "Set End Date for Outgoing Program Staff" is testable.
+  {
+    constituentId: "rel-405",
+    youthId: "12",
+    firstName: "Susan",
+    lastName: "Park",
+    relationship: "Therapist",
+    active: true,
+    eligibleForPass: false,
+    primaryPhone: "(312) 555-0301",
+    addresses: [],
+  },
   {
     constituentId: "rel-501",
     youthId: "20",
@@ -1443,7 +1482,7 @@ export function getPassEligibleRelationships(
 
 /** Relationship values (from the Relationships "Relationship" picklist) that
  *  make a related constituent a Parent/Guardian of the youth. */
-const PARENT_GUARDIAN_RELATIONSHIPS = [
+export const PARENT_GUARDIAN_RELATIONSHIPS = [
   "Mother",
   "Father",
   "Adoptive Mother",
