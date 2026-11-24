@@ -8,6 +8,7 @@ import {
 } from "./youthDocumentCatalog"
 import { currentDocumentAccess } from "./youthDocumentAccess"
 import { resolveYouthDocument } from "./youthDocumentStore"
+import { seedROIData } from "./roiTrackingSeed"
 import type { DocumentOwnerScope } from "./youthDocumentTypes"
 
 const STORAGE_KEY = "mh.roiRecords.v1"
@@ -122,7 +123,8 @@ function load(): Loaded {
   } catch {
     return { data: EMPTY, readable: true }
   }
-  if (raw === null) return { data: EMPTY, readable: true }
+  // Never saved → start from the sample records (US 20331).
+  if (raw === null) return { data: seedROIData(), readable: true }
   try {
     const parsed = JSON.parse(raw) as Partial<Persisted> | null
     if (

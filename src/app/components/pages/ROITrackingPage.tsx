@@ -1,5 +1,9 @@
 import { FileText } from "@/app/lib/lucide-icons";
 import { ROITrackingSection } from "../admissions/ROITrackingSection";
+// Loaded for its setup: installs the documents demo catalog + storage the
+// same way a youth's Documents area does, so the ROI Document Name list,
+// expiration dates and Upload work when this page is opened directly.
+import "../admissions/youth-documents/YouthDocumentsArea";
 
 // Admissions ROI Tracking (US 20331): the youth Documents ROI table across
 // every youth currently in admissions. Header copied from Projections &
