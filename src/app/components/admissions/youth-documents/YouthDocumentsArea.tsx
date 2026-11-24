@@ -11,6 +11,7 @@ import {
   Lock,
   Upload,
 } from "@/app/lib/lucide-icons";
+import { useSearchParams } from "react-router";
 import { Alert, AlertDescription } from "../../ui/alert";
 import { Button } from "../../ui/button";
 import { ColumnFilter } from "../../ui/column-filter";
@@ -183,12 +184,16 @@ export function YouthDocumentsArea({
   youthId,
   scope,
   youthName,
+  initialViewDocumentId,
 }: {
   /** Verified Youth Constituent id (never a name or an Admissions id). */
   youthId?: string | null;
   /** Resolved owner scope (preferred). */
   scope?: DocumentOwnerScope | null;
   youthName?: string | null;
+  /** US 18533 deep link: open this document's view modal once loaded, if
+   *  it is in this owner's authorized list (otherwise ignored). */
+  initialViewDocumentId?: string | null;
 }) {
   // Subscribed, so removing or restoring upload permission updates the
   // unverified shell immediately.
@@ -239,6 +244,7 @@ export function YouthDocumentsArea({
     <VerifiedYouthDocuments
       scope={resolved}
       youthName={youthName ?? ""}
+      initialViewDocumentId={initialViewDocumentId ?? null}
     />
   );
 }
@@ -278,10 +284,13 @@ function LegacyDocuments({ youthId }: { youthId: string }) {
 function VerifiedYouthDocuments({
   scope,
   youthName,
+  initialViewDocumentId,
 }: {
   scope: DocumentOwnerScope;
   youthName: string;
+  initialViewDocumentId: string | null;
 }) {
+  const [searchParams, setSearchParams] = useSearchParams();
   const ownerKey = scopeKey(scope);
   const youthId =
     scope.primary.kind === "youth" ? scope.primary.id : null;
@@ -376,6 +385,22 @@ function VerifiedYouthDocuments({
     documents.find((d) => d.id === viewId) ?? null;
   const editDoc =
     documents.find((d) => d.id === editId) ?? null;
+
+  // US 18533 deep link: once the list has loaded, open the requested
+  // document's existing view modal one time. An id that is not in this
+  // owner's authorized list just leaves the Documents section showing.
+  const initialViewHandled = useRef(false);
+  useEffect(() => {
+    if (
+      initialViewHandled.current ||
+      !initialViewDocumentId ||
+      load !== "ready"
+    )
+      return;
+    initialViewHandled.current = true;
+    if (documents.some((d) => d.id === initialViewDocumentId))
+      setViewId(initialViewDocumentId);
+  }, [initialViewDocumentId, load, documents]);
 
   // A record that is no longer authorized (access changed) must not leave
   // its dialogs, or their state, behind.
@@ -727,6 +752,12 @@ function VerifiedYouthDocuments({
         onClose={() => {
           const id = viewId;
           setViewId(null);
+          // Drop the deep-link param so refresh/back don't reopen it.
+          if (searchParams.has("document")) {
+            const next = new URLSearchParams(searchParams);
+            next.delete("document");
+            setSearchParams(next, { replace: true });
+          }
           requestAnimationFrame(() =>
             (id ? linkRefs.current.get(id) : null)?.focus(),
           );

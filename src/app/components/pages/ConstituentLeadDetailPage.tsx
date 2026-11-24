@@ -316,6 +316,12 @@ export function ConstituentLeadDetailPage() {
             ? "pass"
             : "constituent-details"
       }
+      // US 18533: Program → Consents opens this document's view modal.
+      initialViewDocumentId={
+        searchParams.get("section") === "documents"
+          ? (searchParams.get("document") ?? undefined)
+          : undefined
+      }
       // Pass section: Individual Youth / Community Care Member records only.
       constituentPassId={
         isPassTabConstituent(constituent)

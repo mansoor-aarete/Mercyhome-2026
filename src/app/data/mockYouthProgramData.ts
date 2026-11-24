@@ -32,6 +32,8 @@ import {
   getSummaryTasks,
   isSummaryTaskOverdue,
 } from "./transitionSummaryTaskStore";
+import { listYouthDocuments } from "./youthDocumentStore";
+import type { YouthDocument as StoredYouthDocument } from "./youthDocumentTypes";
 
 export interface YouthProgramEnrollment {
   constituentId: number;
@@ -484,6 +486,65 @@ export function getExpiringDocumentsForProgram(
         b.document.expirationDate,
       ),
     );
+}
+
+// ─── Consents across the Program (US 18533) ────────────────────────────────
+
+/** The one Document Type the Program Consents section lists. */
+export const CONSENT_DOCUMENT_TYPE = "Consent/Agreement";
+
+export interface ProgramConsentRow {
+  youth: ActiveYouth;
+  /** The Youth Documents record (same store as the Documents page). */
+  document: StoredYouthDocument;
+}
+
+/** Expires today through today + 30 days — the same window as
+ *  getExpiringDocumentsForProgram. */
+export function isNearingExpiry(
+  expirationDate: string | null | undefined,
+): boolean {
+  return (
+    !!expirationDate &&
+    expirationDate >= daysFromToday(0) &&
+    expirationDate <= daysFromToday(30)
+  );
+}
+
+/** Expired before today. */
+export function isExpired(
+  expirationDate: string | null | undefined,
+): boolean {
+  return !!expirationDate && expirationDate < daysFromToday(0);
+}
+
+/** Program → active Youth → every Consent/Agreement document, active AND
+ *  expired. Read from the Youth Documents store by the youth's Constituent
+ *  id, which applies the Documents page's access rule (restricted records
+ *  the current user can't view are left out). Ordered by Expiration Date
+ *  (empty last), then youth name, then Document Name. */
+export function getConsentsForProgram(
+  programId: number,
+): ProgramConsentRow[] {
+  return getActiveYouthForProgram(programId)
+    .flatMap((youth) =>
+      listYouthDocuments(String(youth.constituentId))
+        .filter((d) => d.documentType === CONSENT_DOCUMENT_TYPE)
+        .map((document) => ({ youth, document })),
+    )
+    .sort((a, b) => {
+      const ae = a.document.expirationDate;
+      const be = b.document.expirationDate;
+      if (ae !== be) {
+        if (!ae) return 1;
+        if (!be) return -1;
+        return ae.localeCompare(be);
+      }
+      return (
+        a.youth.name.localeCompare(b.youth.name) ||
+        a.document.documentName.localeCompare(b.document.documentName)
+      );
+    });
 }
 
 /** Program → active Youth → every Incident Report (finalized or not) started

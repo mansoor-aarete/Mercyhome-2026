@@ -631,6 +631,7 @@ export function LeadDetailView({
   showTransitionSummary = false,
   initialTransitionSummaryId,
   initialOverviewSection = "constituent-details",
+  initialViewDocumentId,
   useGeneralAccordion = false,
   initialTab,
   contentOnly = false,
@@ -659,6 +660,9 @@ export function LeadDetailView({
   /** Overview sub-section to open on — e.g. "documents" for a deep link
    *  (/constituents/:id?section=documents). */
   initialOverviewSection?: string;
+  /** US 18533 deep link (?section=documents&document=…): open that
+   *  document's view modal in Overview → Documents. */
+  initialViewDocumentId?: string;
   /** Optional, additive: tab to open first (default "overview"). */
   initialTab?: string;
   /** Optional, additive: render only the active tab's content (no profile
@@ -12683,6 +12687,7 @@ Contact Information:
                         }
                         scope={documentScope}
                         youthName={documentOwnerName}
+                        initialViewDocumentId={initialViewDocumentId}
                       />
                     ) : youthConstituentId !== null ? (
                       <DocumentsSection

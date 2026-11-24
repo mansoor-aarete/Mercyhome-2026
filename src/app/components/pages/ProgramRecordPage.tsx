@@ -28,7 +28,12 @@ import {
   FileWarning,
   AlertTriangle,
   AlertCircle,
+  ChevronDown,
+  ChevronUp,
+  Search,
 } from "@/app/lib/lucide-icons";
+import { ColumnFilter } from "../ui/column-filter";
+import { BLANK_FILTER_VALUE, dateSortKey } from "../../lib/mentorSearch";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import {
@@ -180,7 +185,11 @@ import {
 import { constituentLabel } from "../../data/transitionSummaryDetailsSources";
 import {
   getActiveYouthForProgram,
+  getConsentsForProgram,
   getExpiringDocumentsForProgram,
+  isExpired,
+  isNearingExpiry,
+  type ProgramConsentRow,
   getUnfinalizedIncidentsForProgram,
   getRecentIncidentsForProgram,
   getUnfinalizedConnectionsForProgram,
@@ -1266,6 +1275,292 @@ function HeaderMetric({
   );
 }
 
+// ─── Consents (US 18533) ────────────────────────────────────────────────────
+// Sortable headers + Excel-style column filters copied from
+// ROITrackingSection (same ColumnFilter, sort icons and "—" blank option);
+// table framing copied from RecordTable.
+
+type ConsentColumnKey = "youth" | "documentType" | "expirationDate";
+type ConsentSortDirection = "asc" | "desc";
+type ConsentColumnFilters = Partial<Record<ConsentColumnKey, string[]>>;
+
+const CONSENT_COLUMNS: Array<
+  { label: string } & (
+    | { key: ConsentColumnKey; sortable: true }
+    | { key: string; sortable: false }
+  )
+> = [
+  { key: "youth", label: "YOUTH", sortable: true },
+  { key: "documentType", label: "DOCUMENT TYPE", sortable: true },
+  { key: "documentName", label: "DOCUMENT NAME", sortable: false },
+  { key: "folder", label: "FOLDER", sortable: false },
+  { key: "dateFiled", label: "DATE FILED", sortable: false },
+  {
+    key: "dateExecuted",
+    label: "DATE EXECUTED/COMPLETED",
+    sortable: false,
+  },
+  { key: "expirationDate", label: "EXPIRATION DATE", sortable: true },
+];
+
+function consentColumnText(
+  row: ProgramConsentRow,
+  key: ConsentColumnKey,
+): string {
+  switch (key) {
+    case "youth":
+      return row.youth.name;
+    case "documentType":
+      return row.document.documentType;
+    case "expirationDate":
+      return row.document.expirationDate
+        ? isoToMdy(row.document.expirationDate)
+        : "";
+  }
+}
+
+function consentFilterOptions(
+  rows: ProgramConsentRow[],
+  key: ConsentColumnKey,
+): string[] {
+  const values = new Set<string>();
+  let hasBlank = false;
+  rows.forEach((row) => {
+    const value = consentColumnText(row, key);
+    if (value) values.add(value);
+    else hasBlank = true;
+  });
+  const sorted = [...values].sort((a, b) =>
+    key === "expirationDate"
+      ? dateSortKey(a).localeCompare(dateSortKey(b))
+      : a.localeCompare(b),
+  );
+  return hasBlank ? [BLANK_FILTER_VALUE, ...sorted] : sorted;
+}
+
+function ProgramConsentsTable({
+  rows,
+  onOpenYouth,
+  onOpenDocument,
+}: {
+  /** Already in the default order (getConsentsForProgram). */
+  rows: ProgramConsentRow[];
+  onOpenYouth: (row: ProgramConsentRow) => void;
+  onOpenDocument: (row: ProgramConsentRow) => void;
+}) {
+  const [columnFilters, setColumnFilters] =
+    useState<ConsentColumnFilters>({});
+  const [sortKey, setSortKey] = useState<ConsentColumnKey | null>(
+    null,
+  );
+  const [sortDirection, setSortDirection] =
+    useState<ConsentSortDirection>("asc");
+
+  const optionsByColumn = useMemo(
+    () => ({
+      youth: consentFilterOptions(rows, "youth"),
+      documentType: consentFilterOptions(rows, "documentType"),
+      expirationDate: consentFilterOptions(rows, "expirationDate"),
+    }),
+    [rows],
+  );
+
+  const visibleRows = useMemo(() => {
+    const filtered = rows.filter((row) =>
+      (
+        Object.entries(columnFilters) as [
+          ConsentColumnKey,
+          string[],
+        ][]
+      ).every(
+        ([key, selected]) =>
+          !selected.length ||
+          selected.includes(
+            consentColumnText(row, key) || BLANK_FILTER_VALUE,
+          ),
+      ),
+    );
+    if (!sortKey) return filtered;
+    const sign = sortDirection === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      const aText = consentColumnText(a, sortKey);
+      const bText = consentColumnText(b, sortKey);
+      if (!aText && !bText) return 0;
+      if (!aText) return 1;
+      if (!bText) return -1;
+      const aValue =
+        sortKey === "expirationDate"
+          ? dateSortKey(aText)
+          : aText.toLocaleLowerCase();
+      const bValue =
+        sortKey === "expirationDate"
+          ? dateSortKey(bText)
+          : bText.toLocaleLowerCase();
+      return aValue.localeCompare(bValue) * sign;
+    });
+  }, [rows, columnFilters, sortKey, sortDirection]);
+
+  const handleSort = (key: ConsentColumnKey) => {
+    if (sortKey === key)
+      setSortDirection((current) =>
+        current === "asc" ? "desc" : "asc",
+      );
+    else {
+      setSortKey(key);
+      setSortDirection("asc");
+    }
+  };
+
+  const headClass =
+    "px-3 h-9 text-[12px] text-[var(--slds-g-color-text-weak)]";
+  const dateCell = (value: string | null) => (
+    <TableCell
+      className={`${cellClass} text-[var(--slds-g-color-text-default)]`}
+    >
+      {value ? isoToMdy(value) : "—"}
+    </TableCell>
+  );
+
+  return (
+    <div className="overflow-x-auto border border-[var(--slds-g-color-border-base-1)] rounded-[var(--slds-c-card-radius-border)]">
+      <Table>
+        <TableHeader className="bg-[var(--slds-g-color-background-alt)]">
+          <TableRow>
+            {CONSENT_COLUMNS.map((column) => {
+              if (!column.sortable)
+                return (
+                  <TableHead key={column.key} className={headClass}>
+                    {column.label}
+                  </TableHead>
+                );
+              const key = column.key;
+              const active = sortKey === key;
+              const SortIcon =
+                active && sortDirection === "asc"
+                  ? ChevronUp
+                  : ChevronDown;
+              return (
+                <TableHead
+                  key={key}
+                  className={headClass}
+                  aria-sort={
+                    active
+                      ? sortDirection === "asc"
+                        ? "ascending"
+                        : "descending"
+                      : "none"
+                  }
+                >
+                  <div className="inline-flex items-center gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="inline"
+                      onClick={() => handleSort(key)}
+                      aria-label={`Sort by ${column.label}`}
+                    >
+                      {column.label}
+                      <SortIcon
+                        className={
+                          active ? "size-3" : "size-3 opacity-40"
+                        }
+                      />
+                    </Button>
+                    <ColumnFilter
+                      label={column.label}
+                      options={optionsByColumn[key]}
+                      value={columnFilters[key] ?? []}
+                      onValueChange={(value) =>
+                        setColumnFilters((current) => ({
+                          ...current,
+                          [key]: value,
+                        }))
+                      }
+                    />
+                  </div>
+                </TableHead>
+              );
+            })}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {visibleRows.length === 0 ? (
+            // Headers stay so the filters can be changed back.
+            <TableRow>
+              <TableCell colSpan={CONSENT_COLUMNS.length}>
+                <EmptyState
+                  icon={Search}
+                  title="No consents match the selected filters."
+                />
+              </TableCell>
+            </TableRow>
+          ) : (
+            visibleRows.map((row) => {
+              const d = row.document;
+              return (
+                <TableRow key={d.id}>
+                  <TableCell className={cellClass}>
+                    <Button
+                      type="button"
+                      variant="link-info"
+                      size="sm"
+                      onClick={() => onOpenYouth(row)}
+                    >
+                      {row.youth.name}
+                    </Button>
+                  </TableCell>
+                  <TableCell
+                    className={`${cellClass} text-[var(--slds-g-color-text-default)]`}
+                  >
+                    {d.documentType}
+                  </TableCell>
+                  <TableCell className={cellClass}>
+                    <Button
+                      type="button"
+                      variant="link-info"
+                      size="sm"
+                      onClick={() => onOpenDocument(row)}
+                    >
+                      {d.documentName}
+                    </Button>
+                  </TableCell>
+                  <TableCell
+                    className={`${cellClass} text-[var(--slds-g-color-text-default)]`}
+                  >
+                    {d.effectiveFolder || "—"}
+                  </TableCell>
+                  {dateCell(d.dateFiled)}
+                  {dateCell(d.dateExecuted)}
+                  <TableCell
+                    className={`${cellClass} text-[var(--slds-g-color-text-default)]`}
+                  >
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span>
+                        {d.expirationDate
+                          ? isoToMdy(d.expirationDate)
+                          : "—"}
+                      </span>
+                      {isExpired(d.expirationDate) ? (
+                        <Badge variant="error">Expired</Badge>
+                      ) : (
+                        isNearingExpiry(d.expirationDate) && (
+                          <Badge variant="warning">
+                            Expiring soon
+                          </Badge>
+                        )
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })
+          )}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
 // ─── Main Component ─────────────────────────────────────────────────────────
 
 export function ProgramRecordPage() {
@@ -1359,6 +1654,14 @@ export function ProgramRecordPage() {
     () => getExpiringDocumentsForProgram(scopedId),
     scopedId,
   );
+  // US 18533: every Consent/Agreement document for the active youth.
+  const consents = useSnapshot(
+    () => getConsentsForProgram(scopedId),
+    scopedId,
+  );
+  const consentsNearingExpiry = consents.data.filter((row) =>
+    isNearingExpiry(row.document.expirationDate),
+  ).length;
   const openIncidents = useSnapshot(
     () => getUnfinalizedIncidentsForProgram(scopedId),
     scopedId,
@@ -2608,6 +2911,58 @@ export function ProgramRecordPage() {
                               ),
                             )}
                           </RecordTable>
+                        )}
+                      </SectionCard>
+                    </MasonryItem>
+
+                    {/* Consents (US 18533) — column 2, below Documents
+                        Expiring Within 30 Days. */}
+                    <MasonryItem column={2}>
+                      <SectionCard
+                        title="Consents"
+                        headerAction={
+                          <SnapshotHeaderAction
+                            count={consents.data.length}
+                            updatedAt={consents.updatedAt}
+                            onRefresh={consents.refresh}
+                            sectionLabel="Consents"
+                          />
+                        }
+                      >
+                        {consents.data.length === 0 ? (
+                          <EmptyState
+                            icon={FileText}
+                            title="No consents on file"
+                            description="No active youth in this Program have consent documents."
+                          />
+                        ) : (
+                          <>
+                            <p className="slds-text-3 flex items-center gap-2 text-[var(--slds-g-color-text-weak)]">
+                              Nearing expiry (next 30 days):
+                              <Badge
+                                variant={
+                                  consentsNearingExpiry > 0
+                                    ? "warning"
+                                    : "neutral"
+                                }
+                              >
+                                {consentsNearingExpiry}
+                              </Badge>
+                            </p>
+                            <ProgramConsentsTable
+                              rows={consents.data}
+                              onOpenYouth={(row) =>
+                                navigate(
+                                  `/constituents/${row.youth.constituentId}`,
+                                )
+                              }
+                              onOpenDocument={(row) =>
+                                navigate(
+                                  `/constituents/${row.youth.constituentId}?section=documents&document=${encodeURIComponent(row.document.id)}`,
+                                )
+                              }
+                            />
+                          </>
                         )}
                       </SectionCard>
                     </MasonryItem>
