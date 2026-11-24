@@ -7,6 +7,7 @@ import {
   youthScope,
 } from "../lib/youthDocumentOwner"
 import { todayIso } from "./mockProgramsData"
+import { seedYouthDocuments } from "./youthDocumentSeed"
 import {
   calculateExpiration,
   findCatalogEntry,
@@ -67,6 +68,8 @@ const listeners = new Set<() => void>()
 function load(): Persisted {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
+    // Never saved → start from the sample consents (US 18533).
+    if (raw === null) return seedYouthDocuments()
     if (raw) {
       const p = JSON.parse(raw) as Persisted
       if (Array.isArray(p.documents))
