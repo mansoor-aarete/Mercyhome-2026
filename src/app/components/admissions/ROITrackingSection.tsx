@@ -17,6 +17,7 @@ import {
   effectiveROI,
   ROI_STATUSES,
   updateROIRecord,
+  useAllROIRecords,
   useROIRecords,
   validateROIInput,
   type EffectiveROIRecord,
@@ -46,6 +47,10 @@ import { isoToMdy, mdyToIso } from "../../lib/dateFormat"
 import { BLANK_FILTER_VALUE, dateSortKey } from "../../lib/mentorSearch"
 import { uploadAvailability } from "../../lib/youthDocumentsAvailability"
 import { useUnsavedChangesGuard } from "../../lib/useUnsavedChangesGuard"
+import { admissionScope, scopeKey } from "../../lib/youthDocumentOwner"
+import { ALL_LEADS } from "../../data/mockLeadsData"
+import { useLeadsWithSavedCategories } from "../../data/admissionsCategoryStore"
+import { useCaseClosures } from "../../data/caseClosureStore"
 import { Alert, AlertDescription } from "../ui/alert"
 import {
   AlertDialog,
@@ -75,6 +80,7 @@ import { EmptyState } from "../ui/empty-state"
 import { FieldError, FieldLabel } from "../ui/field"
 import { Input } from "../ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
+import { SearchableSelect } from "../ui/searchable-select"
 import {
   Select,
   SelectContent,
@@ -107,7 +113,7 @@ const STATUS_VARIANT = {
   Completed: "success",
 } as const
 
-type ColumnKey = "organization" | "executedDate" | "roiPassedDate" | "dateSent" | "receivedDate" | "status" | "linkedDocument"
+type ColumnKey = "admissions" | "organization" | "executedDate" | "roiPassedDate" | "dateSent" | "receivedDate" | "status" | "linkedDocument"
 
 type SortDirection = "asc" | "desc"
 type ColumnFilters = Partial<Record<ColumnKey, string[]>>
@@ -116,6 +122,44 @@ interface ROITrackingRow {
   record: ROIRecord
   effective: EffectiveROIRecord
   linkedDocument: YouthDocument | null
+  /** The owner scope this record belongs to. */
+  scope: DocumentOwnerScope
+  /** Youth full name (all-admissions mode only; "" per youth). */
+  youthName: string
+}
+
+/** A youth currently in admissions (US 20331), with its document scope. */
+interface AdmissionsYouth {
+  id: string
+  name: string
+  scope: DocumentOwnerScope
+}
+
+/**
+ * Youth currently in admissions (US 20331): the same leads the Admissions
+ * Pipeline lists (ALL_LEADS with saved categories), excluding the same cases
+ * its default view excludes — any case in closure (Closing List / Closed) and
+ * category "Closed". Each youth uses the same owner scope as its Documents
+ * panel (admissionScope), so ROI records are shared with that panel. A youth
+ * linked to one Youth record is listed once.
+ */
+function useCurrentAdmissionsYouth(): AdmissionsYouth[] {
+  const { leads } = useLeadsWithSavedCategories(ALL_LEADS)
+  const { closures } = useCaseClosures()
+  return useMemo(() => {
+    const seen = new Set<string>()
+    const youth: AdmissionsYouth[] = []
+    leads.forEach((lead) => {
+      if (closures[lead.id] || lead.status === "Closed") return
+      const scope = admissionScope(String(lead.id))
+      if (!scope) return
+      const key = scopeKey(scope)
+      if (seen.has(key)) return
+      seen.add(key)
+      youth.push({ id: String(lead.id), name: lead.name, scope })
+    })
+    return youth.sort((a, b) => a.name.localeCompare(b.name))
+  }, [leads, closures])
 }
 
 interface SortableColumn {
@@ -146,6 +190,12 @@ const COLUMNS: Array<SortableColumn | StaticColumn> = [
   { key: "actions", label: "ACTIONS", sortable: false },
 ]
 
+/** All-admissions mode only: the youth column, shown first. */
+const ADMISSIONS_COLUMNS: Array<SortableColumn | StaticColumn> = [
+  { key: "admissions", label: "ADMISSIONS", sortable: true },
+  ...COLUMNS,
+]
+
 const DATE_COLUMNS: ColumnKey[] = [
   "executedDate",
   "roiPassedDate",
@@ -155,6 +205,8 @@ const DATE_COLUMNS: ColumnKey[] = [
 
 function columnText(row: ROITrackingRow, key: ColumnKey): string {
   switch (key) {
+    case "admissions":
+      return row.youthName
     case "organization":
       return row.effective.organization
     case "executedDate":
@@ -235,11 +287,58 @@ function sortRows(
 }
 
 export function ROITrackingSection({
+  scope = null,
+  mode = "youth",
+}: {
+  /** Per-youth mode: the youth's verified owner scope. */
+  scope?: DocumentOwnerScope | null
+  /** "all-admissions" (US 20331): every youth currently in admissions. */
+  mode?: "youth" | "all-admissions"
+}) {
+  return mode === "all-admissions" ? (
+    <AllAdmissionsROITracking />
+  ) : (
+    <ROITrackingView scope={scope} admissions={null} />
+  )
+}
+
+function AllAdmissionsROITracking() {
+  const admissions = useCurrentAdmissionsYouth()
+  return <ROITrackingView scope={null} admissions={admissions} />
+}
+
+const NO_SCOPES: DocumentOwnerScope[] = []
+
+interface ROIFormTarget {
+  record: ROIRecord | null
+  scope: DocumentOwnerScope | null
+  initialAdmissionId?: string
+}
+
+function ROITrackingView({
   scope,
+  admissions,
 }: {
   scope: DocumentOwnerScope | null
+  /** Set in all-admissions mode; null per youth. */
+  admissions: AdmissionsYouth[] | null
 }) {
-  const records = useROIRecords(scope)
+  const allMode = admissions !== null
+  const youthRecords = useROIRecords(allMode ? null : scope)
+  const admissionScopes = useMemo(
+    () => admissions?.map((youth) => youth.scope) ?? NO_SCOPES,
+    [admissions],
+  )
+  const allRecords = useAllROIRecords(admissionScopes)
+  const nameByScope = useMemo(
+    () =>
+      new Map(
+        (admissions ?? []).map((youth) => [scopeKey(youth.scope), youth.name]),
+      ),
+    [admissions],
+  )
+  const recordCount = allMode ? allRecords.length : youthRecords.length
+  const columns = allMode ? ADMISSIONS_COLUMNS : COLUMNS
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const [columnFilters, setColumnFilters] = useState<ColumnFilters>({})
@@ -248,33 +347,42 @@ export function ROITrackingSection({
   const [previewDocument, setPreviewDocument] = useState<YouthDocument | null>(
     null,
   )
-  const [formRecord, setFormRecord] = useState<ROIRecord | null | undefined>(
+  const [previewScope, setPreviewScope] = useState<DocumentOwnerScope | null>(
+    null,
+  )
+  const [formTarget, setFormTarget] = useState<ROIFormTarget | undefined>(
     undefined,
   )
-  const [deleteRecord, setDeleteRecord] = useState<ROIRecord | null>(null)
+  const [deleteRow, setDeleteRow] = useState<ROITrackingRow | null>(null)
 
   const rows = useMemo<ROITrackingRow[]>(() => {
-    if (!scope) return []
-    return records.map((record) => {
+    const scoped = allMode
+      ? allRecords
+      : scope
+        ? youthRecords.map((record) => ({ record, scope }))
+        : []
+    return scoped.map(({ record, scope: owner }) => {
       const result = record.linkedDocumentId
-        ? resolveYouthDocument(record.linkedDocumentId, { scope })
+        ? resolveYouthDocument(record.linkedDocumentId, { scope: owner })
         : null
       return {
         record,
-        effective: effectiveROI(record, scope),
+        effective: effectiveROI(record, owner),
         linkedDocument: result?.ok ? result.value : null,
+        scope: owner,
+        youthName: allMode ? (nameByScope.get(scopeKey(owner)) ?? "") : "",
       }
     })
-  }, [records, scope])
+  }, [allMode, allRecords, youthRecords, scope, nameByScope])
 
   const optionsByColumn = useMemo(() => {
     const options = {} as Record<ColumnKey, string[]>
-    COLUMNS.forEach((column) => {
+    columns.forEach((column) => {
       if (column.sortable)
         options[column.key] = columnFilterOptions(rows, column.key)
     })
     return options
-  }, [rows])
+  }, [rows, columns])
 
   const visibleRows = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
@@ -282,14 +390,39 @@ export function ROITrackingSection({
       (row) =>
         (!query ||
           row.effective.documentName.toLocaleLowerCase().includes(query) ||
-          row.effective.organization.toLocaleLowerCase().includes(query)) &&
+          row.effective.organization.toLocaleLowerCase().includes(query) ||
+          row.youthName.toLocaleLowerCase().includes(query)) &&
         (statusFilter === "all" || row.effective.status === statusFilter) &&
         matchesColumnFilters(row, columnFilters),
     )
     return sortRows(filtered, sortKey, sortDirection)
   }, [rows, search, statusFilter, columnFilters, sortKey, sortDirection])
 
-  if (!scope)
+  // Per youth the preview always uses this youth's scope; in all-admissions
+  // mode it uses the scope of the row whose document was opened.
+  const previewOwner = allMode ? previewScope : scope
+
+  // "+ Add ROI": per youth the youth is fixed. In all-admissions mode the
+  // youth is picked in the form, pre-selected when the ADMISSIONS column
+  // filter has exactly one youth selected.
+  const openAdd = () => {
+    if (!allMode) {
+      setFormTarget({ record: null, scope })
+      return
+    }
+    const selected = columnFilters.admissions ?? []
+    const preselected =
+      selected.length === 1
+        ? admissions.find((youth) => youth.name === selected[0])
+        : undefined
+    setFormTarget({
+      record: null,
+      scope: null,
+      initialAdmissionId: preselected?.id,
+    })
+  }
+
+  if (!allMode && !scope)
     return (
       <div className="py-10">
         <EmptyState
@@ -311,12 +444,16 @@ export function ROITrackingSection({
   return (
     <>
       <Card variant="container" elevation="sm">
-        <TableToolbar title={`Releases of Information (${records.length})`}>
+        <TableToolbar title={`Releases of Information (${recordCount})`}>
           <Input
             size="sm"
             className="w-72"
             aria-label="Search releases of information"
-            placeholder="Search document name or organization…"
+            placeholder={
+              allMode
+                ? "Search document name, organization or youth…"
+                : "Search document name or organization…"
+            }
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
@@ -337,13 +474,13 @@ export function ROITrackingSection({
               ))}
             </SelectContent>
           </Select>
-          <Button type="button" size="sm" onClick={() => setFormRecord(null)}>
+          <Button type="button" size="sm" onClick={openAdd}>
             <Plus aria-hidden />
             Add ROI
           </Button>
         </TableToolbar>
 
-        {records.length === 0 ? (
+        {recordCount === 0 ? (
           <div className="py-12">
             <EmptyState
               icon={FileText}
@@ -361,7 +498,7 @@ export function ROITrackingSection({
           <Table className="min-w-[1320px]">
             <TableHeader>
               <TableRow hoverable={false}>
-                {COLUMNS.map((column) => {
+                {columns.map((column) => {
                   if (!column.sortable)
                     return (
                       <TableHead key={column.key} variant="slds" size="md">
@@ -420,6 +557,7 @@ export function ROITrackingSection({
                 const roi = row.effective
                 return (
                   <TableRow key={roi.id}>
+                    {allMode && <TableCell>{row.youthName || "-"}</TableCell>}
                     <TableCell className="font-medium">
                       {roi.organization}
                     </TableCell>
@@ -465,7 +603,10 @@ export function ROITrackingSection({
                           type="button"
                           variant="link-info"
                           size="inline"
-                          onClick={() => setPreviewDocument(row.linkedDocument)}
+                          onClick={() => {
+                            setPreviewScope(row.scope)
+                            setPreviewDocument(row.linkedDocument)
+                          }}
                         >
                           {roi.documentName}
                         </Button>
@@ -480,7 +621,12 @@ export function ROITrackingSection({
                           variant="ghost"
                           size="icon-xs"
                           aria-label={`Edit ROI for ${roi.organization}`}
-                          onClick={() => setFormRecord(row.record)}
+                          onClick={() =>
+                            setFormTarget({
+                              record: row.record,
+                              scope: row.scope,
+                            })
+                          }
                         >
                           <Pencil aria-hidden />
                         </Button>
@@ -489,7 +635,7 @@ export function ROITrackingSection({
                           variant="ghost-destructive"
                           size="icon-xs"
                           aria-label={`Delete ROI for ${roi.organization}`}
-                          onClick={() => setDeleteRecord(row.record)}
+                          onClick={() => setDeleteRow(row)}
                         >
                           <Trash2 aria-hidden />
                         </Button>
@@ -503,22 +649,28 @@ export function ROITrackingSection({
         )}
       </Card>
 
-      <YouthDocumentPreviewDialog
-        document={previewDocument}
-        scope={scope}
-        onClose={() => setPreviewDocument(null)}
-      />
-      {formRecord !== undefined && (
+      {previewOwner && (
+        <YouthDocumentPreviewDialog
+          document={previewDocument}
+          scope={previewOwner}
+          onClose={() => setPreviewDocument(null)}
+        />
+      )}
+      {formTarget !== undefined && (
         <ROIFormDialog
-          key={formRecord?.id ?? "new"}
-          scope={scope}
-          record={formRecord}
-          onClose={() => setFormRecord(undefined)}
+          key={formTarget.record?.id ?? "new"}
+          scope={formTarget.scope}
+          record={formTarget.record}
+          admissions={
+            allMode && !formTarget.record ? (admissions ?? []) : undefined
+          }
+          initialAdmissionId={formTarget.initialAdmissionId}
+          onClose={() => setFormTarget(undefined)}
         />
       )}
       <AlertDialog
-        open={deleteRecord !== null}
-        onOpenChange={(open) => !open && setDeleteRecord(null)}
+        open={deleteRow !== null}
+        onOpenChange={(open) => !open && setDeleteRow(null)}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -532,11 +684,11 @@ export function ROITrackingSection({
             <AlertDialogAction
               variant="destructive"
               onClick={() => {
-                if (!deleteRecord) return
-                const result = deleteROIRecord(deleteRecord.id, scope)
+                if (!deleteRow) return
+                const result = deleteROIRecord(deleteRow.record.id, deleteRow.scope)
                 if (result.ok) {
                   toast.success("ROI deleted")
-                  setDeleteRecord(null)
+                  setDeleteRow(null)
                 } else {
                   toast.error(
                     result.fieldErrors._form ??
@@ -576,10 +728,11 @@ function Help({ id, children }: HelpProps) {
 
 function initialROIDraft(
   record: ROIRecord | null,
-  scope: DocumentOwnerScope,
+  scope: DocumentOwnerScope | null,
 ): ROIInput {
   const linked =
     record?.linkedDocumentId &&
+    scope &&
     resolveYouthDocument(record.linkedDocumentId, { scope })
   return {
     organization: record?.organization ?? "",
@@ -605,13 +758,29 @@ function initialROIDraft(
 }
 
 interface ROIFormDialogProps {
-  scope: DocumentOwnerScope
+  /** The fixed owner (per youth, and when editing). */
+  scope: DocumentOwnerScope | null
   record: ROIRecord | null
+  /** All-admissions Add (US 20331): youth to pick the owner from. */
+  admissions?: AdmissionsYouth[]
+  initialAdmissionId?: string
   onClose: () => void
 }
 
-function ROIFormDialog({ scope, record, onClose }: ROIFormDialogProps) {
+function ROIFormDialog({
+  scope: fixedScope,
+  record,
+  admissions,
+  initialAdmissionId = "",
+  onClose,
+}: ROIFormDialogProps) {
   const base = useId()
+  const pickYouth = admissions !== undefined
+  const [admissionId, setAdmissionId] = useState(initialAdmissionId)
+  const [admissionError, setAdmissionError] = useState<string>()
+  const scope = pickYouth
+    ? (admissions.find((youth) => youth.id === admissionId)?.scope ?? null)
+    : fixedScope
   const [initial] = useState(() => initialROIDraft(record, scope))
   const [draft, setDraft] = useState<ROIInput>(initial)
   const [errors, setErrors] = useState<ROIFieldErrors>({})
@@ -630,18 +799,18 @@ function ROIFormDialog({ scope, record, onClose }: ROIFormDialogProps) {
   const catalogEntries = namesForType(DOCUMENT_TYPE)
   const currentEntry = findEntryByTypeAndName(DOCUMENT_TYPE, draft.documentName)
   const availability = uploadAvailability({
-    hasOwner: true,
+    hasOwner: scope !== null,
     canUpload: can(access, "upload"),
     catalogReady: getCatalog().status === "available",
     storageReady: getDocumentGateway() !== null,
-    ownerIsAdmission: scope.primary.kind === "admission",
+    ownerIsAdmission: scope?.primary.kind === "admission",
     admissionFilingReady: gatewaySupportsAdmissionOwner(),
   })
 
   const previewRecord: ROIRecord = {
     ...(record ?? {
       id: "",
-      ownerKey: `${scope.primary.kind}:${scope.primary.id}`,
+      ownerKey: scope ? `${scope.primary.kind}:${scope.primary.id}` : "",
       catalogEntryId: null,
       createdAt: "",
       createdBy: "",
@@ -652,10 +821,13 @@ function ROIFormDialog({ scope, record, onClose }: ROIFormDialogProps) {
     catalogEntryId: currentEntry?.id ?? null,
   }
   const effective = effectiveROI(previewRecord, scope)
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial)
+  const dirty =
+    JSON.stringify(draft) !== JSON.stringify(initial) ||
+    admissionId !== initialAdmissionId
   const guard = useUnsavedChangesGuard(dirty, onClose, "ROI record")
 
   const ids = {
+    admissions: `${base}-admissions`,
     organization: `${base}-organization`,
     type: `${base}-type`,
     name: `${base}-name`,
@@ -704,10 +876,21 @@ function ROIFormDialog({ scope, record, onClose }: ROIFormDialogProps) {
     else onClose()
   }
 
+  // Changing the youth switches the form's owner; a linked document belongs
+  // to the previous youth, so the link is cleared.
+  const changeAdmission = (id: string) => {
+    if (id === admissionId) return
+    setAdmissionId(id)
+    setAdmissionError(undefined)
+    if (draft.linkedDocumentId) set("linkedDocumentId", null)
+  }
+
   const submit = () => {
     if (submitting) return
     const fieldErrors = validateROIInput(draft, scope)
-    if (Object.keys(fieldErrors).length) {
+    const missingYouth = pickYouth && !scope
+    if (missingYouth) setAdmissionError("Admissions is required.")
+    if (Object.keys(fieldErrors).length || missingYouth || !scope) {
       setErrors(fieldErrors)
       return
     }
@@ -749,6 +932,32 @@ function ROIFormDialog({ scope, record, onClose }: ROIFormDialogProps) {
                 <Alert variant="error" className="sm:col-span-2">
                   <AlertDescription>{errors._form}</AlertDescription>
                 </Alert>
+              )}
+
+              {pickYouth && (
+                <div className="sm:col-span-2">
+                  <FieldLabel htmlFor={ids.admissions} required>
+                    Admissions
+                  </FieldLabel>
+                  <SearchableSelect
+                    id={ids.admissions}
+                    value={admissionId}
+                    disabled={submitting}
+                    placeholder="Select a youth…"
+                    searchPlaceholder="Search youth…"
+                    emptyMessage="No youth currently in admissions."
+                    options={admissions.map((youth) => ({
+                      value: youth.id,
+                      label: youth.name,
+                    }))}
+                    aria-invalid={!!admissionError}
+                    aria-describedby={`${ids.admissions}-err`}
+                    onValueChange={changeAdmission}
+                  />
+                  <FieldError id={`${ids.admissions}-err`} role="alert">
+                    {admissionError}
+                  </FieldError>
+                </div>
               )}
 
               <div>
@@ -1012,7 +1221,7 @@ function ROIFormDialog({ scope, record, onClose }: ROIFormDialogProps) {
         </DialogContent>
       </Dialog>
 
-      {uploadOpen && (
+      {uploadOpen && scope && (
         <YouthDocumentFormDialog
           mode="create"
           scope={scope}

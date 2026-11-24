@@ -41,6 +41,10 @@ const ProjectionsWaitlistDashboard = lazyNamed(
   () => import("./components/pages/ProjectionsWaitlistDashboard"),
   "ProjectionsWaitlistDashboard",
 )
+const ROITrackingPage = lazyNamed(
+  () => import("./components/pages/ROITrackingPage"),
+  "ROITrackingPage",
+)
 const ProgramLog = lazyNamed(
   () => import("./components/pages/ProgramLog"),
   "ProgramLog",
@@ -353,6 +357,7 @@ function AppContent() {
     if (location.pathname === "/dashboard") return "Dashboard"
     if (location.pathname === "/projections-waitlist")
       return "Projections & Waitlist"
+    if (location.pathname === "/roi-tracking") return "ROI Tracking"
     if (location.pathname === "/program") return "Program"
     if (location.pathname.startsWith("/program/")) return "Program"
     // Legacy Substance Tests path (redirects into /program/:id/…).
@@ -435,6 +440,9 @@ function AppContent() {
           break
         case "Projections & Waitlist":
           navigate("/projections-waitlist")
+          break
+        case "ROI Tracking":
+          navigate("/roi-tracking")
           break
         case "Program":
           navigate("/program")
@@ -540,6 +548,7 @@ function AppContent() {
                 path="/projections-waitlist"
                 element={<ProjectionsWaitlistDashboard />}
               />
+              <Route path="/roi-tracking" element={<ROITrackingPage />} />
               <Route path="/program" element={<Programs />} />
               <Route path="/program/new" element={<ProgramRecordPage />} />
               <Route path="/program/:id/edit" element={<ProgramRecordPage />} />

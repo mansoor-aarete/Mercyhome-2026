@@ -41,6 +41,14 @@ const NAV_ITEMS = [
     hasDropdown: false,
   },
   {
+    label: "ROI Tracking",
+    id: "ROI Tracking",
+    active: false,
+    disabled: false,
+    module: "admissions",
+    hasDropdown: false,
+  },
+  {
     label: "Constituents",
     id: "Constituents",
     active: false,

@@ -194,18 +194,60 @@ export function useROIRecords(scope: DocumentOwnerScope | null): ROIRecord[] {
   )
 }
 
+export interface ScopedROIRecord {
+  record: ROIRecord
+  /** The owner scope the record belongs to (the youth it is shown under). */
+  scope: DocumentOwnerScope
+}
+
+/**
+ * Records for several owners at once (US 20331, Admissions ROI Tracking),
+ * each paired with the scope it belongs to. Scopes are read in order and a
+ * record is listed once, under the first scope that owns it.
+ */
+export function recordsForScopes(
+  scopes: readonly DocumentOwnerScope[],
+): ScopedROIRecord[] {
+  const seen = new Set<string>()
+  const result: ScopedROIRecord[] = []
+  scopes.forEach((scope) => {
+    recordsForScope(scope).forEach((record) => {
+      if (seen.has(record.id)) return
+      seen.add(record.id)
+      result.push({ record, scope })
+    })
+  })
+  return result
+}
+
+export function useAllROIRecords(
+  scopes: readonly DocumentOwnerScope[],
+): ScopedROIRecord[] {
+  const currentVersion = useSyncExternalStore(
+    subscribe,
+    () => version,
+    () => version,
+  )
+  const key = scopes.map(scopeKey).join("||")
+  return useMemo(
+    () => recordsForScopes(scopes),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [key, currentVersion],
+  )
+}
+
 function linkedDocument(
   linkedDocumentId: string | null,
-  scope: DocumentOwnerScope,
+  scope: DocumentOwnerScope | null,
 ) {
-  if (!linkedDocumentId) return null
+  if (!linkedDocumentId || !scope) return null
   const result = resolveYouthDocument(linkedDocumentId, { scope })
   return result.ok ? result.value : null
 }
 
 export function validateROIInput(
   input: ROIInput,
-  scope: DocumentOwnerScope,
+  scope: DocumentOwnerScope | null,
 ): ROIFieldErrors {
   const errors: ROIFieldErrors = {}
   if (!input.organization.trim())
@@ -371,7 +413,7 @@ export function deleteROIRecord(
 
 export function effectiveROI(
   record: ROIRecord,
-  scope: DocumentOwnerScope,
+  scope: DocumentOwnerScope | null,
 ): EffectiveROIRecord {
   const document = linkedDocument(record.linkedDocumentId, scope)
   if (document)
