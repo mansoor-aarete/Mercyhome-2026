@@ -39,6 +39,7 @@ import { Checkbox } from "../ui/checkbox";
 
 import {
   ConnectionFormDialog,
+  FAMILY_VISIT_TYPE,
   PHYSICAL_HEALTH_CONNECTION_TYPES,
   type ConnectionsMode,
 } from "./ConnectionFormDialog";
@@ -99,6 +100,8 @@ interface Connection {
   homeVisit: boolean;
   transitionRelated?: boolean;
   location?: string;
+  /** Family Visit (US 20350) and Friends First: Details tab Comments. */
+  comments?: string;
   serviceCoordination?: boolean;
   department?: string;
   language?: string;
@@ -213,6 +216,7 @@ const connectionTypeOptions = [
   "Eye Doctor Appointment",
   "Family Event",
   "Family Partnership Meeting",
+  FAMILY_VISIT_TYPE,
   FRIENDS_FIRST_INFO_SESSION_TYPE,
   "Group Therapy Session - Contract",
   "Group Therapy Session - External",
@@ -860,6 +864,21 @@ const mockConnections: Connection[] = [
     programs: "Family Services, Foster Care",
     homeVisit: true,
     department: "Family Services",
+  },
+  {
+    id: "157014",
+    type: FAMILY_VISIT_TYPE,
+    status: "Scheduled",
+    startDate: "02/14/2026",
+    endDate: "02/14/2026",
+    startTime: "01:00 PM",
+    endTime: "03:00 PM",
+    attended: false,
+    participants: "A. Williams, R. Davis",
+    programs: "",
+    homeVisit: false,
+    location: "Conference Room - Daley Home Living Room",
+    comments: "Weekend visit with mother and grandmother.",
   },
   {
     id: "157010",

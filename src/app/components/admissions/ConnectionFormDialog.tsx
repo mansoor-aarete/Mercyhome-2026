@@ -288,6 +288,11 @@ type SortColumn =
   | "homeVisit";
 type SortDirection = "asc" | "desc" | null;
 
+/** Family Visit (US 20350): a documentation-based type with the default
+ *  status workflow. Location is required, Status optional; the Details tab
+ *  holds only Comments. Declared before connectionTypeOptions, which uses it. */
+export const FAMILY_VISIT_TYPE = "Family Visit";
+
 // Connection type options (focused on Info Sessions for this implementation)
 const connectionTypeOptions = [
   "Individual Info Session",
@@ -314,6 +319,7 @@ const connectionTypeOptions = [
   "Eye Doctor Appointment",
   "Family Event",
   "Family Partnership Meeting",
+  FAMILY_VISIT_TYPE,
   FRIENDS_FIRST_INFO_SESSION_TYPE,
   "Group Therapy Session - Contract",
   "Group Therapy Session - External",
@@ -1220,6 +1226,9 @@ export function ConnectionFormDialog({
   // Coordination; End Date/Time optional. Saving it runs no other workflow.
   const isReceiveReferral =
     connectionFormData.type === RECEIVE_A_REFERRAL_TYPE;
+  // Family Visit (US 20350): Location required, Status optional, Details =
+  // Comments only; participants are kept with the record.
+  const isFamilyVisit = connectionFormData.type === FAMILY_VISIT_TYPE;
   // Caller / Candidate search — same pattern as the Contact Log dialog
   const callerSearchRef = useRef<HTMLDivElement>(null);
   const candidateSearchRef = useRef<HTMLDivElement>(null);
@@ -2508,6 +2517,12 @@ export function ConnectionFormDialog({
       showFormError("Please fill in End Time. End Time is required.");
       return;
     }
+    // Family Visit: Location is required (Status is optional)
+    if (isFamilyVisit && !connectionFormData.location) {
+      setActiveTab("connection");
+      showFormError("Please select a Location. Location is required.");
+      return;
+    }
     // Receive a Referral: Caller is required (Details tab)
     if (isReceiveReferral) {
       const isExistingCaller =
@@ -2834,6 +2849,15 @@ export function ConnectionFormDialog({
             .filter(Boolean)
             .join(", "),
         }),
+        // Family Visit (US 20350): keep the participant rows so editing
+        // reloads them.
+        ...(isFamilyVisit && {
+          participantList: connectionParticipants,
+          participants: connectionParticipants
+            .map((p) => p.participant)
+            .filter(Boolean)
+            .join(", "),
+        }),
         // Tutor Session (US 20093): keep its participant records (with
         // their entity ids) and Details fields after editing.
         ...(connectionFormData.type === "Tutor Session" && {
@@ -3037,6 +3061,14 @@ export function ConnectionFormDialog({
         transitionMeetingSummary: connectionDetails.summary,
         // AC5: Universal file attachments (documentation-based types)
         attachments: tempAttachments,
+        // Family Visit (US 20350): keep the participant rows with the record.
+        ...(isFamilyVisit && {
+          participantList: connectionParticipants,
+          participants: connectionParticipants
+            .map((p) => p.participant)
+            .filter(Boolean)
+            .join(", "),
+        }),
         ...(connectionFormData.type === "Tutor Session" && {
           participantList: connectionParticipants,
           participants: connectionParticipants
@@ -5359,10 +5391,15 @@ export function ConnectionFormDialog({
                                     "var(--slds-g-color-text-weak)",
                                 }}
                               >
-                                STATUS{" "}
-                                <span className="text-red-600">
-                                  *
-                                </span>
+                                STATUS
+                                {!isFamilyVisit && (
+                                  <>
+                                    {" "}
+                                    <span className="text-red-600">
+                                      *
+                                    </span>
+                                  </>
+                                )}
                               </Label>
                               {editingConnection ? (
                                 <Select
@@ -5485,7 +5522,8 @@ export function ConnectionFormDialog({
                                 }}
                               >
                                 LOCATION
-                                {isFriendsFirstSession && (
+                                {(isFriendsFirstSession ||
+                                  isFamilyVisit) && (
                                   <>
                                     {" "}
                                     <span className="text-red-600">
@@ -6958,8 +6996,10 @@ export function ConnectionFormDialog({
                   />
                 </fieldset>
               )}
+              {/* Comments only: Friends First sessions and Family Visit
+                  (US 20350) share this block and connectionFormData.comments. */}
               {activeTab === "details" &&
-                isFriendsFirstSession && (
+                (isFriendsFirstSession || isFamilyVisit) && (
                   <fieldset
                     disabled={readOnly}
                     className="border-0 px-6 py-4 m-0 min-w-0 space-y-5"
@@ -7482,6 +7522,7 @@ export function ConnectionFormDialog({
               {activeTab === "details" &&
                 !isClassSession &&
                 !isFriendsFirstSession &&
+                !isFamilyVisit &&
                 !isReceiveReferral && (
                   <DetailsTabContent
                     hideEventParticipantNotes={
