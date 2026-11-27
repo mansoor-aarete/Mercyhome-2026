@@ -7,6 +7,7 @@ import {
 } from "react";
 import {
   ChevronDown,
+  ChevronUp,
   FileText,
   Lock,
   Upload,
@@ -111,11 +112,7 @@ function ShellHeader() {
     <TableHeader>
       <TableRow>
         {DOC_COLUMNS.map((c) => (
-          <TableHead
-            key={c.key}
-            variant="slds"
-            className="px-2 whitespace-normal align-top"
-          >
+          <TableHead key={c.key} variant="slds" size="md">
             {c.label}
           </TableHead>
         ))}
@@ -441,12 +438,14 @@ function VerifiedYouthDocuments({
   // state while selections change and the table re-renders.
   const renderHeader = (col: DocColumn, label: string) => {
     const active = sortCol === col;
+    const SortIcon =
+      active && sortDir === "asc" ? ChevronUp : ChevronDown;
     return (
       <TableHead
         key={col}
         variant="slds"
+        size="md"
         active={active}
-        className="px-2 whitespace-normal align-top"
         aria-sort={
           active
             ? sortDir === "asc"
@@ -455,17 +454,17 @@ function VerifiedYouthDocuments({
             : "none"
         }
       >
-        <div className="flex items-start gap-0.5">
+        <div className="inline-flex items-center gap-1">
           <Button
             type="button"
             variant="ghost"
             size="inline"
             onClick={() => handleSort(col)}
-            className="min-w-0 shrink justify-start whitespace-normal text-left uppercase leading-tight [font:inherit] [letter-spacing:inherit] hover:bg-transparent hover:text-inherit"
+            aria-label={`Sort by ${label}`}
           >
             {label}
-            <ChevronDown
-              className={`h-3 w-3 ${active ? (sortDir === "asc" ? "rotate-180" : "") : "opacity-30"}`}
+            <SortIcon
+              className={active ? "size-3" : "size-3 opacity-40"}
             />
           </Button>
           {/* Separate control: filtering never sorts and vice versa. */}
@@ -654,7 +653,7 @@ function VerifiedYouthDocuments({
                       <TableRow className="bg-[var(--slds-g-color-background-alt)] hover:bg-[var(--slds-g-color-background-alt)]">
                         <TableCell
                           colSpan={DOC_COLUMNS.length}
-                          className="font-semibold whitespace-normal [overflow-wrap:anywhere]"
+                          className="px-4 font-semibold whitespace-normal [overflow-wrap:anywhere]"
                         >
                           {g.folder}{" "}
                           <span className="font-normal text-[var(--slds-g-color-text-weak)]">
@@ -665,7 +664,7 @@ function VerifiedYouthDocuments({
                       </TableRow>
                       {g.rows.map((d) => (
                         <TableRow key={d.id}>
-                          <TableCell className="px-2 max-w-[13rem] whitespace-normal [overflow-wrap:anywhere]">
+                          <TableCell className="px-4 max-w-[13rem] whitespace-normal [overflow-wrap:anywhere]">
                             <Button
                               type="button"
                               variant="link"
@@ -685,10 +684,10 @@ function VerifiedYouthDocuments({
                               {d.documentName}
                             </Button>
                           </TableCell>
-                          <TableCell className="px-2 whitespace-normal [overflow-wrap:anywhere]">
+                          <TableCell className="px-4 whitespace-normal [overflow-wrap:anywhere]">
                             {d.documentType}
                           </TableCell>
-                          <TableCell className="px-2 whitespace-normal [overflow-wrap:anywhere]">
+                          <TableCell className="px-4 whitespace-normal [overflow-wrap:anywhere]">
                             <span className="inline-flex items-center gap-1">
                               {d.restricted && (
                                 <Lock
@@ -699,13 +698,13 @@ function VerifiedYouthDocuments({
                               {d.effectiveFolder}
                             </span>
                           </TableCell>
-                          <TableCell className="px-2 whitespace-nowrap">
+                          <TableCell className="px-4 whitespace-nowrap">
                             {isoToMdy(d.dateFiled)}
                           </TableCell>
-                          <TableCell className="px-2 whitespace-nowrap">
+                          <TableCell className="px-4 whitespace-nowrap">
                             {isoToMdy(d.dateExecuted)}
                           </TableCell>
-                          <TableCell className="px-2 whitespace-nowrap">
+                          <TableCell className="px-4 whitespace-nowrap">
                             {isoToMdy(d.expirationDate)}
                           </TableCell>
                         </TableRow>

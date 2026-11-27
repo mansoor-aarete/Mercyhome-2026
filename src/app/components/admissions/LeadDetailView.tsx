@@ -12558,7 +12558,18 @@ Contact Information:
                 )}
 
                 {/* Card Body — Sub-Tab Content */}
-                <div className="p-4 sm:p-6 w-full">
+                {/* The central Documents area (rendered below) pads its own
+                    title, alerts and pagination, so its table runs edge to
+                    edge: keep only the top spacing for it. */}
+                <div
+                  className={
+                    !isCommunityCareMemberNav &&
+                    activeOverviewSection === "documents" &&
+                    (isAdmissionsModule || linkedYouth)
+                      ? "pt-4 sm:pt-6 w-full"
+                      : "p-4 sm:p-6 w-full"
+                  }
+                >
                   {/* Observations (Youth / Community Care Member profiles):
                       only this member's observations. */}
                   {showMemberExtras &&

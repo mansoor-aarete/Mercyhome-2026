@@ -6345,8 +6345,9 @@ export function OrganizationConstituentDetailPage({
                 />
               )}
               {activeTab === "documents" && vmsDocumentScope && (
-                // Same card as Relationships / Connections; inner spacing
-                // as the youth profile's Overview → Documents.
+                // Same card as Relationships / Connections; spacing as the
+                // youth profile's Overview → Documents (top only: the area
+                // pads its own title row, its table runs edge to edge).
                 <div
                   className="overflow-hidden"
                   style={{
@@ -6358,7 +6359,7 @@ export function OrganizationConstituentDetailPage({
                       "var(--slds-g-color-background-base)",
                   }}
                 >
-                  <div className="p-4 sm:p-6 w-full">
+                  <div className="pt-4 sm:pt-6 w-full">
                     <YouthDocumentsArea
                       key={scopeKey(vmsDocumentScope)}
                       scope={vmsDocumentScope}
