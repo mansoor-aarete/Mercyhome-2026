@@ -1,4 +1,5 @@
 import type { YouthDocument } from "./youthDocumentTypes"
+import { vmsCatalogEntries } from "./vmsDocumentCatalog"
 
 // Sample Youth Documents for the prototype (US 18533). Used only when no
 // document data has ever been saved (the storage key is absent); the first
@@ -157,4 +158,110 @@ export function seedYouthDocuments(today: Date = new Date()): {
     }
   })
   return { documents, events: {}, nextSeq: documents.length + 1 }
+}
+
+// ─── Sample VMS documents (US 20372) ──────────────────────────────────────
+// Tutors, Friends First Mentors and Friends First Mentees own documents by
+// their own Constituent ID. Names, types and folders come from the VMS
+// catalog (data/vmsDocumentCatalog.ts); the mapping has no renewal rule, so
+// none of these has an Expiration Date. Same sample-metadata rules as above
+// (no file bytes). Ids use their own prefix so they never collide with
+// DOC-nnnnnn ids, and they are added to saved data too (withVmsSamples in
+// youthDocumentStore.load), so they show without clearing browser storage.
+//
+// Owners: Tutors Renata Alvarez (9701) and Marcus Lindqvist (9702); Mentors
+// Amanda Brown (15) and Jennifer Moore (21); Mentees Aiden Torres (91101,
+// MT-101, Community-Based) and Brianna Wells (91102, MT-102, Work-Based).
+
+const VMS_SAMPLES: ReadonlyArray<
+  readonly [ownerId: string, documentName: string, executedDaysAgo: number]
+> = [
+  // Tutor: Renata Alvarez, onboarding complete
+  ["9701", "Virtual PGC Certificate", 70],
+  ["9701", "DCFS Training Certificate", 64],
+  ["9701", "Client Confidentiality Agreement", 72],
+  ["9701", "Code of Ethics", 72],
+  ["9701", "Publicity Release", 72],
+  // Tutor: Marcus Lindqvist, onboarding in progress
+  ["9702", "Code of Ethics", 9],
+  ["9702", "Virtual PGC Certificate", 4],
+  // Friends First Mentor: Amanda Brown
+  ["15", "Driver’s License/State ID", 130],
+  ["15", "Fingerprint Receipt", 128],
+  ["15", "Proof of Auto Insurance", 126],
+  ["15", "Virtual PGC Certificate", 118],
+  ["15", "DCFS Training Certificate", 112],
+  ["15", "Waiver for Psychological Screening Feedback", 125],
+  ["15", "Mentor Consent to Background and Driving Check", 130],
+  ["15", "Mentor's Agreement to Uphold Client Confidentiality", 125],
+  ["15", "Mentor's Rights & Grievances", 125],
+  ["15", "Mentor Contract - Community Based", 100],
+  // Friends First Mentor: Jennifer Moore (Pending)
+  ["21", "Driver’s License/State ID", 14],
+  ["21", "Fingerprint Receipt", 11],
+  ["21", "Mentor Public Transit Agreement", 6],
+  // Friends First Mentee: Aiden Torres (Community-Based)
+  ["91101", "Guardian Photo ID", 90],
+  ["91101", "Mentee Birth Certificate", 90],
+  ["91101", "Verification of Legal Guardianship", 90],
+  ["91101", "Mentee Profile", 85],
+  ["91101", "Client Rights Informed Consent", 88],
+  ["91101", "Emergency Medical Consent", 88],
+  ["91101", "Activity Release", 88],
+  ["91101", "Publicity Release", 88],
+  ["91101", "Authorization for the Release of Information - (CB)", 88],
+  // Friends First Mentee: Brianna Wells (Work-Based)
+  ["91102", "Mentee Birth Certificate", 40],
+  ["91102", "Emergency Medical Consent", 38],
+  ["91102", "Mentee Virtual Contract", 35],
+  ["91102", "Mentee Phone Policy Form", 35],
+  ["91102", "Authorization for the Release of Information - Mentor (WB)", 30],
+]
+
+/** Id prefix of the sample VMS documents. */
+export const VMS_SAMPLE_ID_PREFIX = "DOC-VMS-"
+
+export function seedVmsDocuments(today: Date = new Date()): YouthDocument[] {
+  const catalog = vmsCatalogEntries()
+  return VMS_SAMPLES.flatMap(([ownerId, name, daysAgo], index) => {
+    const entry = catalog.find((e) => e.documentName === name)
+    if (!entry) return []
+    const executed = daysFrom(today, -daysAgo)
+    const filed = daysFrom(executed, 2) > today ? today : daysFrom(executed, 2)
+    const id = `${VMS_SAMPLE_ID_PREFIX}${String(index + 1).padStart(4, "0")}`
+    const stamp = `${iso(filed)}T15:00:00.000Z`
+    const doc: YouthDocument = {
+      id,
+      youthId: ownerId,
+      admissionId: null,
+      catalogEntryId: entry.id,
+      documentType: entry.documentType,
+      documentName: entry.documentName,
+      baseFolder: entry.folder,
+      effectiveFolder: entry.folder,
+      restricted: false,
+      dateFiled: iso(filed),
+      dateExecuted: iso(executed),
+      expirationDate: null,
+      renewalStatus: "unknown",
+      descriptor: "",
+      file: {
+        name: `${entry.documentName.replace(/[\/:*?"<>|]/g, "-")}.pdf`,
+        mediaType: "application/pdf",
+        sizeBytes: 0,
+        storageRef: `sample-${id}`,
+      },
+      salesforceDocumentRecordId: null,
+      salesforceFileVersionId: null,
+      laserficheEntryId: null,
+      sourceSystem: "prototype",
+      syncState: "local-only",
+      externalEventKey: null,
+      createdBy: "Sample data",
+      createdAt: stamp,
+      lastModifiedBy: "Sample data",
+      lastModifiedAt: stamp,
+    }
+    return [doc]
+  })
 }

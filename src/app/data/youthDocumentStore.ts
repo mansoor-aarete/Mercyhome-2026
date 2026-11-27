@@ -7,7 +7,7 @@ import {
   youthScope,
 } from "../lib/youthDocumentOwner"
 import { todayIso } from "./mockProgramsData"
-import { seedYouthDocuments } from "./youthDocumentSeed"
+import { seedVmsDocuments, seedYouthDocuments } from "./youthDocumentSeed"
 import {
   calculateExpiration,
   findCatalogEntry,
@@ -69,19 +69,28 @@ let state: Persisted = load()
 let version = 0
 const listeners = new Set<() => void>()
 
+/** Adds each sample VMS document (US 20372) not saved yet, so they show on
+ *  Tutor / Mentor / Mentee profiles even when document data already exists.
+ *  They have their own id prefix, so nothing saved is replaced. */
+function withVmsSamples(p: Persisted): Persisted {
+  const saved = new Set(p.documents.map((d) => d.id))
+  const missing = seedVmsDocuments().filter((d) => !saved.has(d.id))
+  return missing.length ? { ...p, documents: [...p.documents, ...missing] } : p
+}
+
 function load(): Persisted {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     // Never saved → start from the sample consents (US 18533).
-    if (raw === null) return seedYouthDocuments()
+    if (raw === null) return withVmsSamples(seedYouthDocuments())
     if (raw) {
       const p = JSON.parse(raw) as Persisted
       if (Array.isArray(p.documents))
-        return {
+        return withVmsSamples({
           documents: p.documents,
           events: p.events ?? {},
           nextSeq: p.nextSeq ?? p.documents.length + 1,
-        }
+        })
     }
   } catch {
     // No/invalid storage — start empty.

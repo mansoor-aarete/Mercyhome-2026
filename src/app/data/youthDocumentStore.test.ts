@@ -41,6 +41,7 @@ import {
   VMS_CATALOG_ID_PREFIX,
   VMS_DOCUMENT_ROWS,
 } from "./vmsDocumentCatalog";
+import { seedVmsDocuments, VMS_SAMPLE_ID_PREFIX } from "./youthDocumentSeed";
 
 // FIXTURE-LEVEL TESTS. The catalog, folders, renewal rules and access
 // personas below are synthetic (data/demo). These tests prove the
@@ -1110,6 +1111,33 @@ describe("VMS documents (US 20372)", () => {
       ok: false,
       reason: "not-found",
     });
+  });
+
+  it("sample VMS documents use VMS catalog entries that apply to their owner", () => {
+    const role: Record<string, string> = {
+      "9701": "Tutor",
+      "9702": "Tutor",
+      "15": "Mentor",
+      "21": "Mentor",
+      "91101": "Mentee",
+      "91102": "Mentee",
+    };
+    const docs = seedVmsDocuments(new Date(2026, 10, 27));
+    // Every sample row resolves (an unknown name would be dropped).
+    expect(docs).toHaveLength(34);
+    expect(new Set(docs.map((d) => d.id)).size).toBe(docs.length);
+    for (const d of docs) {
+      expect(d.id.startsWith(VMS_SAMPLE_ID_PREFIX)).toBe(true);
+      const e = vms().find((x) => x.id === d.catalogEntryId);
+      expect(e, d.documentName).toBeDefined();
+      expect(e!.appliesTo, d.documentName).toContain(role[d.youthId]);
+      expect(d).toMatchObject({
+        documentType: e!.documentType,
+        documentName: e!.documentName,
+        effectiveFolder: e!.folder,
+        expirationDate: null,
+      });
+    }
   });
 
   it("a non-VMS adult constituent still cannot own documents", async () => {
