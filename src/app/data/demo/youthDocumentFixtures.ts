@@ -22,6 +22,7 @@ import type {
   DocumentCapability,
 } from "../youthDocumentTypes";
 import { ADMISSIONS_CHECKLIST_SECTIONS } from "../admissionsDocumentChecklistCatalog";
+import { vmsCatalogEntries } from "../vmsDocumentCatalog";
 
 export const DEMO_RESTRICTED_FOLDER = "Demo Restricted Folder";
 
@@ -86,6 +87,9 @@ const DEMO_CATALOG_ENTRIES_WITH_DUPLICATES: CatalogEntry[] = [
       renewal: { kind: "unknown" } as const,
     })),
   ),
+  // US 20372: VMS (Tutor, Friends First Mentor / Mentee) rows from the
+  // Tutor and Mentor Document Mapping, ids `us20372-<slug>`.
+  ...vmsCatalogEntries(),
   {
     id: "demo-consent-annual",
     documentType: "Consent/Agreement",

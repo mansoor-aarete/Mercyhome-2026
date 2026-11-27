@@ -20,6 +20,8 @@ export const DOCUMENT_TYPES = [
   "Miscellaneous",
   "Release of Information",
   "Test/Assessment",
+  // US 20372: VMS (Tutor / Friends First Mentor) training certificates.
+  "Training",
   "Treatment Planning",
 ] as const;
 
@@ -64,6 +66,15 @@ export interface CatalogEntry {
   /** Mapped base folder. */
   folder: string;
   renewal: RenewalRule;
+  // Optional VMS mapping info (US 20372, Tutor and Mentor Document
+  // Mapping). Absent on every other entry.
+  /** Programs the document belongs to, e.g. "Tutoring". */
+  programs?: string[];
+  /** Constituents it applies to: "Tutor" | "Mentor" | "Mentee". */
+  appliesTo?: string[];
+  requiresSignature?: boolean;
+  /** Blank form (template) link, when the sheet gives one. */
+  templateUrl?: string;
 }
 
 export type CatalogState =

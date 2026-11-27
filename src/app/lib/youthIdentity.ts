@@ -12,7 +12,11 @@
 // L-DEMO-20093 → Constituent 1. The production Admissions-to-Constituent
 // relationship is still to be confirmed.
 
-import { CONSTITUENTS } from "../data/mockConstituents";
+import {
+  CONSTITUENTS,
+  hasRole,
+  type Constituent,
+} from "../data/mockConstituents";
 import { ALL_LEADS } from "../data/mockLeadsData";
 
 export interface YouthRef {
@@ -51,6 +55,32 @@ export function resolveYouthConstituent(
       x.role === "Youth",
   );
   return c ? { id: String(c.id), name: c.name } : null;
+}
+
+/**
+ * US 20372: roles whose OWN Constituent ID may own documents in the central
+ * Documents area (VMS onboarding documents). Friends First Mentees are the
+ * constituent records created for a mentee (they carry `ffMenteeId`).
+ */
+export const VMS_DOCUMENT_OWNER_ROLES = [
+  "Tutor",
+  "Friends First Mentor",
+  "Friends First Mentee",
+] as const satisfies readonly Constituent["role"][];
+
+/**
+ * Owner check for VMS documents: an Individual constituent holding one of
+ * VMS_DOCUMENT_OWNER_ROLES. Separate from resolveYouthConstituent, which
+ * every Youth-only feature keeps using unchanged.
+ */
+export function resolveVmsDocumentOwner(id: string): YouthRef | null {
+  if (!/^\d+$/.test(id)) return null;
+  const c = CONSTITUENTS.find(
+    (x) => x.id === Number(id) && x.type === "Individual",
+  );
+  return c && VMS_DOCUMENT_OWNER_ROLES.some((r) => hasRole(c, r))
+    ? { id: String(c.id), name: c.name }
+    : null;
 }
 // ─── Full Profile links from Projections & Waitlist quick edit (US 17573) ──
 // Admissions candidate ids are Admissions case (lead) ids; enrollment ids

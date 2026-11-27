@@ -51,6 +51,10 @@ import {
 //
 // Every successful upload creates its OWN record: nothing upserts by Youth +
 // Document Type or Name.
+//
+// Document Retention is NOT built here (prototype): see US 20372 retention
+// rules (90/180-day soft/hard delete, 10-year purge, External Transition
+// Summaries kept forever) — server-side jobs for the backend.
 
 const STORAGE_KEY = "mh.youthDocuments.v1"
 

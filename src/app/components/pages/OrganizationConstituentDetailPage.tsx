@@ -66,6 +66,9 @@ import { ConstituentContactView } from "../admissions/ConstituentContactView";
 import { LeadDetailCredentialsTab } from "../admissions/LeadDetailCredentialsTab";
 import { LeadDetailSpecialtyTab } from "../admissions/LeadDetailSpecialtyTab";
 import { DocumentsSection } from "../admissions/DocumentsSection";
+import { YouthDocumentsArea } from "../admissions/youth-documents/YouthDocumentsArea";
+import { resolveVmsDocumentOwner } from "../../lib/youthIdentity";
+import { youthScope } from "../../lib/youthDocumentOwner";
 import { CPIEligibilitySection } from "../admissions/CPIEligibilitySection";
 import {
   ActivityTimeline,
@@ -5570,9 +5573,18 @@ export function OrganizationConstituentDetailPage({
   const isInstructor =
     isIndividual && constituent.role === "Instructor";
   const hasOwnedRecords = isContractor || isInstructor;
-  const baseGeneralTabs = hasOwnedRecords
-    ? GENERAL_TABS_WITH_DOCUMENTS
-    : GENERAL_TABS;
+  // US 20372: Tutors, Friends First Mentors and Friends First Mentees get
+  // the central Documents area (US 20147) for their VMS documents, owned by
+  // their own Constituent ID. null for every other profile.
+  const vmsDocumentScope =
+    isIndividual && resolveVmsDocumentOwner(String(constituent.id))
+      ? youthScope(String(constituent.id))
+      : null;
+  // Mentees already reach Documents through the Community Care Member tabs.
+  const baseGeneralTabs =
+    hasOwnedRecords || (!!vmsDocumentScope && !isCommunityCareMember)
+      ? GENERAL_TABS_WITH_DOCUMENTS
+      : GENERAL_TABS;
   const generalTabs = passEnabled
     ? [
         ...baseGeneralTabs,
@@ -6328,7 +6340,16 @@ export function OrganizationConstituentDetailPage({
                   constituentId={constituent.id}
                 />
               )}
-              {activeTab === "documents" && documentsOwner && (
+              {activeTab === "documents" && vmsDocumentScope && (
+                <YouthDocumentsArea
+                  key={constituent.id}
+                  scope={vmsDocumentScope}
+                  youthName={constituent.name}
+                />
+              )}
+              {activeTab === "documents" &&
+                !vmsDocumentScope &&
+                documentsOwner && (
                 <DocumentsSection
                   ownerId={documentsOwner.id}
                   ownerName={documentsOwner.name}

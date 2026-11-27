@@ -63,6 +63,8 @@ import {
   type DocumentOwnerScope,
   type YouthDocument,
 } from "../../../data/youthDocumentTypes"
+import { isVmsCatalogEntry } from "../../../data/vmsDocumentCatalog"
+import { VmsDocumentInfoFields } from "./YouthDocumentRecordDialog"
 
 // Upload Document / Edit Document modal (US 20147). One form, two modes.
 //
@@ -532,6 +534,14 @@ export function YouthDocumentFormDialog({
                       {errors.documentName}
                     </FieldError>
                   </div>
+
+                  {/* US 20372: read-only VMS mapping info for the chosen
+                      Type + Name (same label/value rows as the View modal). */}
+                  {isVmsCatalogEntry(entry) && (
+                    <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:col-span-2 sm:grid-cols-2">
+                      <VmsDocumentInfoFields entry={entry} />
+                    </dl>
+                  )}
 
                   <div>
                     <FieldLabel htmlFor={ids.folder}>Folder</FieldLabel>

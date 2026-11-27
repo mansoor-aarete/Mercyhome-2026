@@ -11,11 +11,14 @@ import {
   DialogTitle,
 } from "../../ui/dialog";
 import { isoToMdy } from "../../../lib/dateFormat";
+import { findCatalogEntry } from "../../../data/youthDocumentCatalog";
+import { isVmsCatalogEntry } from "../../../data/vmsDocumentCatalog";
 import {
   canEditRecord,
   currentDocumentAccess,
 } from "../../../data/youthDocumentAccess";
 import type {
+  CatalogEntry,
   DocumentOwnerScope,
   YouthDocument,
 } from "../../../data/youthDocumentTypes";
@@ -72,6 +75,42 @@ function Section({
         </dl>
       )}
     </section>
+  );
+}
+
+/**
+ * US 20372: the VMS mapping info of a catalog entry as read-only label/value
+ * rows (Program, Applies To, Requires Signature, Blank Form). Rendered
+ * inside a <dl>; nothing for a non-VMS entry. Shared with the Upload
+ * Document modal.
+ */
+export function VmsDocumentInfoFields({
+  entry,
+}: {
+  entry: CatalogEntry | null | undefined;
+}) {
+  if (!isVmsCatalogEntry(entry)) return null;
+  return (
+    <>
+      <Field label="Program">{(entry.programs ?? []).join(", ")}</Field>
+      <Field label="Applies To">{(entry.appliesTo ?? []).join(", ")}</Field>
+      <Field label="Requires Signature">
+        {entry.requiresSignature ? "Yes" : "No"}
+      </Field>
+      {entry.templateUrl && (
+        <Field label="Blank Form">
+          <Button variant="link-info" size="inline" asChild>
+            <a
+              href={entry.templateUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open blank form
+            </a>
+          </Button>
+        </Field>
+      )}
+    </>
   );
 }
 
@@ -146,6 +185,10 @@ export function YouthDocumentRecordDialog({
                       youthName
                     )}
                   </Field>
+                  {/* US 20372: VMS mapping info. */}
+                  <VmsDocumentInfoFields
+                    entry={findCatalogEntry(doc.catalogEntryId)}
+                  />
                 </Section>
 
                 <Section

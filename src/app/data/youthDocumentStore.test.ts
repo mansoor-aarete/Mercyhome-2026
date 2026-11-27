@@ -36,6 +36,11 @@ import {
   TEST_ACCESS_READ_ONLY,
   TEST_ACCESS_RESTRICTED_ALL,
 } from "./demo/youthDocumentFixtures";
+import {
+  isVmsCatalogEntry,
+  VMS_CATALOG_ID_PREFIX,
+  VMS_DOCUMENT_ROWS,
+} from "./vmsDocumentCatalog";
 
 // FIXTURE-LEVEL TESTS. The catalog, folders, renewal rules and access
 // personas below are synthetic (data/demo). These tests prove the
@@ -1045,5 +1050,71 @@ describe("demo catalog coverage (synthetic fixtures)", () => {
     if (!unk.ok) throw new Error("expected ok");
     expect(unk.value.expirationDate).toBeNull();
     expect(unk.value.renewalStatus).toBe("unknown");
+  });
+});
+describe("VMS documents (US 20372)", () => {
+  const vms = () =>
+    DEMO_CATALOG_ENTRIES.filter((e) => e.id.startsWith(VMS_CATALOG_ID_PREFIX));
+  const TUTOR = "9701"; // Renata Alvarez (Tutor)
+
+  it('"Training" is a Document Type', () => {
+    expect(DOCUMENT_TYPES as readonly string[]).toContain("Training");
+  });
+
+  it("the demo catalog has all 30 unique VMS entries (31 rows, Publicity Release merged)", () => {
+    expect(VMS_DOCUMENT_ROWS).toHaveLength(31);
+    expect(vms()).toHaveLength(30);
+    for (const r of VMS_DOCUMENT_ROWS) {
+      const e = DEMO_CATALOG_ENTRIES.find(
+        (x) => x.documentType === r.documentType && x.documentName === r.documentName,
+      );
+      expect(e, r.documentName).toBeDefined();
+      expect(isVmsCatalogEntry(e), r.documentName).toBe(true);
+      expect(e!.folder, r.documentName).toBe(r.folder);
+      expect(e!.requiresSignature, r.documentName).toBe(r.requiresSignature);
+      expect(e!.templateUrl, r.documentName).toBe(r.templateUrl);
+      expect(e!.renewal, r.documentName).toEqual({ kind: "unknown" });
+    }
+    const pr = vms().filter((e) => e.documentName === "Publicity Release");
+    expect(pr).toHaveLength(1);
+    expect(pr[0]).toMatchObject({
+      documentType: "Consent/Agreement",
+      folder: "Consent Forms",
+      programs: ["Tutoring", "Friends First Mentoring"],
+      appliesTo: ["Tutor", "Mentee"],
+      requiresSignature: true,
+    });
+    expect(vms().filter((e) => e.templateUrl)).toHaveLength(6);
+    expect(namesForType("Training").map((e) => e.documentName)).toEqual([
+      "Virtual PGC Certificate",
+      "DCFS Training Certificate",
+    ]);
+  });
+
+  it("a Tutor uploads a VMS document under the mapped folder, isolated from other owners", async () => {
+    const r = await createYouthDocument(
+      input({
+        youthId: TUTOR,
+        documentType: "Training",
+        documentName: "DCFS Training Certificate",
+      }),
+    );
+    if (!r.ok) throw new Error("expected ok");
+    expect(r.value.youthId).toBe(TUTOR);
+    expect(r.value.effectiveFolder).toBe("Training");
+    expect(r.value.catalogEntryId).toBe(`${VMS_CATALOG_ID_PREFIX}dcfs-training-certificate`);
+    await createYouthDocument(input());
+    expect(listYouthDocuments(TUTOR).map((d) => d.id)).toEqual([r.value.id]);
+    expect(listYouthDocuments(Y1).map((d) => d.id)).not.toContain(r.value.id);
+    expect(resolveYouthDocument(r.value.id, { youthId: Y1 })).toMatchObject({
+      ok: false,
+      reason: "not-found",
+    });
+  });
+
+  it("a non-VMS adult constituent still cannot own documents", async () => {
+    // 3 = Sarah Chen, External Constituent
+    const r = await createYouthDocument(input({ youthId: "3" }));
+    expect(r.ok).toBe(false);
   });
 });

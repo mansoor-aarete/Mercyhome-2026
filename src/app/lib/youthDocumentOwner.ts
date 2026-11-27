@@ -5,6 +5,9 @@
 // place that turns profiles into owners, and it validates every owner against
 // the authoritative application records:
 //   - Youth: CONSTITUENTS (Individual + Youth role), via resolveYouthConstituent;
+//     US 20372: also a VMS constituent (Tutor / Friends First Mentor / Mentee)
+//     owning its own documents, via resolveVmsDocumentOwner — such an owner
+//     never has Admissions records in its scope;
 //   - Admissions: ALL_LEADS (the record must exist).
 //
 // Links come ONLY from the existing mechanism: an Admissions record's explicit
@@ -17,7 +20,11 @@ import type {
   DocumentOwner,
   DocumentOwnerScope,
 } from "../data/youthDocumentTypes";
-import { resolveYouthConstituent } from "./youthIdentity";
+import {
+  resolveVmsDocumentOwner,
+  resolveYouthConstituent,
+  type YouthRef,
+} from "./youthIdentity";
 
 const youthOwner = (id: string): DocumentOwner => ({
   kind: "youth",
@@ -31,11 +38,16 @@ const admissionOwner = (id: string): DocumentOwner => ({
 const findAdmission = (id: string) =>
   ALL_LEADS.find((l) => l.id === id) ?? null;
 
+/** A Constituent-ID owner: a verified Youth, or (US 20372) a VMS
+ *  constituent owning its own documents. */
+const findConstituentOwner = (id: string): YouthRef | null =>
+  resolveYouthConstituent(id) ?? resolveVmsDocumentOwner(id);
+
 /** Is this owner a real record of its own kind? */
 export function verifyOwner(owner: DocumentOwner): boolean {
   if (!owner || !owner.id) return false;
   return owner.kind === "youth"
-    ? resolveYouthConstituent(owner.id) !== null
+    ? findConstituentOwner(owner.id) !== null
     : findAdmission(owner.id) !== null;
 }
 
@@ -57,19 +69,20 @@ function admissionsLinkedTo(youthId: string): string[] {
   ).map((l) => l.id);
 }
 
-/** Scope for a verified Youth Constituent (null if not verified). */
+/** Scope for a verified Youth Constituent, or a VMS constituent's own
+ *  documents (US 20372); null if neither verifies. */
 export function youthScope(
   youthId: string,
 ): DocumentOwnerScope | null {
-  if (!youthId || !resolveYouthConstituent(youthId))
-    return null;
+  if (!youthId || !findConstituentOwner(youthId)) return null;
   const primary = youthOwner(youthId);
+  // Admissions records link only to a Youth, never to a VMS owner.
+  const linked = resolveYouthConstituent(youthId)
+    ? admissionsLinkedTo(youthId)
+    : [];
   return {
     primary,
-    owners: [
-      primary,
-      ...admissionsLinkedTo(youthId).map(admissionOwner),
-    ],
+    owners: [primary, ...linked.map(admissionOwner)],
   };
 }
 
@@ -118,8 +131,6 @@ export function scopeDisplayName(
   scope: DocumentOwnerScope,
 ): string {
   if (scope.primary.kind === "youth")
-    return (
-      resolveYouthConstituent(scope.primary.id)?.name ?? ""
-    );
+    return findConstituentOwner(scope.primary.id)?.name ?? "";
   return findAdmission(scope.primary.id)?.name ?? "";
 }

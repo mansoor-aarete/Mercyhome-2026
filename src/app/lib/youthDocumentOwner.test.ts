@@ -7,6 +7,15 @@ import {
   verifyOwner,
   youthScope,
 } from "./youthDocumentOwner";
+import {
+  resolveVmsDocumentOwner,
+  resolveYouthConstituent,
+  VMS_DOCUMENT_OWNER_ROLES,
+} from "./youthIdentity";
+import {
+  CONSTITUENTS,
+  type Constituent,
+} from "../data/mockConstituents";
 
 const lead = (id: string) =>
   ALL_LEADS.find((l) => l.id === id)!;
@@ -136,5 +145,69 @@ describe("scopes and explicit links", () => {
         ],
       }),
     ).toBe(false);
+  });
+});
+describe("VMS document owners (US 20372)", () => {
+  it("names the allowed roles in one constant", () => {
+    expect([...VMS_DOCUMENT_OWNER_ROLES]).toEqual([
+      "Tutor",
+      "Friends First Mentor",
+      "Friends First Mentee",
+    ]);
+  });
+
+  it("accepts a Tutor and a Friends First Mentor by their own Constituent ID", () => {
+    // 9701 = Renata Alvarez (Tutor), 15 = Amanda Brown (Friends First Mentor)
+    expect(verifyOwner({ kind: "youth", id: "9701" })).toBe(true);
+    expect(verifyOwner({ kind: "youth", id: "15" })).toBe(true);
+    expect(youthScope("9701")).toEqual({
+      primary: { kind: "youth", id: "9701" },
+      owners: [{ kind: "youth", id: "9701" }],
+    });
+    expect(scopeIsValid(youthScope("15"))).toBe(true);
+  });
+
+  it("accepts a Friends First Mentee constituent", () => {
+    const mentee: Constituent = {
+      id: 987654,
+      name: "Test Mentee",
+      type: "Individual",
+      role: "Friends First Mentee",
+      additionalRoles: ["Community Care Member"],
+      status: "Active",
+      program: "Friends First",
+      lastUpdated: "2026-11-27",
+      ffMenteeId: "FFM-TEST",
+    };
+    CONSTITUENTS.push(mentee);
+    try {
+      expect(verifyOwner({ kind: "youth", id: "987654" })).toBe(true);
+      expect(youthScope("987654")?.owners).toEqual([
+        { kind: "youth", id: "987654" },
+      ]);
+    } finally {
+      CONSTITUENTS.splice(CONSTITUENTS.indexOf(mentee), 1);
+    }
+  });
+
+  it("still rejects a non-VMS adult constituent and keeps Youth-only checks unchanged", () => {
+    // 3 = Sarah Chen, External Constituent
+    expect(verifyOwner({ kind: "youth", id: "3" })).toBe(false);
+    expect(youthScope("3")).toBeNull();
+    expect(resolveYouthConstituent("9701")).toBeNull();
+    expect(resolveVmsDocumentOwner("1")).toBeNull();
+  });
+
+  it("never pulls Admissions records into a VMS owner's scope; owners stay isolated", () => {
+    lead("L-001").youthConstituentId = 9701;
+    expect(youthScope("9701")!.owners).toEqual([
+      { kind: "youth", id: "9701" },
+    ]);
+    // The Admissions record is not linked to a Youth, so it keeps its own scope.
+    expect(admissionScope("L-001")!.owners).toEqual([
+      { kind: "admission", id: "L-001" },
+    ]);
+    expect(scopeKey(youthScope("9701"))).not.toBe(scopeKey(youthScope("15")));
+    expect(scopeKey(youthScope("9701"))).not.toBe(scopeKey(youthScope("1")));
   });
 });
