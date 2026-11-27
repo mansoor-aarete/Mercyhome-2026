@@ -18,7 +18,6 @@ import {
   currentDocumentAccess,
 } from "../../../data/youthDocumentAccess";
 import type {
-  CatalogEntry,
   DocumentOwnerScope,
   YouthDocument,
 } from "../../../data/youthDocumentTypes";
@@ -78,42 +77,6 @@ function Section({
   );
 }
 
-/**
- * US 20372: the VMS mapping info of a catalog entry as read-only label/value
- * rows (Program, Applies To, Requires Signature, Blank Form). Rendered
- * inside a <dl>; nothing for a non-VMS entry. Shared with the Upload
- * Document modal.
- */
-export function VmsDocumentInfoFields({
-  entry,
-}: {
-  entry: CatalogEntry | null | undefined;
-}) {
-  if (!isVmsCatalogEntry(entry)) return null;
-  return (
-    <>
-      <Field label="Program">{(entry.programs ?? []).join(", ")}</Field>
-      <Field label="Applies To">{(entry.appliesTo ?? []).join(", ")}</Field>
-      <Field label="Requires Signature">
-        {entry.requiresSignature ? "Yes" : "No"}
-      </Field>
-      {entry.templateUrl && (
-        <Field label="Blank Form">
-          <Button variant="link-info" size="inline" asChild>
-            <a
-              href={entry.templateUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Open blank form
-            </a>
-          </Button>
-        </Field>
-      )}
-    </>
-  );
-}
-
 /** Audit timestamp → MM/DD/YYYY h:mm AM/PM in the user's local time. */
 export function formatAuditTimestamp(iso: string): string {
   const d = new Date(iso);
@@ -153,6 +116,9 @@ export function YouthDocumentRecordDialog({
   // Edit is offered only when the current access allows it.
   const editable =
     !!doc && canEditRecord(currentDocumentAccess(), doc.restricted);
+  // US 20372: VMS mapping info for a VMS catalog entry (null otherwise).
+  const vmsEntry = doc ? findCatalogEntry(doc.catalogEntryId) : null;
+  const vms = isVmsCatalogEntry(vmsEntry) ? vmsEntry : null;
 
   return (
     <>
@@ -185,10 +151,6 @@ export function YouthDocumentRecordDialog({
                       youthName
                     )}
                   </Field>
-                  {/* US 20372: VMS mapping info. */}
-                  <VmsDocumentInfoFields
-                    entry={findCatalogEntry(doc.catalogEntryId)}
-                  />
                 </Section>
 
                 <Section
@@ -196,6 +158,32 @@ export function YouthDocumentRecordDialog({
                   secondary={
                     <>
                       <Field label="Folder">{doc.effectiveFolder}</Field>
+                      {vms && (
+                        <>
+                          <Field label="Program">
+                            {(vms.programs ?? []).join(", ")}
+                          </Field>
+                          <Field label="Applies To">
+                            {(vms.appliesTo ?? []).join(", ")}
+                          </Field>
+                          <Field label="Requires Signature">
+                            {vms.requiresSignature ? "Yes" : "No"}
+                          </Field>
+                          {vms.templateUrl && (
+                            <Field label="Blank Form">
+                              <Button variant="link-info" size="inline" asChild>
+                                <a
+                                  href={vms.templateUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                >
+                                  Open blank form
+                                </a>
+                              </Button>
+                            </Field>
+                          )}
+                        </>
+                      )}
                       <Field label="Document Restricted">
                         {doc.restricted ? (
                           <span className="inline-flex items-center gap-1">

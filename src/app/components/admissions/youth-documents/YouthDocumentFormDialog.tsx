@@ -64,7 +64,6 @@ import {
   type YouthDocument,
 } from "../../../data/youthDocumentTypes"
 import { isVmsCatalogEntry } from "../../../data/vmsDocumentCatalog"
-import { VmsDocumentInfoFields } from "./YouthDocumentRecordDialog"
 
 // Upload Document / Edit Document modal (US 20147). One form, two modes.
 //
@@ -387,6 +386,10 @@ export function YouthDocumentFormDialog({
     type: `${base}-type`,
     name: `${base}-name`,
     folder: `${base}-folder`,
+    program: `${base}-program`,
+    appliesTo: `${base}-applies-to`,
+    signature: `${base}-signature`,
+    blankForm: `${base}-blank-form`,
     restricted: `${base}-restricted`,
     file: `${base}-file`,
     filed: `${base}-filed`,
@@ -535,14 +538,6 @@ export function YouthDocumentFormDialog({
                     </FieldError>
                   </div>
 
-                  {/* US 20372: read-only VMS mapping info for the chosen
-                      Type + Name (same label/value rows as the View modal). */}
-                  {isVmsCatalogEntry(entry) && (
-                    <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:col-span-2 sm:grid-cols-2">
-                      <VmsDocumentInfoFields entry={entry} />
-                    </dl>
-                  )}
-
                   <div>
                     <FieldLabel htmlFor={ids.folder}>Folder</FieldLabel>
                     <Input
@@ -579,6 +574,60 @@ export function YouthDocumentFormDialog({
                       {errors.restricted}
                     </FieldError>
                   </div>
+
+                  {/* US 20372: read-only VMS mapping info for the chosen
+                      Type + Name, as read-only fields like Folder. */}
+                  {isVmsCatalogEntry(entry) && (
+                    <>
+                      <div>
+                        <FieldLabel htmlFor={ids.program}>Program</FieldLabel>
+                        <Input
+                          id={ids.program}
+                          readOnly
+                          value={(entry.programs ?? []).join(", ")}
+                        />
+                      </div>
+                      <div>
+                        <FieldLabel htmlFor={ids.appliesTo}>
+                          Applies To
+                        </FieldLabel>
+                        <Input
+                          id={ids.appliesTo}
+                          readOnly
+                          value={(entry.appliesTo ?? []).join(", ")}
+                        />
+                      </div>
+                      <div>
+                        <FieldLabel htmlFor={ids.signature}>
+                          Requires Signature
+                        </FieldLabel>
+                        <Input
+                          id={ids.signature}
+                          readOnly
+                          value={entry.requiresSignature ? "Yes" : "No"}
+                        />
+                      </div>
+                      {entry.templateUrl && (
+                        <div>
+                          <FieldLabel id={ids.blankForm}>Blank Form</FieldLabel>
+                          <Button
+                            variant="link-info"
+                            size="inline"
+                            asChild
+                          >
+                            <a
+                              href={entry.templateUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-describedby={ids.blankForm}
+                            >
+                              Open blank form
+                            </a>
+                          </Button>
+                        </div>
+                      )}
+                    </>
+                  )}
 
                   <div className="min-w-0 sm:col-span-2">
                     <FieldLabel htmlFor={ids.file} required={mode === "create"}>

@@ -68,7 +68,11 @@ import { LeadDetailSpecialtyTab } from "../admissions/LeadDetailSpecialtyTab";
 import { DocumentsSection } from "../admissions/DocumentsSection";
 import { YouthDocumentsArea } from "../admissions/youth-documents/YouthDocumentsArea";
 import { resolveVmsDocumentOwner } from "../../lib/youthIdentity";
-import { youthScope } from "../../lib/youthDocumentOwner";
+import {
+  scopeDisplayName,
+  scopeKey,
+  youthScope,
+} from "../../lib/youthDocumentOwner";
 import { CPIEligibilitySection } from "../admissions/CPIEligibilitySection";
 import {
   ActivityTimeline,
@@ -6341,11 +6345,27 @@ export function OrganizationConstituentDetailPage({
                 />
               )}
               {activeTab === "documents" && vmsDocumentScope && (
-                <YouthDocumentsArea
-                  key={constituent.id}
-                  scope={vmsDocumentScope}
-                  youthName={constituent.name}
-                />
+                // Same card as Relationships / Connections; inner spacing
+                // as the youth profile's Overview → Documents.
+                <div
+                  className="overflow-hidden"
+                  style={{
+                    border:
+                      "1px solid var(--slds-g-color-border-base-1)",
+                    borderRadius:
+                      "var(--slds-c-card-radius-border)",
+                    backgroundColor:
+                      "var(--slds-g-color-background-base)",
+                  }}
+                >
+                  <div className="p-4 sm:p-6 w-full">
+                    <YouthDocumentsArea
+                      key={scopeKey(vmsDocumentScope)}
+                      scope={vmsDocumentScope}
+                      youthName={scopeDisplayName(vmsDocumentScope)}
+                    />
+                  </div>
+                </div>
               )}
               {activeTab === "documents" &&
                 !vmsDocumentScope &&
