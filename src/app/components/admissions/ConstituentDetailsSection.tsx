@@ -1,3 +1,10 @@
+import { roleOverrideDecision } from "../../data/constituentRoleOverrideStore";
+import {
+  requestsForYouth,
+  sortNewestFirst,
+  useReadmissionRequests,
+} from "../../data/readmissionRequestStore";
+import { READMISSION_REQUESTED_ROLE } from "../../lib/readmissions";
 import { useState } from "react";
 import { Checkbox } from "../ui/checkbox";
 import { Label } from "../ui/label";
@@ -371,6 +378,22 @@ export function ConstituentDetailsSection({
     ? latestTransitioningRoleEvent(constituentId, transitioningSnapshot)
     : undefined;
   const transitioningActive = transitioningEvent?.action === "Added";
+  // Readmission Requested (US 20445): added when a Re-Admittance Request is
+  // submitted with "Recommended: Yes". Read-only here, like Transitioning;
+  // the start date is the latest such request's Submitted On.
+  const readmissionRead = useReadmissionRequests();
+  const readmissionRoleActive =
+    !!constituentId &&
+    roleOverrideDecision(Number(constituentId), READMISSION_REQUESTED_ROLE) ===
+      true;
+  const readmissionRoleSince =
+    readmissionRoleActive && readmissionRead.status === "ok"
+      ? (sortNewestFirst(
+          requestsForYouth(readmissionRead.requests, constituentId).filter(
+            (r) => r.status !== "Draft" && r.status !== "Not Recommended",
+          ),
+        )[0]?.submittedOn ?? "-")
+      : "-";
   const [roleDialogOpen, setRoleDialogOpen] = useState(false);
   const [editingRole, setEditingRole] =
     useState<ConstituentRole | null>(null);
@@ -2466,7 +2489,7 @@ export function ConstituentDetailsSection({
           </button>
         </div>
         <div className="overflow-x-auto">
-          {roles.length > 0 || transitioningActive ? (
+          {roles.length > 0 || transitioningActive || readmissionRoleActive ? (
             <table className="w-full">
               <thead>
                 <tr
@@ -2622,6 +2645,30 @@ export function ConstituentDetailsSection({
                       formatMdy(transitioningEvent.at),
                       "-",
                       `Source: ${transitioningEvent.source}`,
+                      "",
+                    ].map((value, i) => (
+                      <td
+                        key={i}
+                        className="px-4 py-3 text-[13px]"
+                        style={{
+                          color:
+                            "var(--slds-g-color-text-default)",
+                          borderBottom:
+                            "1px solid var(--slds-g-color-border-base-1)",
+                        }}
+                      >
+                        {value}
+                      </td>
+                    ))}
+                  </tr>
+                )}
+                {readmissionRoleActive && (
+                  <tr key="readmission-requested">
+                    {[
+                      READMISSION_REQUESTED_ROLE,
+                      readmissionRoleSince,
+                      "-",
+                      "Source: Re-Admittance Request",
                       "",
                     ].map((value, i) => (
                       <td

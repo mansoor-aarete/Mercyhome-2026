@@ -6,6 +6,7 @@
  * SLDS tokens as LeadDetailView, but exposes only the relevant sections.
  */
 
+import { ProfileReadmissions } from "../admissions/ReadmissionRequestsTable";
 import { useState, useRef } from "react";
 import { useNavigate } from "react-router";
 import {
@@ -254,6 +255,8 @@ type NavTab =
   | "academics"
   // Constituent Pass (Youth / Community Care Member only)
   | "pass"
+  // General > Readmissions (US 20445, Community Care Member only)
+  | "readmissions"
   // Friends First mentor: the Mentor Application group (US 20269)
   | `mentor-app:${FFMentorRecordSectionId}`;
 
@@ -275,6 +278,8 @@ const COMMUNITY_CARE_MEMBER_TABS: { id: NavTab; label: string }[] = [
   { id: "connections", label: "Connections" },
   { id: "contactLog", label: "Contact Log" },
   { id: "documents", label: "Documents" },
+  // US 20445: the member's Re-Admittance Requests.
+  { id: "readmissions", label: "Readmissions" },
 ];
 
 const GENERAL_TABS: { id: NavTab; label: string }[] = [
@@ -6242,6 +6247,9 @@ export function OrganizationConstituentDetailPage({
                     ))}
                   </TabsList>
                 </Tabs>
+              )}
+              {activeTab === "readmissions" && isCommunityCareMember && (
+                <ProfileReadmissions youthId={String(constituent.id)} />
               )}
               {activeTab === "cpi" && isCommunityCareMember && (
                 <CPIEligibilitySection />

@@ -1101,7 +1101,10 @@ export function CommunityCareMyTasks() {
                                     {(() => {
                                         const sub = plDetailTask.subject.toLowerCase();
                                         let url = "", label = "";
-                                        if (plDetailTask.isSystem) {
+                                        if (plDetailTask.link) {
+                                            // US 20445: the task's own route (Re-Admittance Request).
+                                            url = plDetailTask.link; label = "Open Readmission Request";
+                                        } else if (plDetailTask.isSystem) {
                                             if (sub.includes("itp")) { url = "/itp-module"; label = "Open ITP Module"; }
                                             else if (sub.includes("contact log") || sub.includes("call back")) { url = "/contact-log"; label = "Open Contact Log"; }
                                             else if (sub.includes("medication") || sub.includes("med")) { url = "/medications"; label = "Open Medications"; }

@@ -118,6 +118,12 @@ import { RecommendationsSection } from "./RecommendationsSection";
 import { ConstituentDetailsSection } from "./ConstituentDetailsSection";
 import { CPIEligibilitySection } from "./CPIEligibilitySection";
 import { ProfileAdmissionsAttempts, ProfileProgramEnrollment } from "./ProfileProgramAndAdmissions";
+import { ProfileReadmissions } from "./ReadmissionRequestsTable";
+import {
+  requestsForYouth,
+  useReadmissionRequests,
+  visibleRequests,
+} from "../../data/readmissionRequestStore";
 import { TransitionPlanningPage } from "./TransitionPlanningPage";
 import { IndividualTreatmentPlanSection } from "../youth/IndividualTreatmentPlanSection";
 import { CommunityCareMemberProfileNav } from "./CommunityCareMemberProfileNav";
@@ -721,6 +727,19 @@ export function LeadDetailView({
             hasRole(profileConstituent, "Community Care Member")))));
   const showMemberExtras =
     useMemberProfileNav && (profileExtras ?? backLabel === "Constituents");
+  // US 20445: General > Readmissions — Community Care Members, and any youth
+  // with at least one Re-Admittance Request.
+  const readmissionRead = useReadmissionRequests();
+  const readmissionOwner = profileConstituent ?? memberConstituent;
+  const showReadmissions =
+    useMemberProfileNav &&
+    !!readmissionOwner &&
+    (hasRole(readmissionOwner, "Community Care Member") ||
+      (readmissionRead.status === "ok" &&
+        requestsForYouth(
+          visibleRequests(readmissionRead.requests),
+          String(readmissionOwner.id),
+        ).length > 0));
   // Admissions Pipeline category (Lead.status), US 20140. The saved category
   // comes from the shared store (baseline: the lead's own status); a chosen
   // change stays PENDING here until the Change Category dialog saves it.
@@ -11657,6 +11676,7 @@ Contact Information:
                   activeClinicalSection={activeClinicalSection}
                   setActiveClinicalSection={setActiveClinicalSection}
                   hasPass={constituentPassId !== undefined}
+                  showReadmissions={showReadmissions}
                 />
               )}
               {!useMemberProfileNav && (<>
@@ -12893,6 +12913,13 @@ Contact Information:
                 SUMMARY — Community Care Member + Youth profile menu */}
             {useMemberProfileNav && activeTab === "programEnrollment" && (
               <ProfileProgramEnrollment key={String(lead.id)} ownerId={String(lead.id)} />
+            )}
+            {/* GENERAL > READMISSIONS (US 20445) */}
+            {showReadmissions && activeTab === "readmissions" && readmissionOwner && (
+              <ProfileReadmissions
+                key={String(readmissionOwner.id)}
+                youthId={String(readmissionOwner.id)}
+              />
             )}
             {useMemberProfileNav && activeTab === "admissionsAttempt" && (
               <ProfileAdmissionsAttempts key={String(lead.id)} ownerId={String(lead.id)} />

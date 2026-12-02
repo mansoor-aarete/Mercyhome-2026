@@ -97,6 +97,14 @@ const NAV_ITEMS = [
     hasDropdown: false,
   },
   {
+    label: "Readmissions",
+    id: "CC Readmissions",
+    active: false,
+    disabled: false,
+    module: "community-care",
+    hasDropdown: false,
+  },
+  {
     label: "My Tasks",
     id: "CC My Tasks",
     active: false,

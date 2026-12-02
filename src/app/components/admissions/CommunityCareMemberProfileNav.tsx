@@ -41,8 +41,12 @@ export function CommunityCareMemberProfileNav({
   hasPass,
   ariaLabel = "Community Care Member sections",
   showReferrals = false,
+  showReadmissions = false,
 }: {
   ariaLabel?: string;
+  /** General > Readmissions (US 20445): Community Care Members and any
+   *  youth with at least one Re-Admittance Request. */
+  showReadmissions?: boolean;
   /** Treatment > Referrals (Constituents page only). */
   showReferrals?: boolean;
   activeTab: string;
@@ -111,7 +115,8 @@ export function CommunityCareMemberProfileNav({
       active:
         tab("overview") ||
         tab("programEnrollment") ||
-        tab("campusRestrictions"),
+        tab("campusRestrictions") ||
+        tab("readmissions"),
       items: [
         {
           key: "details",
@@ -143,6 +148,16 @@ export function CommunityCareMemberProfileNav({
                 onSelect: go("overview", () =>
                   setActiveOverviewSection("pass"),
                 ),
+              },
+            ]
+          : []),
+        ...(showReadmissions
+          ? [
+              {
+                key: "readmissions",
+                label: "Readmissions",
+                selected: tab("readmissions"),
+                onSelect: go("readmissions"),
               },
             ]
           : []),

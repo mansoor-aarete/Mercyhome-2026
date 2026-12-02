@@ -337,7 +337,8 @@ export function ConstituentLeadDetailPage() {
       showTransitionSummary={true}
       // US 20274: Transition Checklist links open these profile tabs.
       initialTab={
-        ["programEnrollment", "treatmentPlanning", "healthOverview"].includes(
+        // US 20445: ?tab=readmissions opens General > Readmissions.
+        ["programEnrollment", "treatmentPlanning", "healthOverview", "readmissions"].includes(
           searchParams.get("tab") ?? "",
         )
           ? (searchParams.get("tab") as string)

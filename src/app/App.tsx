@@ -347,6 +347,7 @@ function AppContent() {
     if (location.pathname === "/community-care/compliance") return "CC Compliance"
     if (location.pathname === "/community-care/team") return "CC Team"
     if (location.pathname === "/community-care/transitioning") return "CC Transitioning"
+    if (location.pathname === "/community-care/readmissions") return "CC Readmissions"
     if (location.pathname === "/community-care/my-tasks") return "CC My Tasks"
     if (location.pathname.startsWith("/community-care")) return "Community Care"
     if (location.pathname.startsWith("/youth/")) return "Dashboard"
@@ -431,6 +432,9 @@ function AppContent() {
           break
         case "CC Transitioning":
           navigate("/community-care/transitioning")
+          break
+        case "CC Readmissions":
+          navigate("/community-care/readmissions")
           break
         case "CC My Tasks":
           navigate("/community-care/my-tasks")
@@ -610,6 +614,12 @@ function AppContent() {
                 path="/community-care/transitioning"
                 element={
                   <CommunityCarePage key="transitioning" view="transitioning" />
+                }
+              />
+              <Route
+                path="/community-care/readmissions"
+                element={
+                  <CommunityCarePage key="readmissions" view="readmissions" />
                 }
               />
               <Route

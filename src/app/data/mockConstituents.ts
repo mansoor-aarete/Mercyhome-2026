@@ -28,7 +28,10 @@ export interface Constituent {
     | "Tutor"
     // Transitioning (Transition Planning): only ever held as an ADDITIONAL
     // role, kept in data/transitioningRoleStore.ts (see hasRole below).
-    | "Transitioning";
+    | "Transitioning"
+    // US 20445: added (never as the main role) when a Re-Admittance Request
+    // is submitted with "Recommended: Yes" — constituentRoleOverrideStore.
+    | "Readmission Requested";
   /** Extra roles held alongside `role` (e.g. a Youth who is also a
    *  Community Care Member). */
   additionalRoles?: Constituent["role"][];

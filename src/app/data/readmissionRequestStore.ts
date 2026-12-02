@@ -1,0 +1,583 @@
+// Former Resident Re-Admittance Requests (US 20445, YC-FORM-100.50).
+//
+// One record per request, owned by the youth's Constituent ID. Drafts are
+// visible only to their author. Submit sets the status (Submitted when
+// recommended, Not Recommended otherwise) and the system fields; the
+// decision fields (Approved / Denied / Closed, decidedBy / decidedOn /
+// decisionReason) exist in the model only — US 20446 sets them.
+//
+// Persistence: same convention as the other stores (complianceTaskStore,
+// roiTrackingStore) — one versioned localStorage key, all-or-nothing writes,
+// useSyncExternalStore. Data that cannot be read is reported, left in
+// storage as found and never overwritten. Until the first save the seed
+// below is shown. PROTOTYPE PERSISTENCE ONLY.
+//
+// The Submit side effects (role + task) live in lib/readmissionSubmit.ts.
+
+import { useSyncExternalStore } from "react"
+import { CURRENT_USER_NAME } from "./mockProgramsData"
+import { isValidMdy } from "./transitionSummaryStore"
+
+export const READMISSION_STORAGE_KEY = "mh.readmissionRequests.v1"
+const SCHEMA_VERSION = 1 as const
+
+export const READMISSION_STATUSES = [
+  "Draft",
+  "Not Recommended",
+  "Submitted",
+  "Approved",
+  "Denied",
+  "Closed",
+] as const
+export type ReadmissionStatus = (typeof READMISSION_STATUSES)[number]
+
+export interface PreviousStay {
+  program: string
+  /** MM/DD/YYYY or "". */
+  moveInDate: string
+  /** MM/DD/YYYY or "". */
+  transitionDate: string
+}
+
+export type Recommended = "Yes" | "No" | ""
+
+/** The form's editable fields. */
+export interface ReadmissionInput {
+  /** Constituent ID. */
+  youthId: string
+  previousStays: PreviousStay[]
+  recommended: Recommended
+  notRecommendedReason: string
+  noConnectionReachedOut: boolean
+  engagementComment: string
+  summary: string
+  goals: string
+  /** STAFF_DIRECTORY id ("" when none). */
+  notifyStaffId: string
+  /** The staff member's name as chosen. */
+  notifyStaffName: string
+}
+
+export interface ReadmissionRequest extends ReadmissionInput {
+  id: string
+  status: ReadmissionStatus
+  createdBy: string
+  /** ISO timestamps. */
+  createdAt: string
+  updatedAt: string
+  /** System-set on submit. */
+  submittedBy: string
+  /** MM/DD/YYYY, system-set on submit. */
+  submittedOn: string
+  // Decision fields — set by US 20446, never here.
+  decidedBy?: string
+  decidedOn?: string
+  decisionReason?: string
+}
+
+export type ReadmissionFieldErrors = Partial<
+  Record<keyof ReadmissionInput | "_form", string>
+>
+
+export const emptyReadmissionInput = (youthId = ""): ReadmissionInput => ({
+  youthId,
+  previousStays: [],
+  recommended: "",
+  notRecommendedReason: "",
+  noConnectionReachedOut: false,
+  engagementComment: "",
+  summary: "",
+  goals: "",
+  notifyStaffId: "",
+  notifyStaffName: "",
+})
+
+// ─── Seed (sample requests on existing Community Care Members) ─────────────
+
+const SEED: ReadmissionRequest[] = [
+  {
+    id: "RR-000003",
+    youthId: "9405", // Devin Carter
+    status: "Submitted",
+    previousStays: [
+      { program: "Self-Awareness", moveInDate: "02/14/2022", transitionDate: "05/30/2025" },
+    ],
+    recommended: "Yes",
+    notRecommendedReason: "",
+    noConnectionReachedOut: false,
+    engagementComment:
+      "Engaged with Community Care for 18 months; weekly sessions with his therapist.",
+    summary:
+      "Devin and his guardian are asking for readmission after a housing placement ended. Previous staff describe strong engagement in school and group work. No new medical concerns.",
+    goals: "Stabilize housing, finish senior year and resume vocational training.",
+    notifyStaffId: "staff-dana-whitfield",
+    notifyStaffName: "Dana Whitfield",
+    createdBy: "Maria Rodriguez",
+    createdAt: "2026-11-18T15:10:00.000Z",
+    updatedAt: "2026-11-20T16:45:00.000Z",
+    submittedBy: "Maria Rodriguez",
+    submittedOn: "11/20/2026",
+  },
+  {
+    id: "RR-000002",
+    youthId: "9408", // Imani Scott
+    status: "Not Recommended",
+    previousStays: [
+      { program: "Family Support Services", moveInDate: "09/01/2021", transitionDate: "08/15/2024" },
+    ],
+    recommended: "No",
+    notRecommendedReason:
+      "No contact with Community Care in over a year; a community-based program is a better fit.",
+    noConnectionReachedOut: true,
+    engagementComment: "",
+    summary: "Imani reached out asking about returning after a family move.",
+    goals: "Find a stable living arrangement close to her school.",
+    notifyStaffId: "",
+    notifyStaffName: "",
+    createdBy: "Maria Rodriguez",
+    createdAt: "2026-11-02T14:00:00.000Z",
+    updatedAt: "2026-11-04T17:20:00.000Z",
+    submittedBy: "Maria Rodriguez",
+    submittedOn: "11/04/2026",
+  },
+  {
+    id: "RR-000001",
+    youthId: "9402", // Aaliyah Turner
+    status: "Draft",
+    previousStays: [
+      { program: "Self-Awareness", moveInDate: "03/10/2020", transitionDate: "06/12/2024" },
+    ],
+    recommended: "",
+    notRecommendedReason: "",
+    noConnectionReachedOut: false,
+    engagementComment: "",
+    summary: "Aaliyah's guardian called asking about readmission.",
+    goals: "",
+    notifyStaffId: "",
+    notifyStaffName: "",
+    createdBy: CURRENT_USER_NAME,
+    createdAt: "2026-11-28T15:00:00.000Z",
+    updatedAt: "2026-11-28T15:30:00.000Z",
+    submittedBy: "",
+    submittedOn: "",
+  },
+]
+
+interface Persisted {
+  version: typeof SCHEMA_VERSION
+  nextSeq: number
+  requests: ReadmissionRequest[]
+}
+
+const SEEDED: Persisted = {
+  version: SCHEMA_VERSION,
+  nextSeq: 4,
+  requests: SEED,
+}
+const ID_PREFIX = "RR-"
+const seqId = (n: number) => `${ID_PREFIX}${String(n).padStart(6, "0")}`
+
+// ─── Validation of saved data ──────────────────────────────────────────────
+
+const isStr = (v: unknown): v is string => typeof v === "string"
+const isOptStr = (v: unknown) => v === undefined || isStr(v)
+
+function isStay(v: unknown): v is PreviousStay {
+  const s = v as Partial<PreviousStay> | null
+  return (
+    !!s &&
+    typeof s === "object" &&
+    isStr(s.program) &&
+    isStr(s.moveInDate) &&
+    isStr(s.transitionDate)
+  )
+}
+
+function isRequest(v: unknown): v is ReadmissionRequest {
+  const r = v as Partial<ReadmissionRequest> | null
+  return (
+    !!r &&
+    typeof r === "object" &&
+    isStr(r.id) &&
+    /^RR-\d{6,}$/.test(r.id) &&
+    isStr(r.youthId) &&
+    READMISSION_STATUSES.includes(r.status as ReadmissionStatus) &&
+    Array.isArray(r.previousStays) &&
+    r.previousStays.every(isStay) &&
+    (r.recommended === "Yes" || r.recommended === "No" || r.recommended === "") &&
+    isStr(r.notRecommendedReason) &&
+    typeof r.noConnectionReachedOut === "boolean" &&
+    isStr(r.engagementComment) &&
+    isStr(r.summary) &&
+    isStr(r.goals) &&
+    isStr(r.notifyStaffId) &&
+    isStr(r.notifyStaffName) &&
+    isStr(r.createdBy) &&
+    isStr(r.createdAt) &&
+    isStr(r.updatedAt) &&
+    isStr(r.submittedBy) &&
+    isStr(r.submittedOn) &&
+    isOptStr(r.decidedBy) &&
+    isOptStr(r.decidedOn) &&
+    isOptStr(r.decisionReason)
+  )
+}
+
+type Health = "ok" | "unreadable"
+
+function load(): { data: Persisted; health: Health } {
+  let raw: string | null
+  try {
+    raw = window.localStorage.getItem(READMISSION_STORAGE_KEY)
+  } catch {
+    return { data: SEEDED, health: "ok" }
+  }
+  if (raw === null) return { data: SEEDED, health: "ok" }
+  try {
+    const p = JSON.parse(raw) as Partial<Persisted> | null
+    if (
+      p &&
+      p.version === SCHEMA_VERSION &&
+      typeof p.nextSeq === "number" &&
+      Number.isInteger(p.nextSeq) &&
+      Array.isArray(p.requests) &&
+      p.requests.every(isRequest) &&
+      new Set(p.requests.map((r) => r.id)).size === p.requests.length &&
+      p.requests.every(
+        (r) => Number(r.id.slice(ID_PREFIX.length)) < p.nextSeq!,
+      )
+    )
+      return { data: p as Persisted, health: "ok" }
+  } catch {
+    // fall through
+  }
+  return { data: SEEDED, health: "unreadable" }
+}
+
+const initial = load()
+let state = initial.data
+let health: Health = initial.health
+const listeners = new Set<() => void>()
+
+export type ReadmissionRead =
+  | { status: "ok"; requests: readonly ReadmissionRequest[] }
+  | { status: "error"; message: string }
+
+const UNREADABLE =
+  "Saved readmission request data can't be read, so requests aren't shown or changed. The saved data has been left as it is."
+
+function toRead(): ReadmissionRead {
+  return health === "ok"
+    ? { status: "ok", requests: state.requests }
+    : { status: "error", message: UNREADABLE }
+}
+let snapshot = toRead()
+
+function publish() {
+  snapshot = toRead()
+  listeners.forEach((l) => l())
+}
+function subscribe(l: () => void) {
+  listeners.add(l)
+  return () => {
+    listeners.delete(l)
+  }
+}
+
+/** Picks up saves from another tab (or a reload) before reading/writing. */
+export function refreshReadmissionsFromStorage(): void {
+  const fresh = load()
+  if (
+    fresh.health !== health ||
+    JSON.stringify(fresh.data) !== JSON.stringify(state)
+  ) {
+    state = fresh.data
+    health = fresh.health
+    publish()
+  }
+}
+
+if (typeof window !== "undefined" && window.addEventListener)
+  window.addEventListener("storage", (e) => {
+    if (e.key === READMISSION_STORAGE_KEY || e.key === null)
+      refreshReadmissionsFromStorage()
+  })
+
+/** All-or-nothing: memory changes only after the storage write succeeded. */
+function commit(next: Persisted): boolean {
+  try {
+    window.localStorage.setItem(READMISSION_STORAGE_KEY, JSON.stringify(next))
+  } catch {
+    return false
+  }
+  state = next
+  health = "ok"
+  publish()
+  return true
+}
+
+// ─── Reads ──────────────────────────────────────────────────────────────────
+
+export function useReadmissionRequests(): ReadmissionRead {
+  return useSyncExternalStore(subscribe, () => snapshot, () => snapshot)
+}
+
+export function getReadmissionRequests(): ReadmissionRead {
+  refreshReadmissionsFromStorage()
+  return snapshot
+}
+
+/** Drafts are visible only to their author. */
+export function visibleRequests(
+  requests: readonly ReadmissionRequest[],
+  user: string = CURRENT_USER_NAME,
+): ReadmissionRequest[] {
+  return requests.filter((r) => r.status !== "Draft" || r.createdBy === user)
+}
+
+/** One youth's requests (by Constituent ID). */
+export function requestsForYouth(
+  requests: readonly ReadmissionRequest[],
+  youthId: string,
+): ReadmissionRequest[] {
+  return requests.filter((r) => r.youthId === youthId)
+}
+
+export function getRequest(id: string): ReadmissionRequest | undefined {
+  refreshReadmissionsFromStorage()
+  return health === "ok"
+    ? state.requests.find((r) => r.id === id)
+    : undefined
+}
+
+/** MM/DD/YYYY → YYYYMMDD. */
+const mdyKey = (d: string) =>
+  d.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, "$3$1$2")
+
+/** Newest first: Submitted On, else Last Updated. */
+export function sortNewestFirst(
+  requests: readonly ReadmissionRequest[],
+): ReadmissionRequest[] {
+  const key = (r: ReadmissionRequest) =>
+    r.submittedOn ? mdyKey(r.submittedOn) : r.updatedAt.slice(0, 10).replace(/-/g, "")
+  return [...requests].sort(
+    (a, b) =>
+      key(b).localeCompare(key(a)) || b.updatedAt.localeCompare(a.updatedAt),
+  )
+}
+
+// ─── Validation ─────────────────────────────────────────────────────────────
+
+/** Field errors for Save Draft (Youth only) or Submit (every rule). */
+export function validateReadmission(
+  input: ReadmissionInput,
+  mode: "draft" | "submit",
+): ReadmissionFieldErrors {
+  const errors: ReadmissionFieldErrors = {}
+  if (!input.youthId) errors.youthId = "Youth is required."
+  if (mode === "draft") return errors
+  const stays = input.previousStays
+  if (stays.length === 0)
+    errors.previousStays = "Add at least one previous stay."
+  else if (stays.some((s) => !s.program.trim()))
+    errors.previousStays = "Enter the program for every previous stay."
+  else if (
+    stays.some(
+      (s) =>
+        (s.moveInDate && !isValidMdy(s.moveInDate)) ||
+        (s.transitionDate && !isValidMdy(s.transitionDate)),
+    )
+  )
+    errors.previousStays = "Enter dates as MM/DD/YYYY."
+  else if (
+    stays.some(
+      (s) =>
+        s.moveInDate &&
+        s.transitionDate &&
+        mdyKey(s.transitionDate) < mdyKey(s.moveInDate),
+    )
+  )
+    errors.previousStays = "A transition date can't be before its move-in date."
+  if (!input.recommended)
+    errors.recommended = "Select whether the youth is recommended."
+  if (input.recommended === "No" && !input.notRecommendedReason.trim())
+    errors.notRecommendedReason = "Explain why the youth is not recommended."
+  if (!input.summary.trim())
+    errors.summary = "Summary of Re-Admittance Request is required."
+  if (!input.goals.trim())
+    errors.goals = "Youth/guardian goals for treatment are required."
+  if (input.recommended === "Yes" && !input.notifyStaffId)
+    errors.notifyStaffId = "Select who should receive this notification."
+  return errors
+}
+
+// ─── Writes ─────────────────────────────────────────────────────────────────
+
+export type ReadmissionResult =
+  | { ok: true; request: ReadmissionRequest }
+  | { ok: false; fieldErrors: ReadmissionFieldErrors }
+
+const STORAGE_ERROR =
+  "The request could not be saved. Your entries are kept — please try again."
+const fail = (msg: string): ReadmissionResult => ({
+  ok: false,
+  fieldErrors: { _form: msg },
+})
+
+function blocked(): ReadmissionResult | null {
+  refreshReadmissionsFromStorage()
+  return health === "ok" ? null : fail(UNREADABLE)
+}
+
+/** Trims text and drops the notify choice when not recommended. */
+function clean(input: ReadmissionInput): ReadmissionInput {
+  const no = input.recommended === "No"
+  return {
+    ...input,
+    previousStays: input.previousStays.map((s) => ({
+      program: s.program.trim(),
+      moveInDate: s.moveInDate,
+      transitionDate: s.transitionDate,
+    })),
+    notRecommendedReason:
+      input.recommended === "No" ? input.notRecommendedReason.trim() : "",
+    engagementComment: input.engagementComment.trim(),
+    summary: input.summary.trim(),
+    goals: input.goals.trim(),
+    notifyStaffId: no ? "" : input.notifyStaffId,
+    notifyStaffName: no ? "" : input.notifyStaffName,
+  }
+}
+
+/** The existing request when the current user may still edit it (their own
+ *  Draft); an error result otherwise. */
+function editable(
+  id: string | undefined,
+): { prev: ReadmissionRequest | undefined } | ReadmissionResult {
+  if (!id) return { prev: undefined }
+  const prev = state.requests.find((r) => r.id === id)
+  if (!prev) return fail("This request no longer exists.")
+  if (prev.status !== "Draft" || prev.createdBy !== CURRENT_USER_NAME)
+    return fail("This request can no longer be changed.")
+  return { prev }
+}
+
+function upsert(
+  prev: ReadmissionRequest | undefined,
+  build: (base: { id: string; createdBy: string; createdAt: string }) => ReadmissionRequest,
+  at: string,
+): ReadmissionResult {
+  const request = build({
+    id: prev?.id ?? seqId(state.nextSeq),
+    createdBy: prev?.createdBy ?? CURRENT_USER_NAME,
+    createdAt: prev?.createdAt ?? at,
+  })
+  const next: Persisted = prev
+    ? {
+        ...state,
+        requests: state.requests.map((r) => (r.id === prev.id ? request : r)),
+      }
+    : {
+        ...state,
+        nextSeq: state.nextSeq + 1,
+        requests: [...state.requests, request],
+      }
+  return commit(next) ? { ok: true, request } : fail(STORAGE_ERROR)
+}
+
+/** Save Draft: only Youth is required. Creates a new Draft or updates the
+ *  current user's own Draft. */
+export function saveReadmissionDraft(
+  input: ReadmissionInput,
+  id?: string,
+  now: Date = new Date(),
+): ReadmissionResult {
+  const stop = blocked()
+  if (stop) return stop
+  const errors = validateReadmission(input, "draft")
+  if (Object.keys(errors).length) return { ok: false, fieldErrors: errors }
+  const e = editable(id)
+  if ("ok" in e) return e
+  const at = now.toISOString()
+  return upsert(
+    e.prev,
+    (base) => ({
+      ...clean(input),
+      ...base,
+      status: "Draft",
+      updatedAt: at,
+      submittedBy: "",
+      submittedOn: "",
+    }),
+    at,
+  )
+}
+
+/** "MM/DD/YYYY" for a date. */
+function mdy(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0")
+  return `${p(d.getMonth() + 1)}/${p(d.getDate())}/${d.getFullYear()}`
+}
+
+/**
+ * Submit (record only): validates every rule, then saves the request as
+ * Submitted (Yes) or Not Recommended (No) with Submitted By / On. The role
+ * and task are added by lib/readmissionSubmit.ts, which rolls this back
+ * with restoreReadmissionRequest if they fail.
+ */
+export function submitReadmissionRecord(
+  input: ReadmissionInput,
+  id?: string,
+  now: Date = new Date(),
+): ReadmissionResult {
+  const stop = blocked()
+  if (stop) return stop
+  const errors = validateReadmission(input, "submit")
+  if (Object.keys(errors).length) return { ok: false, fieldErrors: errors }
+  const e = editable(id)
+  if ("ok" in e) return e
+  const at = now.toISOString()
+  return upsert(
+    e.prev,
+    (base) => ({
+      ...clean(input),
+      ...base,
+      status: input.recommended === "Yes" ? "Submitted" : "Not Recommended",
+      updatedAt: at,
+      submittedBy: CURRENT_USER_NAME,
+      submittedOn: mdy(now),
+    }),
+    at,
+  )
+}
+
+/** Rollback for an all-or-nothing submit: puts back the previous version of
+ *  a request (or removes a request that did not exist). */
+export function restoreReadmissionRequest(
+  id: string,
+  previous: ReadmissionRequest | undefined,
+  previousNextSeq: number,
+): boolean {
+  const requests = previous
+    ? state.requests.map((r) => (r.id === id ? previous : r))
+    : state.requests.filter((r) => r.id !== id)
+  return commit({ ...state, nextSeq: previousNextSeq, requests })
+}
+
+/** The next sequence number (captured before a submit, for rollback). */
+export function readmissionNextSeq(): number {
+  return state.nextSeq
+}
+
+// ─── Test support ───────────────────────────────────────────────────────────
+
+export function __resetReadmissionsForTest(seed = true): void {
+  try {
+    window.localStorage.removeItem(READMISSION_STORAGE_KEY)
+  } catch {
+    // ignore
+  }
+  state = seed ? SEEDED : { version: SCHEMA_VERSION, nextSeq: 1, requests: [] }
+  health = "ok"
+  publish()
+}

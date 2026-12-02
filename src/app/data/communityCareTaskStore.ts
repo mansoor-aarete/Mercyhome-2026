@@ -54,6 +54,9 @@ export type PlTask = {
   status: PlTaskStatus;
   createdBy: string;
   isSystem?: boolean;
+  /** Optional, additive (US 20445): app route the task detail's link opens
+   *  (e.g. a Re-Admittance Request). */
+  link?: string;
   history: PlHistEntry[];
 };
 

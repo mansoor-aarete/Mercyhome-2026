@@ -15,6 +15,7 @@ import {
   BookUser,
   ListChecks,
   RefreshCw,
+  RotateCcw,
 } from "@/app/lib/lucide-icons"
 import { ColumnFilter } from "../ui/column-filter"
 import {
@@ -46,6 +47,12 @@ import { CommunityCareMyTasks } from "./CommunityCareMyTasks"
 import { CommunityCareCompliance } from "./CommunityCareCompliance"
 import { CommunityCareTeam } from "./CommunityCareTeam"
 import { CommunityCareTransitioning } from "./CommunityCareTransitioning"
+import { CommunityCareReadmissions } from "./CommunityCareReadmissions"
+import {
+  DEFAULT_READMISSION_ROLE,
+  ReadmissionViewingAsSelect,
+  type ReadmissionRole,
+} from "../admissions/ReadmissionRequestsTable"
 import { UsersRound } from "lucide-react"
 import { Button } from "../ui/button"
 import { Badge } from "../ui/badge"
@@ -67,6 +74,11 @@ import {
   hasRole,
 } from "../../data/mockConstituents"
 import { formatMdy } from "../../lib/dateFormat"
+import {
+  activeRelationshipsFor,
+  lastFinalizedConnectionFor,
+  qualifiesForCommunityCare,
+} from "../../lib/communityCareEngagement"
 import { CURRENT_COMMUNITY_CARE_STAFF_ID } from "../../data/communityCareTeam"
 // Brings constituents created from Mentor Applications into CONSTITUENTS,
 // exactly as the Constituents page does (side-effect import).
@@ -81,63 +93,9 @@ const PAGE_SIZE = 12
 // saves into the same connection list.
 const MY_MEMBERS_PAGE_ID = MY_MEMBERS_PAGE_MEMBER_ID
 
-// Mock: members with no active relationship AND no finalized Connection in
-// the last 180 days (Imani Scott, Nia Washington) — shown as Engaged: No.
-const NOT_ENGAGED_IDS = new Set([9408, 9406])
-
-// Mock: each member has at least one active relationship with a Community
-// Care Staff member, in one of these four relationship types.
-const CC_STAFF_RELATIONSHIPS: [string, string][] = [
-  ["Housing Coordinator", "Maya Patel"],
-  ["Vocation Coach", "Jordan Ellis"],
-  ["Care Manager", "Rachel Nguyen"],
-  ["Therapist", "Dr. Samuel Brooks"],
-]
-// Shuffled leading relationship for page-1 members (index into
-// CC_STAFF_RELATIONSHIPS: 0 Housing Coordinator, 1 Vocation Coach,
-// 2 Care Manager, 3 Therapist).
-const LEADING_RELATIONSHIP: Record<number, number> = {
-  9402: 0, // Aaliyah Turner — Housing Coordinator
-  9405: 3, // Devin Carter — Therapist
-  9406: 1, // Nia Washington — Vocation Coach
-  9409: 2, // Tyler Hughes — Care Manager
-  9407: 0, // Ethan Price — Housing Coordinator
-  9410: 3, // Grace Kim — Therapist
-  1: 2, // Emily Johnson — Care Manager
-  2: 1, // Michael Rodriguez — Vocation Coach
-}
-function activeRelationshipsFor(id: number): string[] {
-  // Mock: roughly 1 in 4 members (plus the not-engaged ones) has no active
-  // staff relationship.
-  if (id % 4 === 0 || NOT_ENGAGED_IDS.has(id)) return []
-  const start = LEADING_RELATIONSHIP[id] ?? id % CC_STAFF_RELATIONSHIPS.length
-  const count = 1 + (id % 3) // 1–3 relationships
-  return Array.from({ length: count }, (_, i) => {
-    const [rel, staff] =
-      CC_STAFF_RELATIONSHIPS[(start + i) % CC_STAFF_RELATIONSHIPS.length]
-    return `${staff} (${rel})`
-  })
-}
-
-// Mock: date of the member's most recent finalized Connection they attended.
-// Members with no active relationship always have one within 180 days.
-const TODAY = new Date(2026, 10, 6)
-const DAY_MS = 24 * 60 * 60 * 1000
-function lastFinalizedConnectionFor(id: number): Date {
-  if (NOT_ENGAGED_IDS.has(id))
-    return new Date(TODAY.getTime() - (200 + (id % 60)) * DAY_MS)
-  return new Date(TODAY.getTime() - ((id * 37) % 170) * DAY_MS)
-}
-
-/** Community Care membership rule: at least one active relationship with
- *  Community Care Staff, OR (if none) at least one finalized Connection
- *  attended in the last 180 days. */
-function qualifiesForCommunityCare(id: number): boolean {
-  if (activeRelationshipsFor(id).length > 0) return true
-  return (
-    TODAY.getTime() - lastFinalizedConnectionFor(id).getTime() <= 180 * DAY_MS
-  )
-}
+// Engaged rule (active relationship, or a finalized Connection in the last
+// 180 days): lib/communityCareEngagement.ts, shared with the Re-Admittance
+// Request form (US 20445).
 // DOB column (Community care 001), MM/DD/YYYY as in My Members. Uses the
 // record's own DOB when it has one (mentor-created records); otherwise a
 // stable mock derived from the id, like the other mocks on this page.
@@ -177,6 +135,7 @@ export type CommunityCareView =
   | "compliance"
   | "team"
   | "transitioning"
+  | "readmissions"
   | "my-tasks"
 
 export function CommunityCarePage({
@@ -191,6 +150,10 @@ export function CommunityCarePage({
   // (main level) and scopes the whole My Members tab, side panel included.
   const [viewingStaffId, setViewingStaffId] = useState(
     CURRENT_COMMUNITY_CARE_STAFF_ID,
+  )
+  // US 20445: prototype "Viewing as" role on Readmissions (UI-level only).
+  const [readmissionRole, setReadmissionRole] = useState<ReadmissionRole>(
+    DEFAULT_READMISSION_ROLE,
   )
   const [page, setPage] = useState(1)
   // Column header filters (Community care 001, ui/column-filter). Status
@@ -305,7 +268,9 @@ export function CommunityCarePage({
             ? "Community Care Team"
             : view === "transitioning"
               ? "Transitioning"
-              : "Community Care"
+              : view === "readmissions"
+                ? "Readmissions"
+                : "Community Care"
   const HeaderIcon =
     view === "my-tasks"
       ? ListChecks
@@ -317,7 +282,9 @@ export function CommunityCarePage({
             ? UsersRound
             : view === "transitioning"
               ? ArrowRightLeft
-              : Users
+              : view === "readmissions"
+                ? RotateCcw
+                : Users
 
   return (
     <div
@@ -367,6 +334,14 @@ export function CommunityCarePage({
                 />
               </div>
             )}
+            {view === "readmissions" && (
+              <div className="ml-3">
+                <ReadmissionViewingAsSelect
+                  value={readmissionRole}
+                  onChange={setReadmissionRole}
+                />
+              </div>
+            )}
           </div>
           <Button
             variant="ghost"
@@ -410,6 +385,9 @@ export function CommunityCarePage({
           </TabsContent>
           <TabsContent value="transitioning" className="mt-0">
             <CommunityCareTransitioning />
+          </TabsContent>
+          <TabsContent value="readmissions" className="mt-0">
+            <CommunityCareReadmissions role={readmissionRole} />
           </TabsContent>
           <TabsContent value="my-tasks" className="mt-0">
             <CommunityCareMyTasks />
