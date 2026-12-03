@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { MEMBER_ROWS } from "../components/pages/CommunityCareMemberPage";
+import { MEMBER_ROWS } from "./communityCareMemberRows";
 
 // Community Care My Tasks — task list store ("Community care 001"). The task
 // types, constants and mock tasks were moved as-is from CommunityCareMyTasks
