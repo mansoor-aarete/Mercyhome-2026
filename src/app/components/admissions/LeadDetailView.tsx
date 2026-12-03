@@ -11,10 +11,18 @@ const PROFILE_REFERRAL_MEMBERS = [
 ];
 import {
   categoryChangeBlocker,
-  changeAdmissionsCategory,
   effectiveAdmissionsCategory,
   useAdmissionsCategories,
 } from "../../data/admissionsCategoryStore";
+import { changeCategoryWithReadmit } from "../../lib/readmissions";
+import {
+  AttemptSelect,
+  ClinicalAttemptStart,
+  ReadmitChip,
+  ReadmitStrip,
+  useReadmitAttempt,
+  type AttemptView,
+} from "./ReadmitFlag";
 import { ChangeCategoryDialog } from "./ChangeCategoryDialog";
 import { AdmissionsCategoryNotice } from "./AdmissionsCategoryNotice";
 import { YouthAlertIcons } from "../youth/YouthAlertIcons";
@@ -795,6 +803,12 @@ export function LeadDetailView({
     /^\d+$/.test(String(lead.id))
       ? Number(lead.id)
       : null;
+  // Readmit (US 20446): this Admissions profile reopened as Attempt 2.
+  const readmitAttempt = useReadmitAttempt(
+    isAdmissionsModule ? String(lead.id) : undefined,
+  );
+  const [clinicalAttemptView, setClinicalAttemptView] =
+    useState<AttemptView>("2");
   // Youth Documents (US 20147) owner scope, from verified records only: an
   // Admissions profile is owned by its own record id until an explicit Youth
   // link exists (then it resolves the same records as that Youth); a
@@ -11262,6 +11276,9 @@ Contact Information:
                 <h1 className="text-[20px] font-bold text-[#080707]">
                   {lead.name}
                 </h1>
+                {isAdmissionsModule && (
+                  <ReadmitChip leadId={String(lead.id)} />
+                )}
                 <YouthAlertIcons />
                 {/* Community care 001: Suicide Attempt History flag, on
                     the constituent profile of any Community Care Member
@@ -11600,6 +11617,10 @@ Contact Information:
             )}
           </div>
         </div>
+
+        {isAdmissionsModule && (
+          <ReadmitStrip leadId={String(lead.id)} />
+        )}
 
         {!hidePipelineProgress && (
           <div className="mt-6">
@@ -12749,8 +12770,37 @@ Contact Information:
                   mode="physical-health"
                 />
               )}
+            {/* Readmit (US 20446): Attempt 1 / Attempt 2 / All. Attempt 1
+                is read-only; Attempt 2 starts with the start-new /
+                copy-forward choice. */}
             {activeTab === "clinical" &&
-              !showPhysicalHealthConnections && (
+              !showPhysicalHealthConnections &&
+              readmitAttempt && (
+                <div className="mb-4 space-y-3">
+                  <div className="flex justify-end">
+                    <AttemptSelect
+                      value={clinicalAttemptView}
+                      onChange={setClinicalAttemptView}
+                    />
+                  </div>
+                  {clinicalAttemptView === "2" && (
+                    <ClinicalAttemptStart attempt={readmitAttempt} />
+                  )}
+                </div>
+              )}
+            {activeTab === "clinical" &&
+              !showPhysicalHealthConnections &&
+              !(
+                readmitAttempt &&
+                clinicalAttemptView === "2" &&
+                !readmitAttempt.clinicalAssessmentChoice
+              ) && (
+                <fieldset
+                  className="contents"
+                  disabled={
+                    !!readmitAttempt && clinicalAttemptView === "1"
+                  }
+                >
                 <ClinicalAssessmentsView
                   initialMainSection={
                     (activeClinicalSection ===
@@ -12780,6 +12830,7 @@ Contact Information:
                     }
                   }}
                 />
+                </fieldset>
               )}
 
             {/* CASE DETAILS TAB */}
@@ -14879,7 +14930,7 @@ Contact Information:
           proposedCategory={pendingCategory}
           onCancel={() => setPendingCategory(null)}
           onSave={(comment) => {
-            const result = changeAdmissionsCategory({
+            const result = changeCategoryWithReadmit({
               admissionId: lead.id,
               admissionName: lead.name,
               baselineCategory: lead.status ?? "",

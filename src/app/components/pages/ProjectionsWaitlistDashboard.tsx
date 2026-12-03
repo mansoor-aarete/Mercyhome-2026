@@ -82,6 +82,7 @@ import {
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
 import { BedProjections } from "../admissions/BedProjections";
 import { WaitlistQueue } from "../admissions/WaitlistQueue";
+import { useReadmissionAttempts } from "../../data/readmissionAttemptStore";
 import {
   ResidentQuickEditDialog,
   WaitlistCandidateDialog,
@@ -218,14 +219,28 @@ export function ProjectionsWaitlistDashboard() {
     () => indexConnectionDates(WAITLIST_CONNECTIONS),
     [],
   );
+  // Active readmits (US 20446) show youth type "Readmit".
+  const readmitAttempts = useReadmissionAttempts();
+  const readmitLeadIds = useMemo(
+    () =>
+      new Set(
+        readmitAttempts.status === "ok"
+          ? Object.values(readmitAttempts.attempts)
+              .filter((a) => a.state === "active")
+              .map((a) => a.leadId)
+          : [],
+      ),
+    [readmitAttempts],
+  );
   const activeWaitlist = useMemo(
     () =>
       getActiveWaitlist(
         candidates,
         PROGRAM_ENROLLMENTS,
         closedCaseIds,
+        readmitLeadIds,
       ),
-    [candidates, closedCaseIds],
+    [candidates, closedCaseIds, readmitLeadIds],
   );
   const enrolledCount = useMemo(() => {
     const enrolled = getEnrolledLeadIds(PROGRAM_ENROLLMENTS);

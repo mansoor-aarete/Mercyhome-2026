@@ -78,6 +78,12 @@ import { CONSTITUENTS } from "../../data/mockConstituents";
 import { toast } from "sonner";
 import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
+import {
+  AttemptSelect,
+  useReadmitAttempt,
+  type AttemptView,
+} from "./ReadmitFlag";
+import { inAttemptView } from "../../lib/readmissions";
 
 type ConnectionStatus =
   | "Scheduled"
@@ -1227,6 +1233,10 @@ export function ConnectionsSection({
   const [showConnectionFilters, setShowConnectionFilters] =
     useState(false);
   const [searchText, setSearchText] = useState("");
+  // Readmit (US 20446): an Admissions profile reopened as Attempt 2 splits
+  // its Connections by start date vs the approval date.
+  const readmitAttempt = useReadmitAttempt(admissionProfileId);
+  const [attemptView, setAttemptView] = useState<AttemptView>("2");
 
   // Sorting state
   const [sortColumn, setSortColumn] =
@@ -1449,6 +1459,9 @@ export function ConnectionsSection({
   // Filter and sort connections
   let filteredConnections = sectionConnections.filter(
     (conn) => {
+      // Readmit attempt (US 20446)
+      if (!inAttemptView(attemptView, conn.startDate, readmitAttempt))
+        return false;
       // Search filter
       if (searchText) {
         const searchLower = searchText.toLowerCase();
@@ -1626,6 +1639,12 @@ export function ConnectionsSection({
             )}
           </div>
           <div className="flex gap-2 items-center">
+            {readmitAttempt && (
+              <AttemptSelect
+                value={attemptView}
+                onChange={setAttemptView}
+              />
+            )}
             {/* Search Input */}
             <div className="relative">
               <Search

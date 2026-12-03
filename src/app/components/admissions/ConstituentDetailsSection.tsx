@@ -1,10 +1,16 @@
-import { roleOverrideDecision } from "../../data/constituentRoleOverrideStore";
+import {
+  roleAddedAt,
+  roleOverrideDecision,
+} from "../../data/constituentRoleOverrideStore";
 import {
   requestsForYouth,
   sortNewestFirst,
   useReadmissionRequests,
 } from "../../data/readmissionRequestStore";
-import { READMISSION_REQUESTED_ROLE } from "../../lib/readmissions";
+import {
+  READMISSION_REQUESTED_ROLE,
+  READMIT_ROLE,
+} from "../../lib/readmissions";
 import { useState } from "react";
 import { Checkbox } from "../ui/checkbox";
 import { Label } from "../ui/label";
@@ -382,6 +388,14 @@ export function ConstituentDetailsSection({
   // submitted with "Recommended: Yes". Read-only here, like Transitioning;
   // the start date is the latest such request's Submitted On.
   const readmissionRead = useReadmissionRequests();
+  // Readmit (US 20446): added when the Director of Admissions approves the
+  // readmission; start date from the role history.
+  const readmitRoleActive =
+    !!constituentId &&
+    roleOverrideDecision(Number(constituentId), READMIT_ROLE) === true;
+  const readmitRoleSince = readmitRoleActive
+    ? formatMdy(roleAddedAt(Number(constituentId), READMIT_ROLE)) || "-"
+    : "-";
   const readmissionRoleActive =
     !!constituentId &&
     roleOverrideDecision(Number(constituentId), READMISSION_REQUESTED_ROLE) ===
@@ -2489,7 +2503,10 @@ export function ConstituentDetailsSection({
           </button>
         </div>
         <div className="overflow-x-auto">
-          {roles.length > 0 || transitioningActive || readmissionRoleActive ? (
+          {roles.length > 0 ||
+          transitioningActive ||
+          readmissionRoleActive ||
+          readmitRoleActive ? (
             <table className="w-full">
               <thead>
                 <tr
@@ -2669,6 +2686,30 @@ export function ConstituentDetailsSection({
                       readmissionRoleSince,
                       "-",
                       "Source: Re-Admittance Request",
+                      "",
+                    ].map((value, i) => (
+                      <td
+                        key={i}
+                        className="px-4 py-3 text-[13px]"
+                        style={{
+                          color:
+                            "var(--slds-g-color-text-default)",
+                          borderBottom:
+                            "1px solid var(--slds-g-color-border-base-1)",
+                        }}
+                      >
+                        {value}
+                      </td>
+                    ))}
+                  </tr>
+                )}
+                {readmitRoleActive && (
+                  <tr key="readmit">
+                    {[
+                      READMIT_ROLE,
+                      readmitRoleSince,
+                      "-",
+                      "Source: Readmission Approved",
                       "",
                     ].map((value, i) => (
                       <td

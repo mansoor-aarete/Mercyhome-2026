@@ -80,6 +80,7 @@ import { Textarea } from "../ui/textarea";
 import { toast } from "sonner";
 import NewLeadIntake from "./NewLeadIntake";
 import { LeadDetailView } from "../admissions/LeadDetailView";
+import { ReadmitChip } from "../admissions/ReadmitFlag";
 import { ActiveLeadsView } from "../admissions/ActiveLeadsView";
 import { TotalLeadsView } from "../admissions/TotalLeadsView";
 import { InAssessmentView } from "../admissions/InAssessmentView";
@@ -1435,6 +1436,10 @@ export function AdmissionsDashboard() {
                         >
                           {lead.name}
                         </button>
+                        {/* Readmit (US 20446) — stage and category unchanged. */}
+                        <span className="ml-2 inline-flex align-middle">
+                          <ReadmitChip leadId={lead.id} />
+                        </span>
                       </TableCell>
                       <TableCell
                         className="px-2 py-3"

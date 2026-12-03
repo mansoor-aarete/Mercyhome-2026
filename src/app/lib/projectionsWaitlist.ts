@@ -708,14 +708,23 @@ export function getActiveWaitlist(
   candidates: WaitlistCandidate[],
   enrollments: ProgramEnrollment[],
   closedCaseIds: ReadonlySet<string> = new Set(),
+  /** Admissions profiles with an active readmit (US 20446): their youth
+   *  type is derived as "Readmit". */
+  readmitLeadIds: ReadonlySet<string> = new Set(),
 ): WaitlistCandidate[] {
   const enrolled = getEnrolledLeadIds(enrollments);
-  return candidates.filter(
-    (c) =>
-      !enrolled.has(c.id) &&
-      c.category !== "Closed" &&
-      !closedCaseIds.has(c.id),
-  );
+  return candidates
+    .filter(
+      (c) =>
+        !enrolled.has(c.id) &&
+        c.category !== "Closed" &&
+        !closedCaseIds.has(c.id),
+    )
+    .map((c) =>
+      readmitLeadIds.has(c.id) && c.youthType !== "Readmit"
+        ? { ...c, youthType: "Readmit" as const }
+        : c,
+    );
 }
 
 export type ConnectionDates = Partial<

@@ -31,7 +31,10 @@ export interface Constituent {
     | "Transitioning"
     // US 20445: added (never as the main role) when a Re-Admittance Request
     // is submitted with "Recommended: Yes" — constituentRoleOverrideStore.
-    | "Readmission Requested";
+    | "Readmission Requested"
+    // US 20446: replaces Readmission Requested when the readmission is
+    // approved; ended when the readmit is closed.
+    | "Readmit";
   /** Extra roles held alongside `role` (e.g. a Youth who is also a
    *  Community Care Member). */
   additionalRoles?: Constituent["role"][];

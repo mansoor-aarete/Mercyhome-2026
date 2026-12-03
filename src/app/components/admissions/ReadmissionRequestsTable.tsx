@@ -68,6 +68,9 @@ export const DEFAULT_READMISSION_ROLE: ReadmissionRole =
 /** Only the Clinical Director of Community Care creates / saves / submits. */
 export const canEditReadmissions = (role: ReadmissionRole) =>
   role === "Clinical Director of Community Care"
+/** Only the Director of Admissions approves / denies (US 20446). */
+export const canDecideReadmissions = (role: ReadmissionRole) =>
+  role === "Director of Admissions"
 
 export function ReadmissionViewingAsSelect({
   value,
@@ -96,7 +99,7 @@ export function ReadmissionViewingAsSelect({
           ))}
         </SelectContent>
       </Select>
-      {!canEditReadmissions(value) && (
+      {!canEditReadmissions(value) && !canDecideReadmissions(value) && (
         <Badge variant="neutral" bordered>
           Read only
         </Badge>
@@ -438,6 +441,7 @@ export function ReadmissionRequestsTable({
           fixedYouthId={youthId}
           youthOptions={moduleTab ? communityCareMemberOptions() : undefined}
           canEdit={canEdit}
+          canDecide={canDecideReadmissions(role)}
           onClose={closeDialog}
         />
       )}

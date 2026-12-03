@@ -2,9 +2,10 @@
 //
 // One record per request, owned by the youth's Constituent ID. Drafts are
 // visible only to their author. Submit sets the status (Submitted when
-// recommended, Not Recommended otherwise) and the system fields; the
-// decision fields (Approved / Denied / Closed, decidedBy / decidedOn /
-// decisionReason) exist in the model only — US 20446 sets them.
+// recommended, Not Recommended otherwise) and the system fields. US 20446:
+// the Director of Admissions' decision (Approved / Denied, with
+// decidedBy / decidedOn / decisionReason and an append-only
+// decisionHistory) and Closed when a readmit's category is set to Closed.
 //
 // Persistence: same convention as the other stores (complianceTaskStore,
 // roiTrackingStore) — one versioned localStorage key, all-or-nothing writes,
@@ -69,14 +70,42 @@ export interface ReadmissionRequest extends ReadmissionInput {
   submittedBy: string
   /** MM/DD/YYYY, system-set on submit. */
   submittedOn: string
-  // Decision fields — set by US 20446, never here.
+  // Decision fields — set by decideReadmissionRecord (US 20446).
   decidedBy?: string
+  /** MM/DD/YYYY. */
   decidedOn?: string
   decisionReason?: string
+  /** Every decision saved, oldest first (who / when / why). */
+  decisionHistory?: DecisionHistoryEntry[]
 }
 
 export type ReadmissionFieldErrors = Partial<
   Record<keyof ReadmissionInput | "_form", string>
+>
+
+// ─── Decision (US 20446) ───────────────────────────────────────────────────
+
+export type ReadmissionDecision = "Approved" | "Denied"
+
+export interface DecisionHistoryEntry {
+  decision: ReadmissionDecision
+  reason: string
+  /** Required when a saved decision is changed. */
+  comment?: string
+  by: string
+  /** ISO timestamp. */
+  at: string
+}
+
+export interface DecisionInput {
+  decision: ReadmissionDecision | ""
+  reason: string
+  /** "Comment on change" — required when a decision is already saved. */
+  comment: string
+}
+
+export type DecisionFieldErrors = Partial<
+  Record<keyof DecisionInput | "_form", string>
 >
 
 export const emptyReadmissionInput = (youthId = ""): ReadmissionInput => ({
@@ -95,6 +124,31 @@ export const emptyReadmissionInput = (youthId = ""): ReadmissionInput => ({
 // ─── Seed (sample requests on existing Community Care Members) ─────────────
 
 const SEED: ReadmissionRequest[] = [
+  {
+    // US 20446: Constituent 1 has a linked Admissions profile
+    // (L-DEMO-20093), so this request can be approved and reopened.
+    id: "RR-000004",
+    youthId: "1", // Emily Johnson
+    status: "Submitted",
+    previousStays: [
+      { program: "Residential Program", moveInDate: "08/12/2022", transitionDate: "06/15/2024" },
+    ],
+    recommended: "Yes",
+    notRecommendedReason: "",
+    noConnectionReachedOut: false,
+    engagementComment:
+      "Engaged with her Care Manager since transitioning in 2024; monthly check-ins.",
+    summary:
+      "Emily and her mother are asking for readmission after a placement disruption. Previous staff describe steady progress in school; no new medical concerns.",
+    goals: "Return to a stable placement and finish the school year.",
+    notifyStaffId: "staff-dana-whitfield",
+    notifyStaffName: "Dana Whitfield",
+    createdBy: "Maria Rodriguez",
+    createdAt: "2026-11-24T15:00:00.000Z",
+    updatedAt: "2026-11-25T16:00:00.000Z",
+    submittedBy: "Maria Rodriguez",
+    submittedOn: "11/25/2026",
+  },
   {
     id: "RR-000003",
     youthId: "9405", // Devin Carter
@@ -171,7 +225,7 @@ interface Persisted {
 
 const SEEDED: Persisted = {
   version: SCHEMA_VERSION,
-  nextSeq: 4,
+  nextSeq: 5,
   requests: SEED,
 }
 const ID_PREFIX = "RR-"
@@ -181,6 +235,19 @@ const seqId = (n: number) => `${ID_PREFIX}${String(n).padStart(6, "0")}`
 
 const isStr = (v: unknown): v is string => typeof v === "string"
 const isOptStr = (v: unknown) => v === undefined || isStr(v)
+
+function isDecisionEntry(v: unknown): v is DecisionHistoryEntry {
+  const d = v as Partial<DecisionHistoryEntry> | null
+  return (
+    !!d &&
+    typeof d === "object" &&
+    (d.decision === "Approved" || d.decision === "Denied") &&
+    isStr(d.reason) &&
+    isOptStr(d.comment) &&
+    isStr(d.by) &&
+    isStr(d.at)
+  )
+}
 
 function isStay(v: unknown): v is PreviousStay {
   const s = v as Partial<PreviousStay> | null
@@ -219,7 +286,10 @@ function isRequest(v: unknown): v is ReadmissionRequest {
     isStr(r.submittedOn) &&
     isOptStr(r.decidedBy) &&
     isOptStr(r.decidedOn) &&
-    isOptStr(r.decisionReason)
+    isOptStr(r.decisionReason) &&
+    (r.decisionHistory === undefined ||
+      (Array.isArray(r.decisionHistory) &&
+        r.decisionHistory.every(isDecisionEntry)))
   )
 }
 
@@ -549,6 +619,112 @@ export function submitReadmissionRecord(
     }),
     at,
   )
+}
+
+// ─── Decision + Closed (US 20446) ───────────────────────────────────────────
+
+/** Statuses a decision can be saved on (a first decision or a change). */
+export const DECIDABLE_STATUSES: readonly ReadmissionStatus[] = [
+  "Submitted",
+  "Approved",
+  "Denied",
+]
+
+/** True when the request already holds a saved decision. */
+export const hasDecision = (r: ReadmissionRequest) =>
+  r.status === "Approved" || r.status === "Denied"
+
+/** Field errors for a decision. Changing a saved decision needs a comment. */
+export function validateDecision(
+  input: DecisionInput,
+  changing: boolean,
+): DecisionFieldErrors {
+  const errors: DecisionFieldErrors = {}
+  if (!input.decision) errors.decision = "Select a decision."
+  if (input.decision === "Denied" && !input.reason.trim())
+    errors.reason = "Reason is required when the request is denied."
+  if (changing && !input.comment.trim())
+    errors.comment = "Comment on change is required."
+  return errors
+}
+
+export type DecisionResult =
+  | { ok: true; request: ReadmissionRequest; previous: ReadmissionRequest }
+  | { ok: false; fieldErrors: DecisionFieldErrors }
+
+const decisionFail = (msg: string): DecisionResult => ({
+  ok: false,
+  fieldErrors: { _form: msg },
+})
+
+/**
+ * Saves the Director of Admissions' decision on the record only: status,
+ * decidedBy / decidedOn / decisionReason and a decisionHistory entry. The
+ * role / attempt / task effects live in lib/readmissions.ts, which rolls
+ * this back with restoreReadmissionRequest if they fail.
+ */
+export function decideReadmissionRecord(
+  id: string,
+  input: DecisionInput,
+  by: string = CURRENT_USER_NAME,
+  now: Date = new Date(),
+): DecisionResult {
+  refreshReadmissionsFromStorage()
+  if (health !== "ok") return decisionFail(UNREADABLE)
+  const prev = state.requests.find((r) => r.id === id)
+  if (!prev) return decisionFail("This request no longer exists.")
+  if (!DECIDABLE_STATUSES.includes(prev.status))
+    return decisionFail("A decision can't be saved on this request.")
+  const changing = hasDecision(prev)
+  const errors = validateDecision(input, changing)
+  if (Object.keys(errors).length) return { ok: false, fieldErrors: errors }
+  const decision = input.decision as ReadmissionDecision
+  const reason = input.reason.trim()
+  const comment = input.comment.trim()
+  const at = now.toISOString()
+  const request: ReadmissionRequest = {
+    ...prev,
+    status: decision,
+    decidedBy: by,
+    decidedOn: mdy(now),
+    decisionReason: reason,
+    updatedAt: at,
+    decisionHistory: [
+      ...(prev.decisionHistory ?? []),
+      { decision, reason, ...(changing ? { comment } : {}), by, at },
+    ],
+  }
+  return commit({
+    ...state,
+    requests: state.requests.map((r) => (r.id === id ? request : r)),
+  })
+    ? { ok: true, request, previous: prev }
+    : decisionFail(STORAGE_ERROR)
+}
+
+/** Approved → Closed, when the readmit's Admissions category is set to
+ *  Closed (US 20446, FR12). */
+export function closeReadmissionRecord(
+  id: string,
+  now: Date = new Date(),
+): ReadmissionResult {
+  const stop = blocked()
+  if (stop) return stop
+  const prev = state.requests.find((r) => r.id === id)
+  if (!prev) return fail("This request no longer exists.")
+  if (prev.status !== "Approved")
+    return fail("Only an approved readmission can be closed.")
+  const request: ReadmissionRequest = {
+    ...prev,
+    status: "Closed",
+    updatedAt: now.toISOString(),
+  }
+  return commit({
+    ...state,
+    requests: state.requests.map((r) => (r.id === id ? request : r)),
+  })
+    ? { ok: true, request }
+    : fail(STORAGE_ERROR)
 }
 
 /** Rollback for an all-or-nothing submit: puts back the previous version of

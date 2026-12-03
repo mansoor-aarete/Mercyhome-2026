@@ -37,6 +37,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../ui/dialog";
+import {
+  attemptsForYouth,
+  useReadmissionAttempts,
+} from "../../data/readmissionAttemptStore";
+import { ALL_LEADS } from "../../data/mockLeadsData";
+import { formatMdy } from "../../lib/dateFormat";
+import { previousStaysForYouth } from "../../lib/readmissions";
 
 /** Same program list as Admissions > Determination > Program Enrollment. */
 export const PROFILE_PROGRAMS = [
@@ -87,6 +94,24 @@ type Attempt = {
 };
 const ATTEMPT_STATUSES = ["In Progress", "Admitted", "Declined", "Withdrawn"] as const;
 type AttemptStatus = (typeof ATTEMPT_STATUSES)[number];
+
+// US 20446 (FR14): Outcome column — Moved in / Closed / In progress.
+type AttemptOutcome = "Moved in" | "Closed" | "In progress";
+const outcomeForStatus = (s: AttemptStatus): AttemptOutcome =>
+  s === "Admitted" ? "Moved in" : s === "In Progress" ? "In progress" : "Closed";
+
+/** System rows of the Attempts view (read-only): one per previous stay
+ *  (Program Enrollment / Program History, numbered by move-in) and one per
+ *  readmit — always "Attempt 2" (US 20446). */
+interface SystemAttemptRow {
+  key: string;
+  attempt: string;
+  attemptDate: string;
+  program: string;
+  moveInDate: string;
+  moveOutDate: string;
+  outcome: AttemptOutcome;
+}
 
 const enrollmentStore = new Map<string, Enrollment[]>();
 const attemptStore = new Map<string, Attempt[]>();
@@ -317,6 +342,30 @@ export function ProfileProgramEnrollment({ ownerId }: { ownerId: string }) {
 // ── Admissions Attempt ───────────────────────────────────────────────────
 export function ProfileAdmissionsAttempts({ ownerId }: { ownerId: string }) {
   const [rows, setRows] = useSessionList(attemptStore, ownerId);
+  const readmits = useReadmissionAttempts();
+  const systemRows: SystemAttemptRow[] = [
+    ...previousStaysForYouth(ownerId)
+      .slice()
+      .sort((a, b) => (mdyTime(a.moveInDate) || 0) - (mdyTime(b.moveInDate) || 0))
+      .map((stay, i) => ({
+        key: `stay-${i}`,
+        attempt: `Attempt ${i + 1}`,
+        attemptDate: stay.moveInDate,
+        program: stay.program,
+        moveInDate: stay.moveInDate,
+        moveOutDate: stay.transitionDate,
+        outcome: "Moved in" as const,
+      })),
+    ...attemptsForYouth(readmits, ownerId).map((a) => ({
+      key: `readmit-${a.leadId}`,
+      attempt: "Attempt 2",
+      attemptDate: formatMdy(a.startedAt),
+      program: ALL_LEADS.find((l) => l.id === a.leadId)?.program ?? "",
+      moveInDate: "",
+      moveOutDate: a.closedAt ? formatMdy(a.closedAt) : "",
+      outcome: a.state === "closed" ? ("Closed" as const) : ("In progress" as const),
+    })),
+  ];
   const [dialog, setDialog] = useState<{ id?: number } | null>(null);
   const empty: Omit<Attempt, "id"> = {
     attemptDate: "",
@@ -365,15 +414,15 @@ export function ProfileAdmissionsAttempts({ ownerId }: { ownerId: string }) {
             Add
           </Button>
         </CardHeader>
-        {rows.length === 0 ? (
+        {rows.length === 0 && systemRows.length === 0 ? (
           <p className="px-4 py-8 text-center text-[13px]" style={weak}>
             No admission records found.
           </p>
         ) : (
-          <Table style={{ minWidth: "760px" }}>
+          <Table style={{ minWidth: "1120px" }}>
             <TableHeader>
               <TableRow hoverable={false}>
-                {["Attempt Date", "Program", "Referral Source", "Status", "Outcome Notes", "Actions"].map((h) => (
+                {["Attempt", "Attempt Date", "Program", "Move-In Date", "Move-Out Date", "Referral Source", "Status", "Outcome", "Outcome Notes", "Actions"].map((h) => (
                   <TableHead key={h} variant="slds" size="md" className={h === "Actions" ? "text-right" : undefined}>
                     {h}
                   </TableHead>
@@ -381,10 +430,39 @@ export function ProfileAdmissionsAttempts({ ownerId }: { ownerId: string }) {
               </TableRow>
             </TableHeader>
             <TableBody>
+              {systemRows.map((r) => (
+                <TableRow key={r.key}>
+                  <TableCell className={`${cell} font-medium`}>{r.attempt}</TableCell>
+                  <TableCell className={cell}>{r.attemptDate || "—"}</TableCell>
+                  <TableCell className={`${cell} font-medium`}>{r.program || "—"}</TableCell>
+                  <TableCell className={cell}>{r.moveInDate || "—"}</TableCell>
+                  <TableCell className={cell}>{r.moveOutDate || "—"}</TableCell>
+                  <TableCell className={cell} style={weak}>
+                    —
+                  </TableCell>
+                  <TableCell className={cell} style={weak}>
+                    —
+                  </TableCell>
+                  <TableCell className={cell}>{r.outcome}</TableCell>
+                  <TableCell className={cell} style={weak}>
+                    —
+                  </TableCell>
+                  <TableCell className={cell} />
+                </TableRow>
+              ))}
               {sorted.map((r) => (
                 <TableRow key={r.id}>
+                  <TableCell className={cell} style={weak}>
+                    —
+                  </TableCell>
                   <TableCell className={cell}>{r.attemptDate}</TableCell>
                   <TableCell className={`${cell} font-medium`}>{r.program}</TableCell>
+                  <TableCell className={cell} style={weak}>
+                    —
+                  </TableCell>
+                  <TableCell className={cell} style={weak}>
+                    —
+                  </TableCell>
                   <TableCell className={cell} style={weak}>
                     {r.referralSource || "—"}
                   </TableCell>
@@ -393,6 +471,7 @@ export function ProfileAdmissionsAttempts({ ownerId }: { ownerId: string }) {
                       {r.status}
                     </Badge>
                   </TableCell>
+                  <TableCell className={cell}>{outcomeForStatus(r.status)}</TableCell>
                   <TableCell wrap className={`${cell} max-w-[280px]`} style={weak}>
                     {r.notes || "—"}
                   </TableCell>

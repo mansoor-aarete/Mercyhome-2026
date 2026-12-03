@@ -269,8 +269,9 @@ describe("Visibility and lists", () => {
   it("lists newest first (Submitted On, else last updated)", () => {
     const sorted = sortNewestFirst(all())
     expect(sorted[0].id).toBe("RR-000001") // Draft updated 11/28
-    expect(sorted[1].submittedOn).toBe("11/20/2026")
-    expect(sorted[2].submittedOn).toBe("11/04/2026")
+    expect(sorted[1].submittedOn).toBe("11/25/2026") // US 20446 seed
+    expect(sorted[2].submittedOn).toBe("11/20/2026")
+    expect(sorted[3].submittedOn).toBe("11/04/2026")
   })
 
   it("only a Draft's author can save it", () => {

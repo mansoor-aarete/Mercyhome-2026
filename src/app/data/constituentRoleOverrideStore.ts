@@ -11,10 +11,21 @@
 
 const STORAGE_KEY = "mh.constituentRoleOverrides.v1";
 
+/** One role change, with when it happened (US 20446, FR13). */
+export interface RoleHistoryEntry {
+  role: string;
+  action: "added" | "ended";
+  /** ISO timestamp. */
+  at: string;
+}
+
 export interface RoleOverride {
   constituentId: number;
   ended: string[];
   added: string[];
+  /** Optional, additive (US 20446): every change made through
+   *  applyRoleOverride, oldest first. Records saved before it have none. */
+  history?: RoleHistoryEntry[];
 }
 
 interface Persisted {
@@ -26,6 +37,16 @@ const EMPTY: Persisted = { version: 1, overrides: [] };
 
 const isStrList = (v: unknown) =>
   Array.isArray(v) && v.every((x) => typeof x === "string");
+const isHistory = (v: unknown) =>
+  v === undefined ||
+  (Array.isArray(v) &&
+    v.every(
+      (h) =>
+        h &&
+        typeof h.role === "string" &&
+        (h.action === "added" || h.action === "ended") &&
+        typeof h.at === "string",
+    ));
 
 function load(): { data: Persisted; ok: boolean } {
   let raw: string | null = null;
@@ -48,7 +69,8 @@ function load(): { data: Persisted; ok: boolean } {
           o &&
           Number.isInteger(o.constituentId) &&
           isStrList(o.ended) &&
-          isStrList(o.added),
+          isStrList(o.added) &&
+          isHistory((o as RoleOverride).history),
       )
     )
       return { data: p as Persisted, ok: true };
@@ -89,11 +111,40 @@ export function roleOverrideDecision(
   return undefined;
 }
 
-/** Ends / adds roles in one write. False when refused (nothing changes). */
+/** Role changes for one constituent, oldest first ([] when none). */
+export function roleHistoryFor(constituentId: number): RoleHistoryEntry[] {
+  return roleOverrideFor(constituentId)?.history ?? [];
+}
+
+/** When `role` was last added (ISO), from the history; undefined if unknown. */
+export function roleAddedAt(
+  constituentId: number,
+  role: string,
+): string | undefined {
+  return [...roleHistoryFor(constituentId)]
+    .reverse()
+    .find((h) => h.role === role && h.action === "added")?.at;
+}
+
+function write(all: Persisted): boolean {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+  } catch {
+    return false;
+  }
+  state = all;
+  listeners.forEach((l) => l());
+  return true;
+}
+
+/** Ends / adds roles in one write. False when refused (nothing changes).
+ *  Each change is also logged with its date (history, US 20446). */
 export function applyRoleOverride(input: {
   constituentId: number;
   end?: string[];
   add?: string[];
+  /** Optional, additive: when the change happened (default now). */
+  at?: Date;
 }): boolean {
   const fresh = load();
   state = fresh.data;
@@ -106,26 +157,43 @@ export function applyRoleOverride(input: {
   };
   const end = input.end ?? [];
   const add = input.add ?? [];
+  const at = (input.at ?? new Date()).toISOString();
   const next: RoleOverride = {
     constituentId: input.constituentId,
     ended: [...new Set([...prev.ended.filter((r) => !add.includes(r)), ...end])],
     added: [...new Set([...prev.added.filter((r) => !end.includes(r)), ...add])],
+    history: [
+      ...(prev.history ?? []),
+      ...end.map((role) => ({ role, action: "ended" as const, at })),
+      ...add.map((role) => ({ role, action: "added" as const, at })),
+    ],
   };
-  const all: Persisted = {
+  return write({
     version: 1,
     overrides: [
       ...state.overrides.filter((o) => o.constituentId !== input.constituentId),
       next,
     ],
-  };
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
-  } catch {
-    return false;
-  }
-  state = all;
-  listeners.forEach((l) => l());
-  return true;
+  });
+}
+
+/** Rollback for an all-or-nothing change (US 20446): puts one
+ *  constituent's override back exactly as it was (or removes it). */
+export function restoreRoleOverride(
+  constituentId: number,
+  previous: RoleOverride | undefined,
+): boolean {
+  const fresh = load();
+  state = fresh.data;
+  readable = fresh.ok;
+  if (!readable) return false;
+  return write({
+    version: 1,
+    overrides: [
+      ...state.overrides.filter((o) => o.constituentId !== constituentId),
+      ...(previous ? [previous] : []),
+    ],
+  });
 }
 
 /** Test support. */

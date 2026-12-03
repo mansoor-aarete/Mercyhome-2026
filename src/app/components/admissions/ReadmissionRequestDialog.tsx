@@ -9,9 +9,14 @@ import { useId, useState } from "react"
 import { Plus, Trash2 } from "@/app/lib/lucide-icons"
 import { toast } from "sonner@2.0.3"
 import {
+  DECIDABLE_STATUSES,
   emptyReadmissionInput,
+  hasDecision,
   saveReadmissionDraft,
+  validateDecision,
   validateReadmission,
+  type DecisionFieldErrors,
+  type DecisionInput,
   type PreviousStay,
   type ReadmissionFieldErrors,
   type ReadmissionInput,
@@ -26,7 +31,9 @@ import {
 } from "../../lib/communityCareEngagement"
 import { formatMdy } from "../../lib/dateFormat"
 import {
+  decideReadmissionRequest,
   previousStaysForYouth,
+  stamp,
   submitReadmissionRequest,
   youthName,
 } from "../../lib/readmissions"
@@ -151,17 +158,61 @@ export interface ReadmissionRequestDialogProps {
   youthOptions?: { value: string; label: string }[]
   /** "Viewing as" Clinical Director of Community Care. */
   canEdit: boolean
+  /** "Viewing as" Director of Admissions (US 20446): approve / deny, and
+   *  change a saved decision with a comment. */
+  canDecide?: boolean
   onClose: () => void
 }
+
+const EMPTY_DECISION: DecisionInput = { decision: "", reason: "", comment: "" }
 
 export function ReadmissionRequestDialog({
   request,
   fixedYouthId,
   youthOptions,
   canEdit,
+  canDecide = false,
   onClose,
 }: ReadmissionRequestDialogProps) {
   const base = useId()
+  // ─── Decision (US 20446) ───
+  const decidable =
+    canDecide && !!request && DECIDABLE_STATUSES.includes(request.status)
+  const changingDecision = !!request && hasDecision(request)
+  const [initialDecision] = useState<DecisionInput>(() =>
+    request && hasDecision(request)
+      ? {
+          decision: request.status as DecisionInput["decision"],
+          reason: request.decisionReason ?? "",
+          comment: "",
+        }
+      : EMPTY_DECISION,
+  )
+  const [decisionDraft, setDecisionDraft] =
+    useState<DecisionInput>(initialDecision)
+  const [decisionErrors, setDecisionErrors] = useState<DecisionFieldErrors>({})
+  const [noProfile, setNoProfile] = useState(false)
+  const [confirmDecision, setConfirmDecision] = useState(false)
+  const decisionDirty =
+    decidable &&
+    JSON.stringify(decisionDraft) !== JSON.stringify(initialDecision)
+  const decisionIds = {
+    decision: `${base}-decision`,
+    reason: `${base}-decision-reason`,
+    comment: `${base}-decision-comment`,
+  }
+  const setDecisionField = <K extends keyof DecisionInput>(
+    key: K,
+    value: DecisionInput[K],
+  ) => {
+    setDecisionDraft((current) => ({ ...current, [key]: value }))
+    setDecisionErrors((current) => ({
+      ...current,
+      [key]: undefined,
+      _form: undefined,
+    }))
+    setNoProfile(false)
+  }
   const editable =
     canEdit &&
     (request === null ||
@@ -187,7 +238,9 @@ export function ReadmissionRequestDialog({
   const [saving, setSaving] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [confirmSubmit, setConfirmSubmit] = useState(false)
-  const dirty = editable && JSON.stringify(draft) !== JSON.stringify(initial)
+  const dirty =
+    (editable && JSON.stringify(draft) !== JSON.stringify(initial)) ||
+    decisionDirty
   const guard = useUnsavedChangesGuard(dirty, onClose, "readmission request")
 
   const ids = {
@@ -306,6 +359,53 @@ export function ReadmissionRequestDialog({
     onClose()
   }
 
+  const startDecision = () => {
+    if (saving) return
+    const fieldErrors = validateDecision(decisionDraft, changingDecision)
+    if (Object.keys(fieldErrors).length) {
+      setDecisionErrors(fieldErrors)
+      const first = (["decision", "reason", "comment"] as const).find(
+        (key) => fieldErrors[key],
+      )
+      if (first)
+        requestAnimationFrame(() =>
+          document
+            .getElementById(
+              first === "decision"
+                ? `${decisionIds.decision}-approved`
+                : decisionIds[first],
+            )
+            ?.focus(),
+        )
+      return
+    }
+    setConfirmDecision(true)
+  }
+
+  const saveDecision = () => {
+    if (!request) return
+    setSaving(true)
+    const result = decideReadmissionRequest(request.id, decisionDraft)
+    setSaving(false)
+    setConfirmDecision(false)
+    if (!result.ok) {
+      setDecisionErrors(result.fieldErrors)
+      setNoProfile(!!result.noProfile)
+      if (!result.noProfile)
+        toast.error(
+          result.fieldErrors._form ?? "The decision could not be saved.",
+        )
+      return
+    }
+    const name = youthName(result.request.youthId)
+    toast.success(
+      result.request.status === "Approved"
+        ? `Readmission approved for ${name}.${result.attempt ? " The Admissions profile has reopened as Attempt 2." : ""}`
+        : `Readmission denied for ${name}.`,
+    )
+    onClose()
+  }
+
   const youthId = draft.youthId
   const memberId = Number(youthId)
   const relationships = youthId ? activeRelationshipsFor(memberId) : []
@@ -336,9 +436,11 @@ export function ReadmissionRequestDialog({
                   <Badge variant={READMISSION_STATUS_VARIANT[status]} bordered>
                     {status}
                   </Badge>
-                  <Badge variant="neutral" bordered>
-                    Read only
-                  </Badge>
+                  {!decidable && (
+                    <Badge variant="neutral" bordered>
+                      Read only
+                    </Badge>
+                  )}
                 </span>
               )}
             </DialogDescription>
@@ -772,6 +874,138 @@ export function ReadmissionRequestDialog({
                   </div>
                 </Section>
               )}
+
+              {/* i) Decision — Director of Admissions (US 20446) */}
+              {decidable && (
+                <Section
+                  title={changingDecision ? "Change Decision" : "Decision"}
+                >
+                  {noProfile && decisionErrors._form && (
+                    <Alert variant="error">
+                      <AlertDescription>{decisionErrors._form}</AlertDescription>
+                    </Alert>
+                  )}
+                  <div>
+                    <FieldLabel id={`${decisionIds.decision}-label`} required>
+                      Decision
+                    </FieldLabel>
+                    <RadioGroup
+                      className="flex gap-6"
+                      value={decisionDraft.decision}
+                      disabled={saving}
+                      aria-labelledby={`${decisionIds.decision}-label`}
+                      aria-invalid={!!decisionErrors.decision}
+                      aria-describedby={`${decisionIds.decision}-err`}
+                      onValueChange={(v) =>
+                        setDecisionField(
+                          "decision",
+                          v as DecisionInput["decision"],
+                        )
+                      }
+                    >
+                      {(["Approved", "Denied"] as const).map((option) => (
+                        <div key={option} className="flex items-center gap-2">
+                          <RadioGroupItem
+                            value={option}
+                            id={`${decisionIds.decision}-${option.toLowerCase()}`}
+                          />
+                          <Label
+                            htmlFor={`${decisionIds.decision}-${option.toLowerCase()}`}
+                            className="slds-text-4 font-normal cursor-pointer text-[var(--slds-g-color-text-default)]"
+                          >
+                            {option}
+                          </Label>
+                        </div>
+                      ))}
+                    </RadioGroup>
+                    <FieldError id={`${decisionIds.decision}-err`} role="alert">
+                      {decisionErrors.decision}
+                    </FieldError>
+                  </div>
+                  <div>
+                    <FieldLabel
+                      htmlFor={decisionIds.reason}
+                      required={decisionDraft.decision === "Denied"}
+                    >
+                      Reason
+                    </FieldLabel>
+                    <Textarea
+                      id={decisionIds.reason}
+                      value={decisionDraft.reason}
+                      disabled={saving}
+                      aria-invalid={!!decisionErrors.reason}
+                      aria-describedby={`${decisionIds.reason}-err`}
+                      onChange={(e) => setDecisionField("reason", e.target.value)}
+                    />
+                    <FieldError id={`${decisionIds.reason}-err`} role="alert">
+                      {decisionErrors.reason}
+                    </FieldError>
+                  </div>
+                  {changingDecision && (
+                    <div>
+                      <FieldLabel htmlFor={decisionIds.comment} required>
+                        Comment on change
+                      </FieldLabel>
+                      <Textarea
+                        id={decisionIds.comment}
+                        value={decisionDraft.comment}
+                        disabled={saving}
+                        aria-invalid={!!decisionErrors.comment}
+                        aria-describedby={`${decisionIds.comment}-err`}
+                        onChange={(e) =>
+                          setDecisionField("comment", e.target.value)
+                        }
+                      />
+                      <FieldError id={`${decisionIds.comment}-err`} role="alert">
+                        {decisionErrors.comment}
+                      </FieldError>
+                    </div>
+                  )}
+                </Section>
+              )}
+
+              {/* j) Decision history (read-only) */}
+              {request && (request.decisionHistory?.length ?? 0) > 0 && (
+                <Section title="Decision History">
+                  <Table>
+                    <TableHeader>
+                      <TableRow hoverable={false}>
+                        <TableHead variant="slds">Decision</TableHead>
+                        <TableHead variant="slds">Reason</TableHead>
+                        <TableHead variant="slds">Comment on Change</TableHead>
+                        <TableHead variant="slds">Decided By</TableHead>
+                        <TableHead variant="slds">Decided On</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {[...(request.decisionHistory ?? [])]
+                        .reverse()
+                        .map((entry, index) => (
+                          <TableRow key={`${entry.at}-${index}`} hoverable={false}>
+                            <TableCell>
+                              <Badge
+                                variant={READMISSION_STATUS_VARIANT[entry.decision]}
+                                bordered
+                              >
+                                {entry.decision}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="whitespace-pre-wrap break-words">
+                              {entry.reason || EMPTY}
+                            </TableCell>
+                            <TableCell className="whitespace-pre-wrap break-words">
+                              {entry.comment || EMPTY}
+                            </TableCell>
+                            <TableCell tone="muted">{entry.by}</TableCell>
+                            <TableCell tone="muted">
+                              {stamp(new Date(entry.at))}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                    </TableBody>
+                  </Table>
+                </Section>
+              )}
             </form>
           </DialogBody>
           <DialogFooter>
@@ -795,6 +1029,20 @@ export function ReadmissionRequestDialog({
                 </Button>
                 <Button type="submit" form={`${base}-form`} disabled={saving}>
                   {saving ? "Saving…" : "Submit"}
+                </Button>
+              </>
+            ) : decidable ? (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={saving}
+                  onClick={requestClose}
+                >
+                  Cancel
+                </Button>
+                <Button type="button" disabled={saving} onClick={startDecision}>
+                  {saving ? "Saving…" : "Save Decision"}
                 </Button>
               </>
             ) : (
@@ -826,6 +1074,35 @@ export function ReadmissionRequestDialog({
               }}
             >
               Submit
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confirmDecision} onOpenChange={setConfirmDecision}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {decisionDraft.decision === "Approved"
+                ? "Approve this readmission?"
+                : "Deny this readmission?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {decisionDraft.decision === "Approved"
+                ? `${youthName(youthId) || "The youth"}'s existing Admissions profile reopens as Attempt 2 with the Readmit flag, and ${request?.submittedBy ?? "the Clinical Director"} gets a task.`
+                : `The request is denied, the Readmission Requested role ends and ${request?.submittedBy ?? "the Clinical Director"} gets a task.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={saving}>Keep Editing</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={saving}
+              onClick={(event) => {
+                event.preventDefault()
+                saveDecision()
+              }}
+            >
+              Save Decision
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
