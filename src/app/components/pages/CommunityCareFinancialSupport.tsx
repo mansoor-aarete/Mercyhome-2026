@@ -42,7 +42,7 @@ import {
 import { MultiSelect } from "../ui/multi-select";
 import { useCommunityCareTableFilters } from "./useCommunityCareConnectionFilters";
 import { useIsMobile } from "../ui/use-mobile";
-import { MobileCardList, MobileRecordCard } from "./CommunityCareMobileList";
+import { MobileCardList, MobileRecordCard, MobileSortControl } from "./CommunityCareMobileList";
 
 const TRANSACTION_TYPES = ["Gift", "Loan", "Repayment"] as const;
 type TransactionType = (typeof TRANSACTION_TYPES)[number];
@@ -516,6 +516,21 @@ export function CommunityCareFinancialSupport({
           <>
             {isMobile ? (
             <>
+            {/* The table's sortable headers, as one control on phones. */}
+            <div className="px-4 pt-4">
+              <MobileSortControl
+                options={[
+                  { value: "date", label: "Date provided" },
+                  ...(memberOptions ? [{ value: "member", label: "Member" }] : []),
+                  { value: "category", label: "Category" },
+                  { value: "gift", label: "Gift amount" },
+                  { value: "loanBalance", label: "Loan/repayment amount" },
+                ]}
+                value={sortBy}
+                direction={sortDir}
+                onSort={(v) => cycleSort(v as SortBy)}
+              />
+            </div>
             <MobileCardList label="Support history">
               {pageRows.map((r) => {
                 const giftAmt = giftOf(r);

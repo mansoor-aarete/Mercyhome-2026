@@ -49,7 +49,7 @@ import {
 import { EmptyState } from "../ui/empty-state"
 import { useCommunityCareTableFilters } from "../pages/useCommunityCareConnectionFilters"
 import { useIsMobile } from "../ui/use-mobile"
-import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList"
+import { MobileCardList, MobileRecordCard, MobileSortControl } from "../pages/CommunityCareMobileList"
 import { DatePicker } from "../ui/date-picker"
 import {
   isoToMdy,
@@ -1180,7 +1180,22 @@ export function DeterminationView({
                     </div>
                   ) : isMobile ? (
                     // Community Care Referrals on phones (< md): Card rows,
-                    // same rows and order. Desktop keeps the table.
+                    // same rows and order. Desktop keeps the table. The
+                    // table's sortable headers become one Sort control.
+                    <>
+                    <div className="px-4 pt-4">
+                      <MobileSortControl
+                        options={[
+                          { value: "date", label: "Date" },
+                          { value: "staffName", label: "Staff Name" },
+                          { value: "agency", label: "Agency" },
+                          { value: "referred", label: "Referred" },
+                        ]}
+                        value={sortColumn}
+                        direction={sortDirection}
+                        onSort={handleSort}
+                      />
+                    </div>
                     <MobileCardList label="Referrals">
                       {shownReferrals.map((referral) => (
                         <MobileRecordCard
@@ -1242,6 +1257,7 @@ export function DeterminationView({
                         />
                       ))}
                     </MobileCardList>
+                    </>
                   ) : (
                     <div className="overflow-x-auto">
                       <DSTable style={{ minWidth: "720px" }}>

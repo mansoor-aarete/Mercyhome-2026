@@ -1,12 +1,19 @@
 // Community Care on phones (< md) only — phase 1 responsive. A re-stack of
 // the existing Community Care / My Members tables as existing Card rows,
 // composed only from ui/* pieces already in the app (Card, Collapsible,
-// Sheet, Accordion, Checkbox, Badge, Button, PaginationPageLabel). Callers
+// Sheet, Accordion, Checkbox, Badge, Button, Select, PaginationPageLabel). Callers
 // render these only when useIsMobile() is true, so desktop and tablet keep
 // their tables exactly as they are.
 
 import { useId, useState, type ReactNode } from "react"
-import { ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal } from "@/app/lib/lucide-icons"
+import {
+  ArrowDown,
+  ArrowUp,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  SlidersHorizontal,
+} from "@/app/lib/lucide-icons"
 import { Badge } from "../ui/badge"
 import { Button } from "../ui/button"
 import { Card } from "../ui/card"
@@ -24,6 +31,13 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "../ui/collapsible"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../ui/select"
 import {
   Sheet,
   SheetClose,
@@ -145,6 +159,68 @@ export function MobilePager({
         onClick={onNext}
       >
         <ChevronRight aria-hidden="true" />
+      </Button>
+    </div>
+  )
+}
+
+export interface MobileSortOption {
+  value: string
+  label: string
+}
+
+/**
+ * Phones: the table's sortable column headers as one "Sort" Select plus a
+ * reverse-order button. Both call the table's own header click handler
+ * (onSort): choosing a column = clicking its header, the arrow = clicking
+ * that header again. Same sort logic and defaults as the table.
+ */
+export function MobileSortControl({
+  options,
+  value,
+  direction,
+  onSort,
+}: {
+  options: MobileSortOption[]
+  value: string | null | undefined
+  direction: "asc" | "desc"
+  onSort: (value: string) => void
+}) {
+  const active = options.find((o) => o.value === value)
+  return (
+    <div className="flex w-full items-center gap-2">
+      <Select value={active ? active.value : ""} onValueChange={onSort}>
+        <SelectTrigger
+          surface="base"
+          className="h-11 flex-1 min-w-0 justify-start [&>[data-slot=select-value]]:flex-1 [&>[data-slot=select-value]]:text-left"
+        >
+          <span className="shrink-0 text-[var(--slds-g-color-text-weak)]">
+            Sort:
+          </span>
+          <SelectValue placeholder="Default order" />
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((o) => (
+            <SelectItem key={o.value} value={o.value} className="min-h-11">
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <Button
+        variant="outline"
+        size="icon-xl"
+        disabled={!active}
+        aria-label={`Reverse sort order (now ${
+          direction === "asc" ? "ascending" : "descending"
+        })`}
+        onClick={() => active && onSort(active.value)}
+      >
+        {direction === "asc" ? (
+          <ArrowUp aria-hidden="true" />
+        ) : (
+          <ArrowDown aria-hidden="true" />
+        )}
       </Button>
     </div>
   )

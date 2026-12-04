@@ -102,6 +102,7 @@ import {
   MobileCardList,
   MobilePager,
   MobileRecordCard,
+  MobileSortControl,
 } from "./CommunityCareMobileList"
 import { COMMUNITY_NEED_OPTIONS } from "../../data/communityNeedsStore"
 import { connectionSubType } from "../../lib/connectionSubType"
@@ -1980,6 +1981,21 @@ export function CommunityCareMemberPage({
                         <List aria-hidden="true" />
                       </ToggleGroupItem>
                     </ToggleGroup>
+                    {isMobile && (
+                      // Phones: the List view's sortable headers, as one control.
+                      <MobileSortControl
+                        options={[
+                          { value: "name", label: "Name" },
+                          { value: "role", label: "Relationship" },
+                          { value: "program", label: "Community Need" },
+                          { value: "dob", label: "DOB" },
+                          { value: "lastContact", label: "Last Contact" },
+                        ]}
+                        value={sortKey}
+                        direction={sortDir}
+                        onSort={(k) => handleSort(k as SortKey)}
+                      />
+                    )}
                     <Button
                       className="max-md:w-full max-md:h-11"
                       onClick={() => {

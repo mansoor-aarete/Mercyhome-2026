@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import { OverflowList } from "../ui/overflow-list";
 import { useCommunityCareTableFilters } from "../pages/useCommunityCareConnectionFilters";
 import { useIsMobile } from "../ui/use-mobile";
-import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
+import { MobileCardList, MobileRecordCard, MobileSortControl } from "../pages/CommunityCareMobileList";
 import { YouthAlertIcons } from "../youth/YouthAlertIcons";
 import {
   ChevronRight,
@@ -242,6 +242,16 @@ export function LeadDetailTestingTab({
                   <EmptyState icon={FileText} title="No assessments match your filters" className="py-6" />
                 </div>
               ) : isMobile ? (
+                <>
+                {/* The table's sortable header (Date), as a Sort control. */}
+                <div className="px-4 pt-4">
+                  <MobileSortControl
+                    options={[{ value: "date", label: "Date of Assessment" }]}
+                    value={testingSortColumn}
+                    direction={testingSortDirection}
+                    onSort={handleTestingSort}
+                  />
+                </div>
                 <MobileCardList label="Assessments">
                   {shownAssessments.map((test: any) => (
                     <MobileRecordCard
@@ -286,6 +296,7 @@ export function LeadDetailTestingTab({
                     />
                   ))}
                 </MobileCardList>
+                </>
               ) : (
                 <div className="overflow-x-auto">
                   <DSTable style={{ minWidth: showMembers ? "860px" : "720px" }}>
