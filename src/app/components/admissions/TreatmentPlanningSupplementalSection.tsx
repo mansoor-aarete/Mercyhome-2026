@@ -1,6 +1,8 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react"
 import { OverflowList } from "../ui/overflow-list"
 import { useCommunityCareTableFilters } from "../pages/useCommunityCareConnectionFilters"
+import { useIsMobile } from "../ui/use-mobile"
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList"
 import { useNavigate } from "react-router-dom"
 import { cn } from "../../lib/utils"
 import { Button } from "../ui/button"
@@ -178,6 +180,9 @@ export function TreatmentPlanningSupplementalSection({
     { kind: "select", key: "planType", label: "Plan Type", get: (p) => p.planType || "" },
   ])
   const shownPlans: any[] = showMemberColumn ? planFilters.visible : supplementalPlans
+  // Community Care "Plans" (plainPlansLabel) on phones (< md): Card rows
+  // instead of the table. Admissions and desktop are unchanged.
+  const isMobile = useIsMobile()
   return (
     <>
       {activeSubSection === "supplementalPlans" &&
@@ -6609,7 +6614,7 @@ export function TreatmentPlanningSupplementalSection({
                 >
                   <CardTitle size="sm">Plans</CardTitle>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Button size="sm" onClick={() => setIsAddPlanModalOpen(true)}>
+                    <Button size="sm" className="max-md:h-11" onClick={() => setIsAddPlanModalOpen(true)}>
                       <Plus aria-hidden="true" />
                       Add Plan
                     </Button>
@@ -6634,6 +6639,67 @@ export function TreatmentPlanningSupplementalSection({
                       className="py-6"
                     />
                   </div>
+                ) : isMobile ? (
+                  <MobileCardList label="Plans">
+                    {shownPlans.map((plan: any) => (
+                      <MobileRecordCard
+                        key={plan.id}
+                        title={
+                          <button
+                            type="button"
+                            onClick={() => openEditPlan(plan)}
+                            className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                            style={{
+                              color: "var(--slds-g-color-text-default)",
+                              fontSize: "inherit",
+                            }}
+                            aria-label={`Open ${plan.planType}${
+                              plan.member ? ` for ${plan.member}` : ""
+                            }`}
+                          >
+                            {plan.planType}
+                          </button>
+                        }
+                        fields={[
+                          ["Start Date", isoToMdy(plan.startDate) || plan.startDate],
+                          ...(showMemberColumn
+                            ? ([["Members", String(plan.member ?? "") || "\u2014"]] as [string, string][])
+                            : []),
+                          ["Description", plan.description || "\u2014"],
+                        ]}
+                        moreFields={[
+                          [
+                            "Re-evaluation Date",
+                            isoToMdy(plan.reEvaluationDate) || plan.reEvaluationDate || "\u2014",
+                          ],
+                          ["End Date", isoToMdy(plan.endDate) || plan.endDate || "\u2014"],
+                        ]}
+                        actions={
+                          <div className="flex justify-end gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon-xl"
+                              aria-label={`Edit ${plan.planType}`}
+                              title="Edit Plan"
+                              onClick={() => openEditPlan(plan)}
+                            >
+                              <Pencil aria-hidden="true" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon-xl"
+                              aria-label={`Delete ${plan.planType}`}
+                              title="Delete Plan"
+                              className="text-[#c23934] hover:text-[#c23934]"
+                              onClick={() => handleDeletePlan(plan.id)}
+                            >
+                              <Trash2 aria-hidden="true" />
+                            </Button>
+                          </div>
+                        }
+                      />
+                    ))}
+                  </MobileCardList>
                 ) : (
                   <div className="overflow-x-auto">
                     <DSTable

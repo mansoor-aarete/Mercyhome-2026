@@ -48,6 +48,8 @@ import {
 } from "../ui/table"
 import { EmptyState } from "../ui/empty-state"
 import { useCommunityCareTableFilters } from "../pages/useCommunityCareConnectionFilters"
+import { useIsMobile } from "../ui/use-mobile"
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList"
 import { DatePicker } from "../ui/date-picker"
 import {
   isoToMdy,
@@ -102,6 +104,9 @@ export function DeterminationView({
   readOnly = false,
   allowAdd = false,
 }: DeterminationViewProps = {}) {
+  // Community Care Referrals (referralsOnly) on phones (< md): Card rows
+  // instead of the table. Admissions and desktop are unchanged.
+  const isMobile = useIsMobile()
   const [activeSubSection, setActiveSubSection] =
     useState<DeterminationSubSection>(
       referralsOnly ? "notifications" : initialSubSection,
@@ -1145,6 +1150,7 @@ export function DeterminationView({
                     {(!readOnly || allowAdd) && (
                     <Button
                       size="sm"
+                      className="max-md:h-11"
                       onClick={() => handleOpenReferralDialog("add")}
                     >
                       <Plus aria-hidden="true" />
@@ -1172,6 +1178,70 @@ export function DeterminationView({
                         className="py-6"
                       />
                     </div>
+                  ) : isMobile ? (
+                    // Community Care Referrals on phones (< md): Card rows,
+                    // same rows and order. Desktop keeps the table.
+                    <MobileCardList label="Referrals">
+                      {shownReferrals.map((referral) => (
+                        <MobileRecordCard
+                          key={referral.id}
+                          title={
+                            memberOptions
+                              ? isoToMdy(referral.date) || referral.date
+                              : referral.date
+                          }
+                          fields={[
+                            ...(memberOptions
+                              ? ([["Members", referralMemberFor(referral) || "\u2014"]] as [string, string][])
+                              : []),
+                            ["Staff Name", referral.staffName || "\u2014"],
+                            ["Agency", referral.referredOutTo || "\u2014"],
+                          ]}
+                          moreFields={[["Referred", referral.referred || "\u2014"]]}
+                          actions={
+                            <div className="flex justify-end gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon-xl"
+                                aria-label="View referral"
+                                title="View"
+                                onClick={() =>
+                                  handleOpenReferralDialog("view", referral)
+                                }
+                              >
+                                <Eye aria-hidden="true" />
+                              </Button>
+                              {!readOnly && (<>
+                              <Button
+                                variant="ghost"
+                                size="icon-xl"
+                                aria-label="Edit referral"
+                                title="Edit"
+                                onClick={() =>
+                                  handleOpenReferralDialog("edit", referral)
+                                }
+                              >
+                                <Pencil aria-hidden="true" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon-xl"
+                                aria-label="Delete referral"
+                                title="Delete"
+                                className="text-[#c23934] hover:text-[#c23934]"
+                                onClick={() => {
+                                  setDeleteReferralId(referral.id)
+                                  setDeleteConfirmOpen(true)
+                                }}
+                              >
+                                <Trash2 aria-hidden="true" />
+                              </Button>
+                              </>)}
+                            </div>
+                          }
+                        />
+                      ))}
+                    </MobileCardList>
                   ) : (
                     <div className="overflow-x-auto">
                       <DSTable style={{ minWidth: "720px" }}>

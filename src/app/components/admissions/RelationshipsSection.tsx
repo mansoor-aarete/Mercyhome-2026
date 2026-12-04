@@ -19,6 +19,8 @@ import { cn } from "../../lib/utils";
 import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
 import { useCommunityCareTableFilters } from "../pages/useCommunityCareConnectionFilters";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 
 interface Relationship {
     id: string;
@@ -233,6 +235,10 @@ export function RelationshipsSection({
      *  default keeps the existing Admissions sample name. */
     subjectName?: string;
 } = {}) {
+    // Community Care (memberOptions) on phones (< md): Card rows instead of
+    // the table. Admissions (no memberOptions) and desktop are unchanged.
+    const isMobile = useIsMobile();
+    const ccMobile = !!memberOptions && isMobile;
     // Community Care (memberOptions): white header, dark bold labels.
     const ccHead = memberOptions
         ? "!bg-white !text-[#080707] font-semibold !border-b border-[var(--slds-g-color-border-base-1)]"
@@ -852,14 +858,14 @@ export function RelationshipsSection({
                                 surface="base"
                                 value={relationshipsSearchTerm}
                                 onChange={(e) => setRelationshipsSearchTerm(e.target.value)}
-                                className="h-8 pl-9 text-[13px]"
+                                className={cn("h-8 pl-9 text-[13px]", memberOptions && "max-md:h-11")}
                             />
                         </div>
-                        <Button size="sm" onClick={handleAddConstituent}>
+                        <Button size="sm" className={cn(memberOptions && "max-md:h-11")} onClick={handleAddConstituent}>
                             <Plus aria-hidden="true" />
                             Add Constituent
                         </Button>
-                        <Button size="sm" onClick={handleAddRelationship}>
+                        <Button size="sm" className={cn(memberOptions && "max-md:h-11")} onClick={handleAddRelationship}>
                             <Plus aria-hidden="true" />
                             Add Relationship
                         </Button>
@@ -881,6 +887,45 @@ export function RelationshipsSection({
                             className="py-6"
                         />
                     </div>
+                ) : ccMobile ? (
+                    <MobileCardList label="Relationships">
+                        {shownRelationships.map((relationship) => {
+                            const relatedConstituent = mockRelatedConstituents.find(c => c.id === relationship.relatedTo);
+                            const name = relatedConstituent?.name || relationship.relatedToName || "\u2014";
+                            const flag = (checked: boolean, label: string) => (
+                                <Checkbox checked={checked} disabled aria-label={`${label}: ${checked ? "Yes" : "No"}`} />
+                            );
+                            const relText = relationship.relationship
+                                ? relationshipStaffNames?.[relationship.relationship]
+                                    ? `${relationshipStaffNames[relationship.relationship]} (${relationship.relationship})`
+                                    : relationship.relationship
+                                : "\u2014";
+                            return (
+                                <MobileRecordCard
+                                    key={relationship.id}
+                                    title={<span style={{ color: "var(--color-link-blue)" }}>{name}</span>}
+                                    fields={[
+                                        [relationshipColumnLabel.charAt(0) + relationshipColumnLabel.slice(1).toLowerCase(), relText],
+                                        ["Members", String(relationship.members ?? "") || "\u2014"],
+                                        ["Start Date", isoToMdy(relationship.startDate) || relationship.startDate || "\u2014"],
+                                    ]}
+                                    moreFields={[
+                                        ["End Date", relationship.endDate ? (isoToMdy(relationship.endDate) || relationship.endDate) : "\u2014"],
+                                        ["Involvement", relationship.involvementLevel || "\u2014"],
+                                        ["Emergency Contact", flag(relationship.emergencyContact, "Emergency contact")],
+                                        ["Legal Guardian", flag(relationship.legalGuardian, "Legal guardian")],
+                                    ]}
+                                    actions={
+                                        <div className="flex justify-end">
+                                            <Button variant="ghost" size="icon-xl" aria-label={`Edit relationship with ${name}`} title="Edit" onClick={() => handleEditRelationship(relationship)}>
+                                                <Pencil aria-hidden="true" />
+                                            </Button>
+                                        </div>
+                                    }
+                                />
+                            );
+                        })}
+                    </MobileCardList>
                 ) : (
                     <div className="overflow-x-auto">
                         <Table style={{ minWidth: memberOptions ? "960px" : "820px" }}>

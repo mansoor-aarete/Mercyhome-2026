@@ -1,6 +1,8 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { OverflowList } from "../ui/overflow-list";
 import { useCommunityCareTableFilters } from "../pages/useCommunityCareConnectionFilters";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 import { YouthAlertIcons } from "../youth/YouthAlertIcons";
 import {
   ChevronRight,
@@ -195,6 +197,9 @@ export function LeadDetailTestingTab({
   ]);
   const shownAssessments: typeof sortedTestingAssessments =
     ccMode && showMembers ? testFilters.visible : ccAssessments;
+  // Community Care Assessments (ccMode) on phones (< md): Card rows instead
+  // of the table. Admissions and desktop are unchanged.
+  const isMobile = useIsMobile();
   return (
     <>
       {activeTab === "testing" && (
@@ -217,6 +222,7 @@ export function LeadDetailTestingTab({
                 <div className="flex flex-wrap items-center gap-2">
                   <Button
                     size="sm"
+                    className="max-md:h-11"
                     onClick={handleCreateNewTest}
                     disabled={lead.status !== "Active" && lead.status !== "Referral"}
                   >
@@ -235,6 +241,51 @@ export function LeadDetailTestingTab({
                 <div className="p-4">
                   <EmptyState icon={FileText} title="No assessments match your filters" className="py-6" />
                 </div>
+              ) : isMobile ? (
+                <MobileCardList label="Assessments">
+                  {shownAssessments.map((test: any) => (
+                    <MobileRecordCard
+                      key={test.id}
+                      title={
+                        <button
+                          type="button"
+                          className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                          style={{ color: "var(--color-link-blue)", fontSize: "inherit" }}
+                          onClick={() => {
+                            setSelectedTestId(test.id);
+                            setViewTestDialogOpen(true);
+                          }}
+                        >
+                          {test.test}
+                        </button>
+                      }
+                      fields={[
+                        ["Date of Assessment", formatMdy(new Date(test.date + "T00:00:00Z"))],
+                        ...(showMembers
+                          ? ([["Members", ((test as any).members ?? []).join(", ") || "\u2014"]] as [string, string][])
+                          : []),
+                        ["Summary", test.summary || "\u2014"],
+                      ]}
+                      actions={
+                        <div className="flex justify-end gap-1">
+                          {test.documents && test.documents.length > 0 && (
+                            <Button variant="ghost" size="icon-xl" aria-label={`View documents for ${test.test}`} title="View Documents" onClick={() => handleViewTestDocuments(test.id)}>
+                              <Eye aria-hidden="true" />
+                            </Button>
+                          )}
+                          <Button variant="ghost" size="icon-xl" aria-label={`Edit ${test.test}`} title="Edit" onClick={() => handleEditTestRow(test.id)}>
+                            <Pencil aria-hidden="true" />
+                          </Button>
+                          {isSystemAdministrator && test.source !== "cssrs" && (
+                            <Button variant="ghost" size="icon-xl" aria-label={`Delete ${test.test}`} title="Delete" className="text-[#c23934] hover:text-[#c23934]" onClick={() => handleDeleteTest(test.id)}>
+                              <Trash2 aria-hidden="true" />
+                            </Button>
+                          )}
+                        </div>
+                      }
+                    />
+                  ))}
+                </MobileCardList>
               ) : (
                 <div className="overflow-x-auto">
                   <DSTable style={{ minWidth: showMembers ? "860px" : "720px" }}>
