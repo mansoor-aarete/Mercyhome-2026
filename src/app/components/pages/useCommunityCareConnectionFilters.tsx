@@ -154,6 +154,7 @@ export function useCommunityCareTableFilters<R>(
       <Button
         variant={open ? "outline-primary" : "outline"}
         size="sm"
+        className="max-md:h-11"
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((v) => !v)}
@@ -294,7 +295,7 @@ export function useCommunityCareConnectionFilters(rows: Connection[], idPrefix: 
         aria-label="Search connections"
         placeholder="Search connections..."
         surface="base"
-        className="pl-9 h-8 w-full text-[13px]"
+        className="pl-9 h-8 w-full text-[13px] max-md:h-11"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
       />

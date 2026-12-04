@@ -321,6 +321,18 @@ export function Navbar({ activeTab, onTabChange }: NavbarProps) {
     }
   }, [tabDropdownOpen])
 
+  // Phones (< md) only: keep the active tab in view in the horizontally
+  // scrolling tab strip (centered). Desktop strips are never scrolled here.
+  useEffect(() => {
+    if (!window.matchMedia("(max-width: 767px)").matches) return
+    const button = tabButtonRefs.current.get(activeTab)
+    const strip = button?.closest<HTMLElement>(".app-scroll-strip")
+    if (!button || !strip) return
+    const b = button.getBoundingClientRect()
+    const st = strip.getBoundingClientRect()
+    strip.scrollLeft += b.left - st.left - (st.width - b.width) / 2
+  }, [activeTab, selectedModule])
+
   // Keyboard: opening the module menu focuses the current module, so a
   // keyboard user lands inside the portaled menu (it isn't in Tab order).
   useEffect(() => {
@@ -416,7 +428,7 @@ export function Navbar({ activeTab, onTabChange }: NavbarProps) {
     <div className="relative mr-4" ref={dropdownRef}>
       <button
         ref={buttonRef}
-        className="flex items-center gap-1 px-3 py-1 transition-colors whitespace-nowrap rounded"
+        className="flex items-center gap-1 px-3 py-1 transition-colors whitespace-nowrap rounded max-md:min-h-11"
         style={{
           fontSize: "var(--slds-g-font-size-5)",
           fontWeight: 600,
@@ -622,7 +634,7 @@ export function Navbar({ activeTab, onTabChange }: NavbarProps) {
     <div className="relative">
       <nav
         className={cn(
-          "h-[40px] app-scroll-strip items-center px-4 relative",
+          "h-[40px] app-scroll-strip items-center px-4 relative max-md:h-12",
           !showTabsOnSecondRow && "shadow-sm",
         )}
         style={{
@@ -639,7 +651,7 @@ export function Navbar({ activeTab, onTabChange }: NavbarProps) {
 
       {showTabsOnSecondRow && (
         <nav
-          className="h-[40px] app-scroll-strip items-center px-4 shadow-sm relative"
+          className="h-[40px] app-scroll-strip items-center px-4 shadow-sm relative max-md:h-12"
           style={{
             backgroundColor: "var(--slds-g-color-background-base)",
             borderBottom: "1px solid var(--slds-g-color-border-base-1)",

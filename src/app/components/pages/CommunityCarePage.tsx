@@ -54,6 +54,13 @@ import {
   type ReadmissionRole,
 } from "../admissions/ReadmissionRequestsTable"
 import { UsersRound } from "lucide-react"
+import { useIsMobile } from "../ui/use-mobile"
+import {
+  MobileCardList,
+  MobileFilterSheet,
+  MobilePager,
+  MobileRecordCard,
+} from "./CommunityCareMobileList"
 import { Button } from "../ui/button"
 import { Badge } from "../ui/badge"
 import { Input } from "../ui/input"
@@ -119,6 +126,15 @@ const FILTER_KEYS = [
 ] as const
 type FilterKey = (typeof FILTER_KEYS)[number]
 type ColumnFilters = Partial<Record<FilterKey, string[]>>
+/** Column names, as in the table header (phones' Filters sheet). */
+const FILTER_LABELS: Record<FilterKey, string> = {
+  name: "Name",
+  need: "Community Need",
+  relationship: "Active Relationship",
+  status: "Status",
+  engaged: "Engaged",
+  dob: "DOB",
+}
 /** Blank cell value in a column filter (shared ColumnFilter convention). */
 const BLANK = "—"
 /** MM/DD/YYYY → YYYYMMDD, so dates sort chronologically. */
@@ -144,6 +160,9 @@ export function CommunityCarePage({
   view?: CommunityCareView
 }) {
   const navigate = useNavigate()
+  // Phones (< md): the members table re-stacks as Card rows (same data,
+  // order and pagination); desktop/tablet render the table unchanged.
+  const isMobile = useIsMobile()
   const communityCare = useAllCommunityCare()
   const [searchTerm, setSearchTerm] = useState("")
   // US 20293: the supervisor "Viewing" selection lives in the page header
@@ -301,7 +320,14 @@ export function CommunityCarePage({
         }}
       >
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-3">
+          {/* Phones, My Members: title + refresh on the first row, the
+              Viewing select full width below (the group's children join the
+              header row via display: contents). */}
+          <div
+            className={`flex items-center gap-3${
+              view === "my-members" ? " max-md:contents" : ""
+            }`}
+          >
             <div
               className="h-9 w-9 flex items-center justify-center text-white"
               style={{
@@ -312,7 +338,7 @@ export function CommunityCarePage({
             >
               <HeaderIcon className="h-5 w-5" />
             </div>
-            <div>
+            <div className="max-md:mr-auto max-md:min-w-0">
               <div
                 className="text-[11px] leading-[14px] font-medium uppercase tracking-wide"
                 style={{ color: "var(--slds-g-color-text-weak)" }}
@@ -327,7 +353,7 @@ export function CommunityCarePage({
               </h1>
             </div>
             {view === "my-members" && (
-              <div className="ml-3">
+              <div className="ml-3 max-md:ml-0 max-md:w-full max-md:order-last">
                 <CommunityCareViewingSelect
                   value={viewingStaffId}
                   onChange={setViewingStaffId}
@@ -346,7 +372,7 @@ export function CommunityCarePage({
           <Button
             variant="ghost"
             size="sm"
-            className="h-8 w-8 p-0"
+            className="h-8 w-8 p-0 max-md:shrink-0 max-md:relative max-md:before:absolute max-md:before:-inset-1.5 max-md:before:content-['']"
             style={{ backgroundColor: "white", borderRadius: "50%" }}
             onClick={() => window.location.reload()}
             aria-label={`Refresh ${title}`}
@@ -416,7 +442,7 @@ export function CommunityCarePage({
                   <Input
                     aria-label="Search members by name"
                     placeholder="Search by name"
-                    className="pl-9 pr-9 h-9 w-full text-[13px]"
+                    className="pl-9 pr-9 h-9 w-full text-[13px] max-md:h-11"
                     surface="base"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
@@ -426,15 +452,28 @@ export function CommunityCarePage({
                       type="button"
                       aria-label="Clear search"
                       onClick={() => setSearchTerm("")}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 z-10"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 z-10 max-md:right-0 max-md:size-11 max-md:flex max-md:items-center max-md:justify-center"
                       style={{ color: "var(--slds-g-color-text-weak)" }}
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   )}
                 </div>
+                {/* Phones: the header funnel filters, behind one button. */}
+                {isMobile && (
+                  <MobileFilterSheet
+                    filters={FILTER_KEYS.map((key) => ({
+                      key,
+                      label: FILTER_LABELS[key],
+                      options: distinct(key),
+                      value: colFilters[key] ?? [],
+                      onValueChange: (v: string[]) => setColumnFilter(key, v),
+                    }))}
+                  />
+                )}
                 {/* Same button as My Members' Add Connection. */}
                 <Button
+                  className="max-md:w-full max-md:h-11"
                   onClick={() => {
                     setConnectionsState(getMemberConnections(MY_MEMBERS_PAGE_ID))
                     setEditingConnection(null)
@@ -476,6 +515,103 @@ export function CommunityCarePage({
                     className="py-6"
                   />
                 </div>
+              ) : isMobile ? (
+                // Phones: the same page of rows as Card rows; same order,
+                // same name link, columns re-stacked.
+                <>
+                  <MobileCardList label="Community Care Members">
+                    {pageRows.map((c) => {
+                      const engaged = qualifiesForCommunityCare(c.id)
+                      const status = getConstituentStatus(c)
+                      const relationships = activeRelationshipsFor(c.id)
+                      return (
+                        <MobileRecordCard
+                          key={c.id}
+                          title={
+                            <button
+                              type="button"
+                              onClick={() =>
+                                navigate(`/constituents/${c.id}`, {
+                                  state: {
+                                    backTo: "/community-care",
+                                    backLabel: "Community Care",
+                                  },
+                                })
+                              }
+                              className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                              style={{
+                                color: "var(--color-link-blue)",
+                                fontSize: "inherit",
+                              }}
+                              title={`View profile for ${c.name}`}
+                            >
+                              {c.name}
+                            </button>
+                          }
+                          badges={[c.role, ...(c.additionalRoles ?? [])].map(
+                            (r) => (
+                              <Badge
+                                key={r}
+                                variant="outline"
+                                className="rounded-full font-medium"
+                              >
+                                {r}
+                              </Badge>
+                            ),
+                          )}
+                          fields={[
+                            [
+                              "Status",
+                              <Badge
+                                variant={
+                                  status === "Active" ? "success" : "neutral"
+                                }
+                                bordered
+                              >
+                                {status}
+                              </Badge>,
+                            ],
+                            [
+                              "Engaged",
+                              <Badge
+                                variant={engaged ? "success" : "error"}
+                                bordered
+                              >
+                                {engaged ? "Yes" : "No"}
+                              </Badge>,
+                            ],
+                            [
+                              "Community Need",
+                              needsFor(c.id).join(", ") || "—",
+                            ],
+                          ]}
+                          moreFields={[
+                            [
+                              "Active Relationship",
+                              relationships.length > 0
+                                ? relationships.join(", ")
+                                : `${
+                                    engaged
+                                      ? "Connection attended "
+                                      : "None · last Connection "
+                                  }${formatMdy(lastFinalizedConnectionFor(c.id))}`,
+                            ],
+                            ["DOB", dobFor(c)],
+                            ["Last Updated", formatMdy(new Date(c.lastUpdated))],
+                          ]}
+                        />
+                      )
+                    })}
+                  </MobileCardList>
+                  {totalPages > 1 && (
+                    <MobilePager
+                      page={safePage}
+                      totalPages={totalPages}
+                      onPrevious={() => setPage((p) => Math.max(1, p - 1))}
+                      onNext={() => setPage((p) => Math.min(totalPages, p + 1))}
+                    />
+                  )}
+                </>
               ) : (
                 <>
                   {/* Mercy Home DS — Component Patterns > Data Table:

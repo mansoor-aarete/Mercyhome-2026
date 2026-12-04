@@ -97,6 +97,12 @@ import {
   inViewingScope,
 } from "./useCommunityCareConnectionFilters"
 import { CommunityCareFinancialSupport } from "./CommunityCareFinancialSupport"
+import { useIsMobile } from "../ui/use-mobile"
+import {
+  MobileCardList,
+  MobilePager,
+  MobileRecordCard,
+} from "./CommunityCareMobileList"
 import { COMMUNITY_NEED_OPTIONS } from "../../data/communityNeedsStore"
 import { connectionSubType } from "../../lib/connectionSubType"
 import { Label } from "../ui/label"
@@ -499,7 +505,7 @@ export function StatCardContent({
         )}
       </div>
       <span
-        className="h-10 w-10 rounded-full flex items-center justify-center"
+        className="h-10 w-10 rounded-full flex items-center justify-center max-md:shrink-0"
         style={{ backgroundColor: bg, color: fg }}
       >
         <Icon className="h-5 w-5" aria-hidden="true" />
@@ -833,7 +839,7 @@ export function CommunityCareViewingSelect({
   const myReports = reportsOf(CURRENT_COMMUNITY_CARE_STAFF_ID)
   if (myReports.length === 0) return null
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 max-md:w-full">
       <Label
         htmlFor="cc-viewing-staff"
         className="text-[13px] font-medium"
@@ -845,7 +851,7 @@ export function CommunityCareViewingSelect({
         <SelectTrigger
           id="cc-viewing-staff"
           surface="base"
-          className="w-[220px] h-9"
+          className="w-[220px] h-9 max-md:w-auto max-md:flex-1 max-md:min-w-0 max-md:h-11"
         >
           <SelectValue />
         </SelectTrigger>
@@ -901,6 +907,9 @@ export function CommunityCareMemberPage({
       ]
     : []
   const [section, setSection] = useState(0)
+  // Phones (< md): the section list becomes a full-width Select above the
+  // content and tables re-stack as Card rows. Desktop/tablet unchanged.
+  const isMobile = useIsMobile()
   const [role, setRole] = useState("all")
   const [program, setProgram] = useState("all")
   const [query, setQuery] = useState("")
@@ -1069,7 +1078,7 @@ export function CommunityCareMemberPage({
       className="inline-flex items-center gap-1.5 min-w-0"
       style={{ color: "var(--slds-g-color-text-default)" }}
     >
-      <span className="truncate">{r.name}</span>
+      <span className="truncate max-md:whitespace-normal max-md:break-words">{r.name}</span>
     </span>
   )
   const memberActions = (r: MemberRow) => (
@@ -1077,7 +1086,7 @@ export function CommunityCareMemberPage({
       <Button
         variant="outline"
         size="sm"
-        className="rounded-full border-[#145F33] text-[#145F33]"
+        className="rounded-full border-[#145F33] text-[#145F33] max-md:h-11"
         onClick={() => memberGoals.openGoals({ id: r.id, name: r.name })}
       >
         Goals
@@ -1085,7 +1094,7 @@ export function CommunityCareMemberPage({
       <Button
         variant="outline"
         size="sm"
-        className="rounded-full border-[#145F33] text-[#145F33]"
+        className="rounded-full border-[#145F33] text-[#145F33] max-md:h-11"
         onClick={() => {
           setViewingObservation(null)
           setAddingObservation(false)
@@ -1102,7 +1111,7 @@ export function CommunityCareMemberPage({
       <Button
         variant="outline"
         size="sm"
-        className="rounded-full border-[#145F33] text-[#145F33]"
+        className="rounded-full border-[#145F33] text-[#145F33] max-md:h-11"
         onClick={() => {
           setEditingConnection(null)
           setConnectionFor(r)
@@ -1377,6 +1386,7 @@ export function CommunityCareMemberPage({
       )}
 
       <div className="flex-1 flex min-h-0">
+        {!isMobile && (
         <aside
           className={`w-[208px] flex-shrink-0 overflow-y-auto ${embedded ? "p-0 pb-16" : "p-4 pb-16"}`}
           style={{
@@ -1405,9 +1415,35 @@ export function CommunityCareMemberPage({
             ))}
           </nav>
         </aside>
+        )}
 
-        <div className="flex-1 overflow-y-auto p-6 pb-16">
+        <div className="flex-1 overflow-y-auto p-6 pb-16 max-md:p-4 max-md:pb-16 max-md:min-w-0">
           <CommunityCareViewingScope.Provider value={viewingScope}>
+          {isMobile && (
+            // Phones: the same sections, order and selection as the left
+            // section list, as a full-width Select.
+            <div className="mb-4">
+              <Select
+                value={String(section)}
+                onValueChange={(v) => setSection(Number(v))}
+              >
+                <SelectTrigger
+                  surface="base"
+                  className="w-full h-11"
+                  aria-label="Community Care member sections"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SECTIONS.map((label, i) => (
+                    <SelectItem key={i} value={String(i)} className="min-h-11">
+                      {label.trim()}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
           {!member ? (
             <p
               className="text-[13px]"
@@ -1518,7 +1554,7 @@ export function CommunityCareMemberPage({
               style={card}
             >
               <div
-                className="px-5 py-3 border-b border-border flex items-center justify-between gap-3"
+                className="px-5 py-3 border-b border-border flex items-center justify-between gap-3 max-md:flex-col max-md:items-stretch max-md:px-4"
                 style={{ backgroundColor: "var(--slds-g-color-background-alt)" }}
               >
                 <h2
@@ -1530,6 +1566,7 @@ export function CommunityCareMemberPage({
                 <div className="flex flex-wrap items-center gap-2">
                   {connFilters.searchBox}
                   <Button
+                    className="max-md:w-full max-md:h-11"
                     onClick={() => {
                       // A connection for the member whose page this is.
                       setEditingConnection(null)
@@ -1560,6 +1597,101 @@ export function CommunityCareMemberPage({
                     className="py-6"
                   />
                 </div>
+              ) : isMobile ? (
+                // Phones: the same filtered connections as Card rows.
+                connFilters.visible.length === 0 ? (
+                  <p
+                    className="px-4 py-6 text-center text-[13px]"
+                    style={{ color: "var(--slds-g-color-text-weak)" }}
+                  >
+                    No connections match your search or filters.
+                  </p>
+                ) : (
+                  <MobileCardList label="Connections">
+                    {connFilters.visible.map((c) => (
+                      <MobileRecordCard
+                        key={c.id}
+                        title={
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openConnection(c, true)}
+                              className="min-h-11 text-left break-words hover:underline focus-visible:underline outline-none"
+                              style={{ color: "var(--color-link-blue)", fontSize: "inherit", fontWeight: "inherit" }}
+                              title={`View ${c.type}`}
+                            >
+                              {c.type === "Community Care File Request"
+                                ? "File Request"
+                                : c.type}
+                            </button>
+                            {c.type === "Community Care Event" &&
+                              rsvpSummary(c)}
+                          </>
+                        }
+                        fields={[
+                          [
+                            "Members",
+                            (withRelationships(
+                              (c as Connection & { memberName?: string })
+                                .memberName ||
+                                c.participants ||
+                                "",
+                            ) || "—"),
+                          ],
+                          [
+                            "Start Date & Time",
+                            <button
+                              type="button"
+                              onClick={() => openConnection(c, true)}
+                              className="min-h-11 text-left hover:underline focus-visible:underline outline-none"
+                              style={{ color: "var(--color-link-blue)", fontSize: "inherit" }}
+                              title={`View ${c.type}`}
+                            >
+                              {c.startDate} {to12h(c.startTime)}
+                            </button>,
+                          ],
+                          ["Status", c.status || "—"],
+                        ]}
+                        moreFields={[
+                          ["Sub Type", connectionSubType(c.type)],
+                          [
+                            "End Date & Time",
+                            c.endDate ? `${c.endDate} ${to12h(c.endTime)}` : "—",
+                          ],
+                          ["Location", c.location || "—"],
+                          [
+                            "Attended",
+                            <Checkbox
+                              checked={!!c.attended}
+                              disabled
+                              aria-label={`Attended: ${c.attended ? "Yes" : "No"}`}
+                            />,
+                          ],
+                        ]}
+                        actions={
+                          <div className="flex justify-end gap-1">
+                            <Button variant="ghost" size="icon-xl" title="View" aria-label={`View ${c.type}`} onClick={() => openConnection(c, true)}>
+                              <Eye aria-hidden="true" />
+                            </Button>
+                            <Button variant="ghost" size="icon-xl" title="Edit" aria-label={`Edit ${c.type}`} onClick={() => openConnection(c, false)}>
+                              <Pencil aria-hidden="true" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon-xl"
+                              title="Delete"
+                              aria-label={`Delete ${c.type}`}
+                              className="text-[#c23934] hover:text-[#c23934]"
+                              onClick={() => setDeleteConnId(c.id)}
+                            >
+                              <Trash2 aria-hidden="true" />
+                            </Button>
+                          </div>
+                        }
+                      />
+                    ))}
+                  </MobileCardList>
+                )
               ) : (
                 <div className="overflow-x-auto">
                   <Table style={{ minWidth: "1100px" }}>
@@ -1750,14 +1882,14 @@ export function CommunityCareMemberPage({
                 className="overflow-hidden flex flex-col min-h-[480px]"
                 style={card}
               >
-                <div className="px-5 py-2 flex flex-wrap items-center justify-between gap-3 border-b border-border">
+                <div className="px-5 py-2 flex flex-wrap items-center justify-between gap-3 border-b border-border max-md:px-4">
                   <h2
                     className="text-[13px] font-semibold"
                     style={{ color: "var(--slds-g-color-text-default)" }}
                   >
                     My Members
                   </h2>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 max-md:w-full">
                     <Select
                       value={role}
                       onValueChange={(v) => {
@@ -1767,7 +1899,7 @@ export function CommunityCareMemberPage({
                     >
                       <SelectTrigger
                         surface="base"
-                        className="w-[180px] h-9"
+                        className="w-[180px] h-9 max-md:w-full max-md:h-11"
                         aria-label="Filter by relationship"
                       >
                         <SelectValue />
@@ -1790,7 +1922,7 @@ export function CommunityCareMemberPage({
                     >
                       <SelectTrigger
                         surface="base"
-                        className="w-[200px] h-9"
+                        className="w-[200px] h-9 max-md:w-full max-md:h-11"
                         aria-label="Filter by community need"
                       >
                         <SelectValue />
@@ -1804,7 +1936,7 @@ export function CommunityCareMemberPage({
                         ))}
                       </SelectContent>
                     </Select>
-                    <div className="relative w-[270px]">
+                    <div className="relative w-[270px] max-md:w-full">
                       <Search
                         aria-hidden="true"
                         className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 z-10"
@@ -1814,7 +1946,7 @@ export function CommunityCareMemberPage({
                         aria-label="Search members"
                         placeholder="Search Members"
                         surface="base"
-                        className="pl-9 h-9 w-full text-[13px]"
+                        className="pl-9 h-9 w-full text-[13px] max-md:h-11"
                         value={query}
                         onChange={(e) => {
                           setQuery(e.target.value)
@@ -1828,6 +1960,8 @@ export function CommunityCareMemberPage({
                       value={view}
                       onValueChange={(v) => v && setView(v as "list" | "card")}
                       aria-label="Members layout"
+                      // Phones always show the card layout.
+                      className="max-md:hidden"
                     >
                       <ToggleGroupItem
                         value="card"
@@ -1847,6 +1981,7 @@ export function CommunityCareMemberPage({
                       </ToggleGroupItem>
                     </ToggleGroup>
                     <Button
+                      className="max-md:w-full max-md:h-11"
                       onClick={() => {
                         setEditingConnection(null)
                         setConnectionFor(null)
@@ -1859,8 +1994,8 @@ export function CommunityCareMemberPage({
                   </div>
                 </div>
 
-                {view === "card" ? (
-                  <div className="flex-1 p-4">
+                {view === "card" || isMobile ? (
+                  <div className="flex-1 p-4 max-md:p-3">
                     {rows.length === 0 ? (
                       <p
                         className="py-6 text-center text-[13px]"
@@ -2004,6 +2139,14 @@ export function CommunityCareMemberPage({
                   </div>
                 )}
 
+                {isMobile ? (
+                  <MobilePager
+                    page={safePage}
+                    totalPages={totalPages}
+                    onPrevious={() => setPage((p) => Math.max(1, p - 1))}
+                    onNext={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  />
+                ) : (
                 <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-t border-border">
                   <PaginationInfo
                     start={rows.length ? (safePage - 1) * PAGE_SIZE + 1 : 0}
@@ -2038,6 +2181,7 @@ export function CommunityCareMemberPage({
                     </Button>
                   </div>
                 </div>
+                )}
               </section>
             </div>
           )}

@@ -1,0 +1,264 @@
+// Community Care on phones (< md) only — phase 1 responsive. A re-stack of
+// the existing Community Care / My Members tables as existing Card rows,
+// composed only from ui/* pieces already in the app (Card, Collapsible,
+// Sheet, Accordion, Checkbox, Badge, Button, PaginationPageLabel). Callers
+// render these only when useIsMobile() is true, so desktop and tablet keep
+// their tables exactly as they are.
+
+import { useId, useState, type ReactNode } from "react"
+import { ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal } from "@/app/lib/lucide-icons"
+import { Badge } from "../ui/badge"
+import { Button } from "../ui/button"
+import { Card } from "../ui/card"
+import { Checkbox } from "../ui/checkbox"
+import { Label } from "../ui/label"
+import { PaginationPageLabel } from "../ui/pagination"
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "../ui/accordion"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "../ui/collapsible"
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "../ui/sheet"
+
+export type MobileField = [label: string, value: ReactNode]
+
+/** Label / value lines — the My Members card view's <dl> pattern. */
+function FieldList({ fields }: { fields: MobileField[] }) {
+  return (
+    <dl className="grid grid-cols-[110px_1fr] gap-x-2 gap-y-1 text-[13px]">
+      {fields.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt className="text-[var(--slds-g-color-text-weak)]">{label}</dt>
+          <dd className="min-w-0 break-words">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/** The list that replaces a table on phones. */
+export function MobileCardList({
+  label,
+  children,
+}: {
+  label: string
+  children: ReactNode
+}) {
+  return (
+    <ul aria-label={label} className="flex flex-col gap-3 p-4">
+      {children}
+    </ul>
+  )
+}
+
+/**
+ * One table row as a Card: title (the row's existing link), badges, the most
+ * important columns, and the remaining columns inside a "More" Collapsible.
+ */
+export function MobileRecordCard({
+  title,
+  badges,
+  fields,
+  moreFields,
+  actions,
+}: {
+  title: ReactNode
+  badges?: ReactNode
+  fields: MobileField[]
+  moreFields?: MobileField[]
+  actions?: ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <li>
+      <Card variant="section" className="p-4 gap-3">
+        <div className="text-[14px] font-semibold min-w-0 break-words">
+          {title}
+        </div>
+        {badges && <div className="flex flex-wrap gap-1.5">{badges}</div>}
+        <FieldList fields={fields} />
+        {moreFields && moreFields.length > 0 && (
+          <Collapsible open={open} onOpenChange={setOpen}>
+            <CollapsibleTrigger asChild>
+              <Button variant="link-info" size="xl" className="px-0 has-[>svg]:px-0">
+                {open ? "Less" : "More"}
+                <ChevronDown
+                  aria-hidden="true"
+                  className={open ? "rotate-180 transition-transform" : "transition-transform"}
+                />
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <FieldList fields={moreFields} />
+            </CollapsibleContent>
+          </Collapsible>
+        )}
+        {actions}
+      </Card>
+    </li>
+  )
+}
+
+/** Compact "‹ Page X of Y ›" with the existing pagination pieces. */
+export function MobilePager({
+  page,
+  totalPages,
+  onPrevious,
+  onNext,
+}: {
+  page: number
+  totalPages: number
+  onPrevious: () => void
+  onNext: () => void
+}) {
+  return (
+    <div className="flex items-center justify-center gap-3 px-4 py-2 border-t border-border">
+      <Button
+        variant="outline"
+        size="icon-xl"
+        aria-label="Previous page"
+        disabled={page <= 1}
+        onClick={onPrevious}
+      >
+        <ChevronLeft aria-hidden="true" />
+      </Button>
+      <PaginationPageLabel current={page} total={totalPages} />
+      <Button
+        variant="outline"
+        size="icon-xl"
+        aria-label="Next page"
+        disabled={page >= totalPages}
+        onClick={onNext}
+      >
+        <ChevronRight aria-hidden="true" />
+      </Button>
+    </div>
+  )
+}
+
+export interface MobileFilter {
+  key: string
+  label: string
+  options: readonly string[]
+  value: string[]
+  onValueChange: (value: string[]) => void
+}
+
+/**
+ * Phones: the table's column filters (funnel icons) behind one "Filters"
+ * Button, in the existing bottom Sheet. Each column keeps the ColumnFilter
+ * controls — a checklist of the column's values (Checkbox + Label) with
+ * Clear — and applies as you tick, exactly like the header filters.
+ */
+export function MobileFilterSheet({ filters }: { filters: MobileFilter[] }) {
+  const idBase = useId()
+  const activeCount = filters.filter((f) => f.value.length > 0).length
+  return (
+    <Sheet>
+      <SheetTrigger asChild>
+        <Button
+          variant="outline"
+          className="w-full h-11"
+          aria-label={
+            activeCount
+              ? `Filters (${activeCount} active)`
+              : "Filters"
+          }
+        >
+          <SlidersHorizontal aria-hidden="true" />
+          Filters
+          {activeCount > 0 && <Badge variant="success">{activeCount}</Badge>}
+        </Button>
+      </SheetTrigger>
+      <SheetContent side="bottom" className="max-h-[85vh] gap-0">
+        <SheetHeader>
+          <SheetTitle>Filters</SheetTitle>
+        </SheetHeader>
+        <div className="flex-1 min-h-0 overflow-y-auto px-4">
+          <Accordion type="multiple">
+            {filters.map((f) => (
+              <AccordionItem key={f.key} value={f.key}>
+                <AccordionTrigger className="min-h-11 items-center">
+                  <span>
+                    {f.label}
+                    {f.value.length > 0 && (
+                      <span className="text-[var(--slds-g-color-text-weak)] font-normal">
+                        {" "}
+                        ({f.value.length} selected)
+                      </span>
+                    )}
+                  </span>
+                </AccordionTrigger>
+                <AccordionContent>
+                  {f.options.length === 0 ? (
+                    <p className="slds-text-3 text-[var(--slds-g-color-text-weak)]">
+                      No values
+                    </p>
+                  ) : (
+                    f.options.map((o, i) => {
+                      const id = `${idBase}-${f.key}-${i}`
+                      const checked = f.value.includes(o)
+                      return (
+                        <div key={o} className="flex items-center gap-3">
+                          <Checkbox
+                            id={id}
+                            checked={checked}
+                            onCheckedChange={() =>
+                              f.onValueChange(
+                                checked
+                                  ? f.value.filter((v) => v !== o)
+                                  : [...f.value, o],
+                              )
+                            }
+                          />
+                          <Label
+                            htmlFor={id}
+                            className="flex-1 min-h-11 font-normal cursor-pointer"
+                          >
+                            {o}
+                          </Label>
+                        </div>
+                      )
+                    })
+                  )}
+                  {f.value.length > 0 && (
+                    <div className="flex justify-end">
+                      <Button
+                        variant="link-info"
+                        size="xl"
+                        onClick={() => f.onValueChange([])}
+                      >
+                        Clear
+                      </Button>
+                    </div>
+                  )}
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </div>
+        <SheetFooter>
+          <SheetClose asChild>
+            <Button size="xl" className="w-full">
+              Done
+            </Button>
+          </SheetClose>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  )
+}

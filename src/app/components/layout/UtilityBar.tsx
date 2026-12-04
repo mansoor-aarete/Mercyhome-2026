@@ -983,7 +983,7 @@ export function UtilityBar({
       {/* ── Utility Bar ──────────────────────────────────────────────── */}
       {pathname !== "/design-tokens" && (
         <div
-          className="h-10 flex items-center gap-2 justify-between fixed bottom-0 left-0 right-0 z-40"
+          className="h-10 flex items-center gap-2 justify-between fixed bottom-0 left-0 right-0 z-40 max-md:h-12 max-md:flex-nowrap"
           style={{
             backgroundColor:
               "var(--slds-g-color-background-base)",
@@ -996,10 +996,10 @@ export function UtilityBar({
           role="complementary"
           aria-label="Utility Bar"
         >
-          <div className="flex items-center gap-2 h-full">
+          <div className="flex items-center gap-2 h-full max-md:gap-0 max-md:min-w-0">
             <Button
               variant="ghost"
-              className="h-full rounded-none border-r border-transparent flex items-center gap-2 px-4"
+              className="h-full rounded-none border-r border-transparent flex items-center gap-2 px-4 max-md:px-3"
               style={{
                 fontSize: "var(--slds-g-font-size-4)",
                 fontWeight: taskListOpen ? 600 : 400,
@@ -1018,7 +1018,7 @@ export function UtilityBar({
             </Button>
             <Button
               variant="ghost"
-              className="h-full rounded-none border-r border-transparent flex items-center gap-2 px-4"
+              className="h-full rounded-none border-r border-transparent flex items-center gap-2 px-4 max-md:px-3"
               style={{
                 fontSize: "var(--slds-g-font-size-4)",
                 fontWeight: 400,
@@ -1031,7 +1031,7 @@ export function UtilityBar({
             </Button>
             <Button
               variant="ghost"
-              className="h-full rounded-none border-r border-transparent flex items-center gap-2 px-4"
+              className="h-full rounded-none border-r border-transparent flex items-center gap-2 px-4 max-md:px-3"
               style={{
                 fontSize: "var(--slds-g-font-size-4)",
                 fontWeight: 400,
@@ -1044,6 +1044,7 @@ export function UtilityBar({
             </Button>
           </div>
           <div
+            className="max-md:hidden"
             style={{
               fontSize: "var(--slds-g-font-size-3)",
               color: "var(--slds-g-color-text-weak)",

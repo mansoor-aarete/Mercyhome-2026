@@ -41,6 +41,8 @@ import {
 } from "../ui/dialog";
 import { MultiSelect } from "../ui/multi-select";
 import { useCommunityCareTableFilters } from "./useCommunityCareConnectionFilters";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "./CommunityCareMobileList";
 
 const TRANSACTION_TYPES = ["Gift", "Loan", "Repayment"] as const;
 type TransactionType = (typeof TRANSACTION_TYPES)[number];
@@ -184,6 +186,9 @@ export function CommunityCareFinancialSupport({
   const [sortBy, setSortBy] = useState<SortBy>("date");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [page, setPage] = useState(1);
+  // Phones (< md): Support history re-stacks as Card rows (same rows, order
+  // and page); desktop/tablet keep the table.
+  const isMobile = useIsMobile();
 
   const [dialog, setDialog] = useState<{ mode: "add" | "edit" | "view"; id?: number } | null>(null);
   const [draftDate, setDraftDate] = useState("");
@@ -435,9 +440,9 @@ export function CommunityCareFinancialSupport({
               {sorted.length} {sorted.length === 1 ? "record" : "records"}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 max-md:w-full">
             <span className="text-[12px]" style={{ color: "var(--slds-g-color-text-weak)" }}>Amounts in USD</span>
-            <div className="w-[190px]">
+            <div className="w-[190px] max-md:w-full">
               <MultiSelect
                 value={categoryFilter}
                 onValueChange={(v) => {
@@ -455,7 +460,7 @@ export function CommunityCareFinancialSupport({
                 setPage(1);
               }}
             >
-              <SelectTrigger surface="base" size="sm" className="w-[155px]" aria-label="Filter by payment or loan">
+              <SelectTrigger surface="base" size="sm" className="w-[155px] max-md:w-full max-md:h-11" aria-label="Filter by payment or loan">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -471,7 +476,7 @@ export function CommunityCareFinancialSupport({
                 setPage(1);
               }}
             >
-              <SelectTrigger surface="base" size="sm" className="w-[150px]" aria-label="Filter by date">
+              <SelectTrigger surface="base" size="sm" className="w-[150px] max-md:w-full max-md:h-11" aria-label="Filter by date">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -509,6 +514,75 @@ export function CommunityCareFinancialSupport({
           </div>
         ) : (
           <>
+            {isMobile ? (
+            <>
+            <MobileCardList label="Support history">
+              {pageRows.map((r) => {
+                const giftAmt = giftOf(r);
+                const loanAmt = loanDeltaOf(r);
+                return (
+                  <MobileRecordCard
+                    key={r.id}
+                    title={r.date}
+                    fields={[
+                      ...(memberOptions
+                        ? ([["Member", r.member || "—"]] as [string, string][])
+                        : []),
+                      ["Category", categoryLabelOf(r)],
+                      [
+                        "Gift Amount",
+                        <span
+                          className="tabular-nums"
+                          style={{ color: giftAmt ? undefined : "var(--slds-g-color-text-weak)" }}
+                        >
+                          {usd(giftAmt)}
+                        </span>,
+                      ],
+                      [
+                        "Loan/Repayment Amount",
+                        <span
+                          className="tabular-nums"
+                          style={{
+                            color:
+                              loanAmt > 0
+                                ? "#dc2626"
+                                : loanAmt < 0
+                                  ? "#16a34a"
+                                  : "var(--slds-g-color-text-weak)",
+                          }}
+                        >
+                          {usd(loanAmt)}
+                        </span>,
+                      ],
+                    ]}
+                    actions={
+                      <div className="flex justify-end gap-1">
+                        <Button variant="ghost" size="icon-xl" aria-label={`View support from ${r.date}`} title="View" onClick={() => open("view", r)}>
+                          <Eye aria-hidden="true" />
+                        </Button>
+                        <Button variant="ghost" size="icon-xl" aria-label={`Edit support from ${r.date}`} title="Edit" onClick={() => open("edit", r)}>
+                          <Pencil aria-hidden="true" />
+                        </Button>
+                      </div>
+                    }
+                  />
+                );
+              })}
+            </MobileCardList>
+            {/* The table's TOTAL row. */}
+            <dl
+              className="mx-4 mb-4 p-4 grid grid-cols-[1fr_auto] gap-x-2 gap-y-1 text-[13px] rounded-[8px] border border-border"
+              style={{ backgroundColor: "var(--slds-g-color-background-alt)" }}
+            >
+              <dt className="font-semibold">TOTAL Gift Amount</dt>
+              <dd className="text-right font-semibold tabular-nums">{usd(filteredGiftTotal)}</dd>
+              <dt className="font-semibold">TOTAL Loan/Repayment</dt>
+              <dd className="text-right font-semibold tabular-nums" style={{ color: "var(--color-brand-primary)" }}>
+                {usd(filteredLoanBalance)}
+              </dd>
+            </dl>
+            </>
+            ) : (
             <div className="overflow-x-auto">
               <Table style={{ minWidth: memberOptions ? "880px" : "760px" }}>
                 <TableHeader>
@@ -616,6 +690,7 @@ export function CommunityCareFinancialSupport({
                 </TableBody>
               </Table>
             </div>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-t border-border">
               <PaginationInfo
                 start={(safePage - 1) * PAGE_SIZE + 1}
