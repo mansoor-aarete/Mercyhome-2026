@@ -64,6 +64,12 @@ const tabsListVariants = cva("", {
   defaultVariants: { variant: "pill", separated: false },
 });
 
+// Phones (< md): the tab row stays ONE row and scrolls sideways (scrollbar
+// hidden, still swipeable), and the active tab is scrolled into view — the
+// same strip behaviour as the module tabs. Tablet/desktop are unchanged.
+const PHONE_TAB_STRIP =
+  "max-md:flex max-md:h-auto max-md:max-w-full max-md:justify-start max-md:overflow-x-auto max-md:overflow-y-hidden max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden";
+
 function TabsList({
   className,
   variant,
@@ -71,17 +77,46 @@ function TabsList({
   ...props
 }: React.ComponentProps<typeof TabsPrimitive.List> &
   VariantProps<typeof tabsListVariants>) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const list = ref.current;
+    if (!list || !window.matchMedia("(max-width: 767px)").matches) return;
+    const center = () => {
+      const active = list.querySelector<HTMLElement>(
+        '[role="tab"][data-state="active"]',
+      );
+      if (!active || list.scrollWidth <= list.clientWidth) return;
+      const l = list.getBoundingClientRect();
+      const a = active.getBoundingClientRect();
+      list.scrollLeft += a.left - l.left - (l.width - a.width) / 2;
+    };
+    center();
+    const observer = new MutationObserver(center);
+    observer.observe(list, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-state"],
+    });
+    return () => observer.disconnect();
+  }, []);
   return (
     <TabsPrimitive.List
+      ref={ref}
       data-slot="tabs-list"
-      className={cn(tabsListVariants({ variant, separated }), className)}
+      className={cn(
+        tabsListVariants({ variant, separated }),
+        PHONE_TAB_STRIP,
+        className,
+      )}
       {...props}
     />
   );
 }
 
+// max-md:min-h-11 / shrink-0: on phones each tab is a 44px tap target and
+// keeps its full label inside the scrolling row.
 const tabsTriggerVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-medium transition-[color,box-shadow] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap font-medium transition-[color,box-shadow] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 max-md:min-h-11 max-md:shrink-0",
   {
     variants: {
       variant: {

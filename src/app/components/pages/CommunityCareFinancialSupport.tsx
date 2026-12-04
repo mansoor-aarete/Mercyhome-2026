@@ -570,16 +570,19 @@ export function CommunityCareFinancialSupport({
                         </span>,
                       ],
                     ]}
-                    actions={
-                      <div className="flex justify-end gap-1">
-                        <Button variant="ghost" size="icon-xl" aria-label={`View support from ${r.date}`} title="View" onClick={() => open("view", r)}>
-                          <Eye aria-hidden="true" />
-                        </Button>
-                        <Button variant="ghost" size="icon-xl" aria-label={`Edit support from ${r.date}`} title="Edit" onClick={() => open("edit", r)}>
-                          <Pencil aria-hidden="true" />
-                        </Button>
-                      </div>
-                    }
+                    menuLabel={`support from ${r.date}`}
+                    menu={[
+                      {
+                        label: "View",
+                        icon: <Eye aria-hidden="true" />,
+                        onSelect: () => open("view", r),
+                      },
+                      {
+                        label: "Edit",
+                        icon: <Pencil aria-hidden="true" />,
+                        onSelect: () => open("edit", r),
+                      },
+                    ]}
                   />
                 );
               })}

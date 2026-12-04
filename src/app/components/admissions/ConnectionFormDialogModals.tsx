@@ -30,6 +30,11 @@ import { Checkbox } from "../ui/checkbox";
 import { CopingSkillModal } from "./CopingSkillModal";
 import { TriggerModal } from "./TriggerModal";
 import { StrengthModal } from "./StrengthModal";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileRecordCard,
+} from "../pages/CommunityCareMobileList";
 
 const programSupportedConnectionTypes = [
   "Class Session",
@@ -281,6 +286,7 @@ export function ConnectionFormDialogModals(
     therapySelectedMajorForIntermediate,
     viewingOtherReason,
   } = props;
+  const isMobile = useIsMobile();
 
   return (
     <>
@@ -1744,250 +1750,127 @@ export function ConnectionFormDialogModals(
               {/* Participants Table */}
               {tempParticipants.length > 0 ? (
                 <div className="border rounded-lg overflow-hidden border-[#dddbda]">
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[900px]">
-                      <thead
-                        style={{
-                          backgroundColor:
-                            "var(--slds-g-color-background-alt)",
-                        }}
-                      >
-                        <tr>
-                          <th
-                            className="px-3 py-2.5 text-center"
-                            style={{ width: "44px" }}
-                          >
-                            <Checkbox
-                              checked={
-                                selectedModalParticipantIds.length >
-                                  0 &&
-                                selectedModalParticipantIds.length ===
-                                  tempParticipants.filter(
-                                    (p) => !p.isOrganizer,
-                                  ).length
-                              }
-                              onCheckedChange={
-                                handleToggleAllModalParticipants
-                              }
-                              aria-label="Select all participants"
-                            />
-                          </th>
-                          <th
-                            className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide"
-                            style={{
-                              color:
-                                "var(--slds-g-color-text-weak)",
-                              width: "120px",
-                            }}
-                          >
-                            Type
-                          </th>
-                          <th
-                            className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide"
-                            style={{
-                              color:
-                                "var(--slds-g-color-text-weak)",
-                              width: "180px",
-                            }}
-                          >
-                            Participant
-                          </th>
-                          <th
-                            className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide"
-                            style={{
-                              color:
-                                "var(--slds-g-color-text-weak)",
-                              width: "140px",
-                            }}
-                          >
-                            Role
-                          </th>
-                          <th
-                            className="px-3 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide"
-                            style={{
-                              color:
-                                "var(--slds-g-color-text-weak)",
-                              width: "90px",
-                            }}
-                          >
-                            Organizer
-                          </th>
-                          <th
-                            className="px-3 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide"
-                            style={{
-                              color:
-                                "var(--slds-g-color-text-weak)",
-                              width: "100px",
-                            }}
-                          >
-                            Attended
-                          </th>
-                          <th
-                            className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide"
-                            style={{
-                              color:
-                                "var(--slds-g-color-text-weak)",
-                            }}
-                          >
-                            Reason Missed
-                          </th>
-                          <th
-                            className="px-3 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wide"
-                            style={{
-                              color:
-                                "var(--slds-g-color-text-weak)",
-                              width: "80px",
-                            }}
-                          >
-                            Actions
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody
-                        className="divide-y"
-                        style={{
-                          borderColor:
-                            "var(--slds-g-color-border-base-1)",
-                        }}
-                      >
-                        {tempParticipants.map((participant) => (
-                          <tr key={participant.id}>
-                            <td className="px-3 py-2 text-center">
-                              {participant.isOrganizer ? (
-                                <div className="h-4 w-4"></div>
-                              ) : (
-                                <Checkbox
-                                  checked={selectedModalParticipantIds.includes(
-                                    participant.id,
-                                  )}
-                                  onCheckedChange={() => {
-                                    if (
-                                      selectedModalParticipantIds.includes(
-                                        participant.id,
-                                      )
-                                    ) {
-                                      setSelectedModalParticipantIds(
-                                        selectedModalParticipantIds.filter(
-                                          (id) =>
-                                            id !==
-                                            participant.id,
-                                        ),
-                                      );
-                                    } else {
-                                      setSelectedModalParticipantIds(
-                                        [
+                  {isMobile ? (
+                    <>
+                      {/* Phones: the header's select-all checkbox. */}
+                      <div className="flex items-center gap-3 px-4 pt-4">
+                        <Checkbox
+                          id="manage-participants-select-all"
+                          checked={
+                            selectedModalParticipantIds.length > 0 &&
+                            selectedModalParticipantIds.length ===
+                              tempParticipants.filter((p: any) => !p.isOrganizer).length
+                          }
+                          onCheckedChange={handleToggleAllModalParticipants}
+                          aria-label="Select all participants"
+                        />
+                        <Label
+                          htmlFor="manage-participants-select-all"
+                          className="min-h-11 font-normal cursor-pointer"
+                        >
+                          Select all participants
+                        </Label>
+                      </div>
+                      <MobileCardList label="Participants">
+                        {tempParticipants.map((participant: any) => (
+                          <MobileRecordCard
+                            key={participant.id}
+                            title={
+                              <span className="flex items-center gap-2">
+                                {!participant.isOrganizer && (
+                                  <Checkbox
+                                    checked={selectedModalParticipantIds.includes(participant.id)}
+                                    onCheckedChange={() => {
+                                      if (selectedModalParticipantIds.includes(participant.id)) {
+                                        setSelectedModalParticipantIds(
+                                          selectedModalParticipantIds.filter(
+                                            (id: any) => id !== participant.id,
+                                          ),
+                                        );
+                                      } else {
+                                        setSelectedModalParticipantIds([
                                           ...selectedModalParticipantIds,
                                           participant.id,
-                                        ],
-                                      );
-                                    }
-                                  }}
-                                  aria-label={`Select ${participant.participant}`}
-                                />
-                              )}
-                            </td>
-                            <td className="px-3 py-2">
-                              <Select
-                                value={
-                                  participant.constituentType
-                                }
-                                onValueChange={(
-                                  val:
-                                    | "Constituent"
-                                    | "Non-Constituent",
-                                ) =>
-                                  handleUpdateParticipantInModal(
-                                    participant.id,
-                                    "constituentType",
-                                    val,
-                                  )
-                                }
-                              >
-                                <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="Constituent">
-                                    Constituent
-                                  </SelectItem>
-                                  <SelectItem value="Non-Constituent">
-                                    Non-Constituent
-                                  </SelectItem>
-                                </SelectContent>
-                              </Select>
-                            </td>
-                            <td className="px-3 py-2">
-                              <Input
-                                value={participant.participant}
-                                onChange={(e) =>
-                                  handleUpdateParticipantInModal(
-                                    participant.id,
-                                    "participant",
-                                    e.target.value,
-                                  )
-                                }
-                                className="h-8 text-[13px] border-[#dddbda]"
-                                placeholder={
-                                  participant.constituentType ===
-                                  "Constituent"
-                                    ? "Search constituent..."
-                                    : "Enter name..."
-                                }
-                              />
-                            </td>
-                            <td className="px-3 py-2">
-                              <Select
-                                value={participant.role}
-                                onValueChange={(val) =>
-                                  handleUpdateParticipantInModal(
-                                    participant.id,
-                                    "role",
-                                    val,
-                                  )
-                                }
-                              >
-                                <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
-                                  <SelectValue placeholder="Role" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {(participant.constituentType ===
-                                  "Constituent"
-                                    ? constituentRoleOptions
-                                    : nonConstituentRoleOptions
-                                  ).map((role) => (
-                                    <SelectItem
-                                      key={role}
-                                      value={role}
-                                      className="text-[13px]"
-                                    >
-                                      {role}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </td>
-                            <td className="px-3 py-2 text-center">
-                              <div className="flex justify-center">
-                                <Checkbox
-                                  checked={
-                                    participant.isOrganizer ||
-                                    false
-                                  }
-                                  onCheckedChange={() =>
-                                    handleSetOrganizerInModal(
+                                        ]);
+                                      }
+                                    }}
+                                    aria-label={`Select ${participant.participant}`}
+                                  />
+                                )}
+                                <span className="min-w-0 break-words">
+                                  {participant.participant || "—"}
+                                </span>
+                              </span>
+                            }
+                            fields={[
+                              [
+                                "Type",
+                                <Select
+                                  value={participant.constituentType}
+                                  onValueChange={(val: "Constituent" | "Non-Constituent") =>
+                                    handleUpdateParticipantInModal(
                                       participant.id,
+                                      "constituentType",
+                                      val,
                                     )
                                   }
-                                  aria-label={`Set ${participant.participant} as organizer`}
-                                />
-                              </div>
-                            </td>
-                            <td className="px-3 py-2 text-center">
-                              <div className="flex justify-center">
+                                >
+                                  <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
+                                    <SelectValue />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="Constituent">Constituent</SelectItem>
+                                    <SelectItem value="Non-Constituent">Non-Constituent</SelectItem>
+                                  </SelectContent>
+                                </Select>,
+                              ],
+                              [
+                                "Participant",
+                                <Input
+                                  value={participant.participant}
+                                  onChange={(e) =>
+                                    handleUpdateParticipantInModal(
+                                      participant.id,
+                                      "participant",
+                                      e.target.value,
+                                    )
+                                  }
+                                  className="h-8 text-[13px] border-[#dddbda]"
+                                  placeholder={
+                                    participant.constituentType === "Constituent"
+                                      ? "Search constituent..."
+                                      : "Enter name..."
+                                  }
+                                />,
+                              ],
+                              [
+                                "Role",
+                                <Select
+                                  value={participant.role}
+                                  onValueChange={(val) =>
+                                    handleUpdateParticipantInModal(participant.id, "role", val)
+                                  }
+                                >
+                                  <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
+                                    <SelectValue placeholder="Role" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {(participant.constituentType === "Constituent"
+                                      ? constituentRoleOptions
+                                      : nonConstituentRoleOptions
+                                    ).map((role) => (
+                                      <SelectItem key={role} value={role} className="text-[13px]">
+                                        {role}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>,
+                              ],
+                              [
+                                "Attended",
                                 <Select
                                   value={
-                                    participant.attended ===
-                                    null
+                                    participant.attended === null
                                       ? "null"
                                       : participant.attended
                                         ? "yes"
@@ -1997,9 +1880,7 @@ export function ConnectionFormDialogModals(
                                     handleUpdateParticipantInModal(
                                       participant.id,
                                       "attended",
-                                      val === "null"
-                                        ? null
-                                        : val === "yes",
+                                      val === "null" ? null : val === "yes",
                                     )
                                   }
                                 >
@@ -2007,91 +1888,421 @@ export function ConnectionFormDialogModals(
                                     <SelectValue />
                                   </SelectTrigger>
                                   <SelectContent>
-                                    <SelectItem
-                                      value="null"
-                                      className="text-[13px]"
-                                    >
-                                      —
-                                    </SelectItem>
-                                    <SelectItem
-                                      value="yes"
-                                      className="text-[13px]"
-                                    >
-                                      Yes
-                                    </SelectItem>
-                                    <SelectItem
-                                      value="no"
-                                      className="text-[13px]"
-                                    >
-                                      No
-                                    </SelectItem>
+                                    <SelectItem value="null" className="text-[13px]">—</SelectItem>
+                                    <SelectItem value="yes" className="text-[13px]">Yes</SelectItem>
+                                    <SelectItem value="no" className="text-[13px]">No</SelectItem>
                                   </SelectContent>
-                                </Select>
-                              </div>
-                            </td>
-                            <td className="px-3 py-2">
-                              {participant.attended ===
-                              false ? (
+                                </Select>,
+                              ],
+                            ]}
+                            moreFields={[
+                              [
+                                "Organizer",
+                                <Checkbox
+                                  checked={participant.isOrganizer || false}
+                                  onCheckedChange={() =>
+                                    handleSetOrganizerInModal(participant.id)
+                                  }
+                                  aria-label={`Set ${participant.participant} as organizer`}
+                                />,
+                              ],
+                              [
+                                "Reason Missed",
+                                participant.attended === false ? (
+                                  <Select
+                                    value={participant.reasonMissed}
+                                    onValueChange={(value) =>
+                                      handleUpdateParticipantInModal(
+                                        participant.id,
+                                        "reasonMissed",
+                                        value,
+                                      )
+                                    }
+                                  >
+                                    <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
+                                      <SelectValue placeholder="Select reason" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {reasonMissedOptions.map((opt) => (
+                                        <SelectItem key={opt} value={opt} className="text-[13px]">
+                                          {opt}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                ) : (
+                                  <span className="text-[13px] text-gray-400">—</span>
+                                ),
+                              ],
+                            ]}
+                            menuLabel={participant.participant || "participant"}
+                            menu={
+                              !participant.isOrganizer
+                                ? [
+                                    {
+                                      label: "Remove participant",
+                                      icon: <Trash2 aria-hidden="true" />,
+                                      onSelect: () =>
+                                        handleRemoveParticipantInModal(participant.id),
+                                      destructive: true,
+                                    },
+                                  ]
+                                : []
+                            }
+                          />
+                        ))}
+                      </MobileCardList>
+                    </>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[900px]">
+                        <thead
+                          style={{
+                            backgroundColor:
+                              "var(--slds-g-color-background-alt)",
+                          }}
+                        >
+                          <tr>
+                            <th
+                              className="px-3 py-2.5 text-center"
+                              style={{ width: "44px" }}
+                            >
+                              <Checkbox
+                                checked={
+                                  selectedModalParticipantIds.length >
+                                    0 &&
+                                  selectedModalParticipantIds.length ===
+                                    tempParticipants.filter(
+                                      (p) => !p.isOrganizer,
+                                    ).length
+                                }
+                                onCheckedChange={
+                                  handleToggleAllModalParticipants
+                                }
+                                aria-label="Select all participants"
+                              />
+                            </th>
+                            <th
+                              className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide"
+                              style={{
+                                color:
+                                  "var(--slds-g-color-text-weak)",
+                                width: "120px",
+                              }}
+                            >
+                              Type
+                            </th>
+                            <th
+                              className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide"
+                              style={{
+                                color:
+                                  "var(--slds-g-color-text-weak)",
+                                width: "180px",
+                              }}
+                            >
+                              Participant
+                            </th>
+                            <th
+                              className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide"
+                              style={{
+                                color:
+                                  "var(--slds-g-color-text-weak)",
+                                width: "140px",
+                              }}
+                            >
+                              Role
+                            </th>
+                            <th
+                              className="px-3 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide"
+                              style={{
+                                color:
+                                  "var(--slds-g-color-text-weak)",
+                                width: "90px",
+                              }}
+                            >
+                              Organizer
+                            </th>
+                            <th
+                              className="px-3 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide"
+                              style={{
+                                color:
+                                  "var(--slds-g-color-text-weak)",
+                                width: "100px",
+                              }}
+                            >
+                              Attended
+                            </th>
+                            <th
+                              className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide"
+                              style={{
+                                color:
+                                  "var(--slds-g-color-text-weak)",
+                              }}
+                            >
+                              Reason Missed
+                            </th>
+                            <th
+                              className="px-3 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wide"
+                              style={{
+                                color:
+                                  "var(--slds-g-color-text-weak)",
+                                width: "80px",
+                              }}
+                            >
+                              Actions
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody
+                          className="divide-y"
+                          style={{
+                            borderColor:
+                              "var(--slds-g-color-border-base-1)",
+                          }}
+                        >
+                          {tempParticipants.map((participant) => (
+                            <tr key={participant.id}>
+                              <td className="px-3 py-2 text-center">
+                                {participant.isOrganizer ? (
+                                  <div className="h-4 w-4"></div>
+                                ) : (
+                                  <Checkbox
+                                    checked={selectedModalParticipantIds.includes(
+                                      participant.id,
+                                    )}
+                                    onCheckedChange={() => {
+                                      if (
+                                        selectedModalParticipantIds.includes(
+                                          participant.id,
+                                        )
+                                      ) {
+                                        setSelectedModalParticipantIds(
+                                          selectedModalParticipantIds.filter(
+                                            (id) =>
+                                              id !==
+                                              participant.id,
+                                          ),
+                                        );
+                                      } else {
+                                        setSelectedModalParticipantIds(
+                                          [
+                                            ...selectedModalParticipantIds,
+                                            participant.id,
+                                          ],
+                                        );
+                                      }
+                                    }}
+                                    aria-label={`Select ${participant.participant}`}
+                                  />
+                                )}
+                              </td>
+                              <td className="px-3 py-2">
                                 <Select
                                   value={
-                                    participant.reasonMissed
+                                    participant.constituentType
                                   }
-                                  onValueChange={(value) =>
+                                  onValueChange={(
+                                    val:
+                                      | "Constituent"
+                                      | "Non-Constituent",
+                                  ) =>
                                     handleUpdateParticipantInModal(
                                       participant.id,
-                                      "reasonMissed",
-                                      value,
+                                      "constituentType",
+                                      val,
                                     )
                                   }
                                 >
                                   <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
-                                    <SelectValue placeholder="Select reason" />
+                                    <SelectValue />
                                   </SelectTrigger>
                                   <SelectContent>
-                                    {reasonMissedOptions.map(
-                                      (opt) => (
-                                        <SelectItem
-                                          key={opt}
-                                          value={opt}
-                                          className="text-[13px]"
-                                        >
-                                          {opt}
-                                        </SelectItem>
-                                      ),
-                                    )}
+                                    <SelectItem value="Constituent">
+                                      Constituent
+                                    </SelectItem>
+                                    <SelectItem value="Non-Constituent">
+                                      Non-Constituent
+                                    </SelectItem>
                                   </SelectContent>
                                 </Select>
-                              ) : (
-                                <span className="text-[13px] text-gray-400">
-                                  —
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-3 py-2">
-                              <div className="flex items-center justify-end">
-                                <button
-                                  onClick={() =>
-                                    handleRemoveParticipantInModal(
+                              </td>
+                              <td className="px-3 py-2">
+                                <Input
+                                  value={participant.participant}
+                                  onChange={(e) =>
+                                    handleUpdateParticipantInModal(
                                       participant.id,
+                                      "participant",
+                                      e.target.value,
                                     )
                                   }
-                                  className="p-1.5 rounded hover:bg-red-100 transition-colors"
-                                  title="Remove participant"
-                                  disabled={
-                                    participant.isOrganizer
+                                  className="h-8 text-[13px] border-[#dddbda]"
+                                  placeholder={
+                                    participant.constituentType ===
+                                    "Constituent"
+                                      ? "Search constituent..."
+                                      : "Enter name..."
+                                  }
+                                />
+                              </td>
+                              <td className="px-3 py-2">
+                                <Select
+                                  value={participant.role}
+                                  onValueChange={(val) =>
+                                    handleUpdateParticipantInModal(
+                                      participant.id,
+                                      "role",
+                                      val,
+                                    )
                                   }
                                 >
-                                  <Trash2
-                                    className={`h-4 w-4 ${participant.isOrganizer ? "text-gray-400" : "text-red-600"}`}
+                                  <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
+                                    <SelectValue placeholder="Role" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {(participant.constituentType ===
+                                    "Constituent"
+                                      ? constituentRoleOptions
+                                      : nonConstituentRoleOptions
+                                    ).map((role) => (
+                                      <SelectItem
+                                        key={role}
+                                        value={role}
+                                        className="text-[13px]"
+                                      >
+                                        {role}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              </td>
+                              <td className="px-3 py-2 text-center">
+                                <div className="flex justify-center">
+                                  <Checkbox
+                                    checked={
+                                      participant.isOrganizer ||
+                                      false
+                                    }
+                                    onCheckedChange={() =>
+                                      handleSetOrganizerInModal(
+                                        participant.id,
+                                      )
+                                    }
+                                    aria-label={`Set ${participant.participant} as organizer`}
                                   />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                                </div>
+                              </td>
+                              <td className="px-3 py-2 text-center">
+                                <div className="flex justify-center">
+                                  <Select
+                                    value={
+                                      participant.attended ===
+                                      null
+                                        ? "null"
+                                        : participant.attended
+                                          ? "yes"
+                                          : "no"
+                                    }
+                                    onValueChange={(val) =>
+                                      handleUpdateParticipantInModal(
+                                        participant.id,
+                                        "attended",
+                                        val === "null"
+                                          ? null
+                                          : val === "yes",
+                                      )
+                                    }
+                                  >
+                                    <SelectTrigger className="h-8 w-24 text-[13px] border-[#dddbda]">
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem
+                                        value="null"
+                                        className="text-[13px]"
+                                      >
+                                        —
+                                      </SelectItem>
+                                      <SelectItem
+                                        value="yes"
+                                        className="text-[13px]"
+                                      >
+                                        Yes
+                                      </SelectItem>
+                                      <SelectItem
+                                        value="no"
+                                        className="text-[13px]"
+                                      >
+                                        No
+                                      </SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+                              </td>
+                              <td className="px-3 py-2">
+                                {participant.attended ===
+                                false ? (
+                                  <Select
+                                    value={
+                                      participant.reasonMissed
+                                    }
+                                    onValueChange={(value) =>
+                                      handleUpdateParticipantInModal(
+                                        participant.id,
+                                        "reasonMissed",
+                                        value,
+                                      )
+                                    }
+                                  >
+                                    <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
+                                      <SelectValue placeholder="Select reason" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {reasonMissedOptions.map(
+                                        (opt) => (
+                                          <SelectItem
+                                            key={opt}
+                                            value={opt}
+                                            className="text-[13px]"
+                                          >
+                                            {opt}
+                                          </SelectItem>
+                                        ),
+                                      )}
+                                    </SelectContent>
+                                  </Select>
+                                ) : (
+                                  <span className="text-[13px] text-gray-400">
+                                    —
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-3 py-2">
+                                <div className="flex items-center justify-end">
+                                  <button
+                                    onClick={() =>
+                                      handleRemoveParticipantInModal(
+                                        participant.id,
+                                      )
+                                    }
+                                    className="p-1.5 rounded hover:bg-red-100 transition-colors"
+                                    title="Remove participant"
+                                    disabled={
+                                      participant.isOrganizer
+                                    }
+                                  >
+                                    <Trash2
+                                      className={`h-4 w-4 ${participant.isOrganizer ? "text-gray-400" : "text-red-600"}`}
+                                    />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="text-center py-8 text-[13px] text-[#706e6b] border border-dashed border-[#dddbda] rounded-lg">

@@ -6,7 +6,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../ui/dialog";
 import { RadioGroup, RadioGroupItem } from "../ui/radio-group";
-import { HelpCircle } from "@/app/lib/lucide-icons";
+import { HelpCircle, Pencil, Trash2 } from "@/app/lib/lucide-icons";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 
 interface LifeEvent {
   id: string;
@@ -44,6 +46,7 @@ const FAITH_OPTIONS = [
 ];
 
 export function SocialHistorySection() {
+  const isMobile = useIsMobile();
   const initialFormData = {
     numberOfPlacements: "",
     sexualOrientation: "",
@@ -285,6 +288,43 @@ export function SocialHistorySection() {
         </div>
 
         {/* Life Events Table */}
+        {isMobile ? (
+          lifeEvents.length === 0 ? (
+            <p
+              className="px-4 py-8 text-center text-[13px]"
+              style={{ color: 'var(--slds-g-color-text-weak)' }}
+            >
+              No life events recorded
+            </p>
+          ) : (
+            <MobileCardList label="Notable Life Events">
+              {lifeEvents.map((event) => (
+                <MobileRecordCard
+                  key={event.id}
+                  title={event.details || "—"}
+                  fields={[
+                    ["Start Age", event.startAge],
+                    ["End Age", event.endAge],
+                  ]}
+                  menu={[
+                    {
+                      label: "Modify",
+                      icon: <Pencil aria-hidden="true" />,
+                      onSelect: () => handleModifyEvent(event),
+                    },
+                    {
+                      label: "Delete",
+                      icon: <Trash2 aria-hidden="true" />,
+                      onSelect: () => handleDeleteEvent(event.id),
+                      destructive: true,
+                    },
+                  ]}
+                  menuLabel={event.details || undefined}
+                />
+              ))}
+            </MobileCardList>
+          )
+        ) : (
         <div 
           className="rounded overflow-hidden"
           style={{ border: '1px solid var(--slds-g-color-border-base-1)' }}
@@ -378,6 +418,7 @@ export function SocialHistorySection() {
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       {/* Sexual Orientation - Moved before Sexual History section */}

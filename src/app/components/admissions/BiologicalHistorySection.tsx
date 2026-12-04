@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Plus, X as XIcon, Save } from "@/app/lib/lucide-icons";
 import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 
 interface MilestoneData {
   benchmarks: string[]; // Multi-select: Talking, Walking, Potty Trained
@@ -115,6 +117,7 @@ const mockConstituentDetails: Record<string, { name: string; phone: string; addr
 };
 
 export function BiologicalHistorySection() {
+  const isMobile = useIsMobile();
   const initialFormData = {
     relationshipStatusConception: "",
     relationshipStatusAssessment: "",
@@ -714,6 +717,42 @@ export function BiologicalHistorySection() {
                 </div>
 
                 {adoptedByRelationships.length > 0 ? (
+                  isMobile ? (
+                    <MobileCardList label="Adopted By">
+                      {adoptedByRelationships.map((rel) => (
+                        <MobileRecordCard
+                          key={rel.id}
+                          title={
+                            <button
+                              type="button"
+                              className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                              style={{ color: "#0176d3", fontSize: "inherit" }}
+                              onClick={(e) => {
+                                e.preventDefault();
+                                console.log("Navigate to person record:", rel.name);
+                              }}
+                            >
+                              {rel.name}
+                            </button>
+                          }
+                          fields={[
+                            ["Relationship", rel.relationship],
+                            ["Phone", rel.phone],
+                            ["Address", rel.address],
+                          ]}
+                          menu={[
+                            {
+                              label: "Remove",
+                              icon: <XIcon aria-hidden="true" />,
+                              onSelect: () => handleRemoveAdoptedBy(rel.id),
+                              destructive: true,
+                            },
+                          ]}
+                          menuLabel={rel.name}
+                        />
+                      ))}
+                    </MobileCardList>
+                  ) : (
                   <div 
                     className="rounded overflow-hidden"
                     style={{
@@ -776,6 +815,7 @@ export function BiologicalHistorySection() {
                       </tbody>
                     </table>
                   </div>
+                  )
                 ) : (
                   <div 
                     className="p-4 rounded text-center"

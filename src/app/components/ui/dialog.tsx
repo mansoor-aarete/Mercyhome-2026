@@ -4,7 +4,19 @@ import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "@/app/lib/lucide-icons";
 
-import { cn } from "./utils";
+import { cn, PHONE_ONE_COLUMN, PHONE_TAP_TARGETS } from "./utils";
+
+// Phones (< md) only: every dialog is full screen (100vw x 100dvh), scrolls
+// as one page, and its forms are one column. DialogHeader sticks to the top,
+// DialogFooter to the bottom (buttons full width, stacked), and the close
+// button stays in the top-right corner. Nothing here applies at md and up,
+// so tablet and desktop dialogs are unchanged. Every button inside is at
+// least 44px to tap.
+const PHONE_FULL_SCREEN = cn(
+  "max-md:inset-0 max-md:translate-none max-md:w-full max-md:max-w-none max-md:h-dvh max-md:max-h-none max-md:rounded-none max-md:border-0 max-md:flex max-md:flex-col max-md:overflow-y-auto",
+  PHONE_ONE_COLUMN,
+  PHONE_TAP_TARGETS,
+);
 
 function Dialog({
   ...props
@@ -184,13 +196,14 @@ const DialogContent = React.forwardRef<
                   : "overflow-y-auto",
               ),
             className,
+            PHONE_FULL_SCREEN,
           )}
           {...props}
         >
           <DialogSizeContext.Provider value={size}>
             {children}
           </DialogSizeContext.Provider>
-          <DialogPrimitive.Close className="ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4">
+          <DialogPrimitive.Close className="ring-offset-background focus:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 max-md:fixed max-md:top-1 max-md:right-1 max-md:z-20 max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center">
             <XIcon className="h-4 w-4" />
             <span className="sr-only">Close</span>
           </DialogPrimitive.Close>
@@ -220,6 +233,9 @@ const DialogHeader = React.forwardRef<
         config?.headerPadding,
         config?.scrollable && "flex-shrink-0",
         className,
+        // Phones: stays at the top of the full-screen dialog, clear of the
+        // close button.
+        "max-md:sticky max-md:top-0 max-md:z-10 max-md:shrink-0 max-md:bg-background max-md:pr-12",
       )}
       {...props}
     />
@@ -248,6 +264,9 @@ const DialogBody = React.forwardRef<
         config?.bodyPadding,
         config?.scrollable && "flex-1 overflow-y-auto",
         className,
+        // Phones: the body fills the full-screen dialog between the pinned
+        // header and footer (a desktop max-h-[…] would leave a gap).
+        "max-md:max-h-none max-md:flex-1",
       )}
       {...props}
     />
@@ -275,6 +294,10 @@ const DialogFooter = React.forwardRef<
           ),
         config?.footerPadding,
         className,
+        // Phones: pinned to the bottom of the full-screen dialog, buttons
+        // full width and stacked (primary on top).
+        "max-md:sticky max-md:bottom-0 max-md:z-10 max-md:mt-auto max-md:shrink-0 max-md:flex-col-reverse max-md:items-stretch max-md:justify-start",
+        !config && "max-md:bg-background",
       )}
       {...props}
     />
@@ -333,6 +356,7 @@ DialogDescription.displayName =
   DialogPrimitive.Description.displayName;
 
 export {
+  PHONE_FULL_SCREEN as DIALOG_PHONE_FULL_SCREEN,
   Dialog,
   DialogBody,
   DialogClose,

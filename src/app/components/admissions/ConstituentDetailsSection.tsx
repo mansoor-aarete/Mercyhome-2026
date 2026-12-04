@@ -44,6 +44,11 @@ import {
   useTransitioningRoleSnapshot,
 } from "../../data/transitioningRoleStore";
 import { formatMdy } from "../../lib/dateFormat";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileRecordCard,
+} from "../pages/CommunityCareMobileList";
 import {
   getBirthName,
   saveBirthName,
@@ -167,6 +172,7 @@ export function ConstituentDetailsSection({
    *  Constituent Youth profiles only; undefined hides the field. */
   birthNameOwner?: BirthNameOwner;
 } = {}) {
+  const isMobile = useIsMobile();
   // Contact Preference state
   const [contactPreference, setContactPreference] =
     useState("");
@@ -1353,6 +1359,43 @@ export function ConstituentDetailsSection({
         </div>
         <div className="overflow-x-auto">
           {addresses.length > 0 ? (
+            isMobile ? (
+              <MobileCardList label="Constituent Addresses">
+                {addresses.map((address) => (
+                  <MobileRecordCard
+                    key={address.id}
+                    title={address.addressName}
+                    badges={<StatusBadge status={address.status} />}
+                    fields={[
+                      ["Address Line 2/Unit", address.addressLine2],
+                      ["City", address.city],
+                      ["State", address.state],
+                      ["Zip", address.zipCode],
+                    ]}
+                    moreFields={[
+                      ["Neighborhood", address.neighborhood],
+                      ["Country", address.country],
+                      ["Type", address.type],
+                      ["Is Primary", address.isPrimary ? "Yes" : "No"],
+                    ]}
+                    menu={[
+                      {
+                        label: "Edit",
+                        icon: <Pencil aria-hidden="true" />,
+                        onSelect: () => handleEditAddress(address),
+                      },
+                      {
+                        label: "Delete",
+                        icon: <Trash2 aria-hidden="true" />,
+                        onSelect: () => handleDeleteAddress(address.id),
+                        destructive: true,
+                      },
+                    ]}
+                    menuLabel={address.addressName}
+                  />
+                ))}
+              </MobileCardList>
+            ) : (
             <table className="w-full">
               <thead>
                 <tr
@@ -1629,6 +1672,7 @@ export function ConstituentDetailsSection({
                 ))}
               </tbody>
             </table>
+            )
           ) : (
             <div className="p-8 text-center text-[13px] text-[#706e6b]">
               No addresses added
@@ -1771,6 +1815,39 @@ export function ConstituentDetailsSection({
             </div>
             <div className="overflow-x-auto">
               {emails.length > 0 ? (
+                isMobile ? (
+                  <MobileCardList label="Email Addresses">
+                    {emails.map((email) => (
+                      <MobileRecordCard
+                        key={email.id}
+                        title={email.emailAddress}
+                        badges={<StatusBadge status={email.status} />}
+                        fields={[
+                          ["Type", email.type],
+                          ["Is Primary", email.isPrimary ? "Yes" : "No"],
+                          [
+                            "Do Not Tie to Address",
+                            email.doNotTieToAddress ? "Yes" : "No",
+                          ],
+                        ]}
+                        menu={[
+                          {
+                            label: "Edit",
+                            icon: <Pencil aria-hidden="true" />,
+                            onSelect: () => handleEditEmail(email),
+                          },
+                          {
+                            label: "Delete",
+                            icon: <Trash2 aria-hidden="true" />,
+                            onSelect: () => handleDeleteEmail(email.id),
+                            destructive: true,
+                          },
+                        ]}
+                        menuLabel={email.emailAddress}
+                      />
+                    ))}
+                  </MobileCardList>
+                ) : (
                 <table className="w-full">
                   <thead>
                     <tr
@@ -1950,6 +2027,7 @@ export function ConstituentDetailsSection({
                     ))}
                   </tbody>
                 </table>
+                )
               ) : (
                 <div className="p-6 text-center text-[13px] text-[#706e6b]">
                   No emails added
@@ -1985,6 +2063,43 @@ export function ConstituentDetailsSection({
             </div>
             <div className="overflow-x-auto">
               {phones.length > 0 ? (
+                isMobile ? (
+                  <MobileCardList label="Phone Numbers">
+                    {phones.map((phone) => (
+                      <MobileRecordCard
+                        key={phone.id}
+                        title={phone.phoneName}
+                        badges={<StatusBadge status={phone.status} />}
+                        fields={[
+                          ["Number", phone.number],
+                          ["Extension", phone.extension || "-"],
+                          ["Type", phone.type],
+                        ]}
+                        moreFields={[
+                          ["Is Primary", phone.isDefault ? "Yes" : "No"],
+                          [
+                            "Tie to Address",
+                            getAddressDisplayName(phone.tieToAddress),
+                          ],
+                        ]}
+                        menu={[
+                          {
+                            label: "Edit",
+                            icon: <Pencil aria-hidden="true" />,
+                            onSelect: () => handleEditPhone(phone),
+                          },
+                          {
+                            label: "Delete",
+                            icon: <Trash2 aria-hidden="true" />,
+                            onSelect: () => handleDeletePhone(phone.id),
+                            destructive: true,
+                          },
+                        ]}
+                        menuLabel={phone.phoneName || phone.number}
+                      />
+                    ))}
+                  </MobileCardList>
+                ) : (
                 <table className="w-full">
                   <thead>
                     <tr
@@ -2208,6 +2323,7 @@ export function ConstituentDetailsSection({
                     ))}
                   </tbody>
                 </table>
+                )
               ) : (
                 <div className="p-6 text-center text-[13px] text-[#706e6b]">
                   No phones added
@@ -2243,6 +2359,45 @@ export function ConstituentDetailsSection({
             </div>
             <div className="overflow-x-auto">
               {websites.length > 0 ? (
+                isMobile ? (
+                  <MobileCardList label="Websites">
+                    {websites.map((website) => (
+                      <MobileRecordCard
+                        key={website.id}
+                        title={
+                          <a
+                            href={website.webAddress}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-11 items-center font-medium break-all text-blue-600 hover:underline focus-visible:underline outline-none"
+                          >
+                            {website.webAddress}
+                          </a>
+                        }
+                        badges={<StatusBadge status={website.status} />}
+                        fields={[
+                          ["Primary", website.isPrimary ? "Yes" : "No"],
+                          ["Description", website.description || "-"],
+                          ["Type", website.type],
+                        ]}
+                        menu={[
+                          {
+                            label: "Edit",
+                            icon: <Pencil aria-hidden="true" />,
+                            onSelect: () => handleEditWebsite(website),
+                          },
+                          {
+                            label: "Delete",
+                            icon: <Trash2 aria-hidden="true" />,
+                            onSelect: () => handleDeleteWebsite(website.id),
+                            destructive: true,
+                          },
+                        ]}
+                        menuLabel={website.webAddress}
+                      />
+                    ))}
+                  </MobileCardList>
+                ) : (
                 <table className="w-full">
                   <thead>
                     <tr
@@ -2429,6 +2584,7 @@ export function ConstituentDetailsSection({
                     ))}
                   </tbody>
                 </table>
+                )
               ) : (
                 <div className="p-6 text-center text-[13px] text-[#706e6b]">
                   No websites added
@@ -2507,6 +2663,68 @@ export function ConstituentDetailsSection({
           transitioningActive ||
           readmissionRoleActive ||
           readmitRoleActive ? (
+            isMobile ? (
+              <MobileCardList label="Roles">
+                {roles.map((role) => (
+                  <MobileRecordCard
+                    key={role.id}
+                    title={role.role}
+                    fields={[
+                      ["Start Date", role.startDate],
+                      ["End Date", role.endDate],
+                      ["Details", role.details],
+                    ]}
+                    menu={[
+                      {
+                        label: "Edit",
+                        icon: <Pencil aria-hidden="true" />,
+                        onSelect: () => handleEditRole(role),
+                      },
+                      {
+                        label: "Delete",
+                        icon: <Trash2 aria-hidden="true" />,
+                        onSelect: () => handleDeleteRole(role.id),
+                        destructive: true,
+                      },
+                    ]}
+                    menuLabel={role.role}
+                  />
+                ))}
+                {transitioningActive && transitioningEvent && (
+                  <MobileRecordCard
+                    key="transitioning"
+                    title="Transitioning"
+                    fields={[
+                      ["Start Date", formatMdy(transitioningEvent.at)],
+                      ["End Date", "-"],
+                      ["Details", `Source: ${transitioningEvent.source}`],
+                    ]}
+                  />
+                )}
+                {readmissionRoleActive && (
+                  <MobileRecordCard
+                    key="readmission-requested"
+                    title={READMISSION_REQUESTED_ROLE}
+                    fields={[
+                      ["Start Date", readmissionRoleSince],
+                      ["End Date", "-"],
+                      ["Details", "Source: Re-Admittance Request"],
+                    ]}
+                  />
+                )}
+                {readmitRoleActive && (
+                  <MobileRecordCard
+                    key="readmit"
+                    title={READMIT_ROLE}
+                    fields={[
+                      ["Start Date", readmitRoleSince],
+                      ["End Date", "-"],
+                      ["Details", "Source: Readmission Approved"],
+                    ]}
+                  />
+                )}
+              </MobileCardList>
+            ) : (
             <table className="w-full">
               <thead>
                 <tr
@@ -2729,6 +2947,7 @@ export function ConstituentDetailsSection({
                 )}
               </tbody>
             </table>
+            )
           ) : (
             <div className="p-8 text-center text-[13px] text-[#706e6b]">
               No roles added

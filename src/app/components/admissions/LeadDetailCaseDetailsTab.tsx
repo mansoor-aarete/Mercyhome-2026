@@ -31,6 +31,8 @@ import {
   Search,
 } from "@/app/lib/lucide-icons";
 import { cn } from "../../lib/utils";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import {
@@ -245,6 +247,8 @@ export function LeadDetailCaseDetailsTab({
       level: "High School",
     },
   ]);
+  // Phones (< md): the Releases Sent and Process Steps tables as Card rows.
+  const isMobile = useIsMobile();
 
   return (
     <>
@@ -1282,6 +1286,43 @@ export function LeadDetailCaseDetailsTab({
                       Add
                     </Button>
                   </div>
+                  {isMobile ? (
+                    releasesSent.length === 0 ? (
+                      <p
+                        className="py-6 text-center text-[13px]"
+                        style={{
+                          color:
+                            "var(--slds-g-color-text-weak)",
+                        }}
+                      >
+                        No releases sent yet
+                      </p>
+                    ) : (
+                      <MobileCardList label="Documentation Releases Sent">
+                        {releasesSent.map((release: any) => (
+                          <MobileRecordCard
+                            key={release.id}
+                            title={release.releaseType}
+                            fields={[["Date", release.date]]}
+                            menuLabel={release.releaseType}
+                            menu={[
+                              {
+                                label: "Edit",
+                                icon: <Pencil aria-hidden="true" />,
+                                onSelect: () => handleEditReleaseSent(release),
+                              },
+                              {
+                                label: "Delete",
+                                icon: <Trash2 aria-hidden="true" />,
+                                onSelect: () => handleDeleteReleaseSent(release.id),
+                                destructive: true,
+                              },
+                            ]}
+                          />
+                        ))}
+                      </MobileCardList>
+                    )
+                  ) : (
                   <div className="p-4">
                     <div className="overflow-x-auto">
                       <table className="w-full min-w-[500px]">
@@ -1394,6 +1435,7 @@ export function LeadDetailCaseDetailsTab({
                       </table>
                     </div>
                   </div>
+                  )}
                 </div>
 
                 {/* Process Steps */}
@@ -1428,6 +1470,105 @@ export function LeadDetailCaseDetailsTab({
                   </div>
                   <div className="p-4 space-y-4">
                     {/* Process Steps Table */}
+                    {isMobile ? (
+                      <MobileCardList label="Process Steps">
+                        {processSteps.map((step: any) => (
+                          <MobileRecordCard
+                            key={step.id}
+                            title={
+                              step.stepName === "Referral" ||
+                              !step.recordId ||
+                              !step.date ? (
+                                step.stepName
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                                  style={{ color: "#145F33", fontSize: "inherit" }}
+                                  title={`View ${step.stepName} record`}
+                                  onClick={() =>
+                                    handleStepNameClick(
+                                      step.stepName,
+                                      step.recordId,
+                                    )
+                                  }
+                                >
+                                  {step.stepName}
+                                </button>
+                              )
+                            }
+                            fields={[
+                              ["Step #", step.stepNumber],
+                              ["Date", step.date || "—"],
+                              [
+                                "Days Since Previous Step",
+                                step.stepName === "Referral"
+                                  ? "N/A"
+                                  : !step.date ||
+                                      step.daysSincePrevious === "N/A"
+                                    ? "N/A"
+                                    : `${step.daysSincePrevious} days`,
+                              ],
+                              [
+                                "Status",
+                                step.scheduleStatus === "Attended" ? (
+                                  <span
+                                    className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                                    style={{
+                                      backgroundColor:
+                                        "#d4edda",
+                                      color: "#155724",
+                                    }}
+                                  >
+                                    Attended
+                                  </span>
+                                ) : step.scheduleStatus === "Scheduled" ? (
+                                  <span
+                                    className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                                    style={{
+                                      backgroundColor:
+                                        "var(--slds-g-color-neutral-95)",
+                                      color:
+                                        "var(--slds-g-color-text-default)",
+                                    }}
+                                  >
+                                    Scheduled
+                                  </span>
+                                ) : step.scheduleStatus ===
+                                  "Schedule Connection" ? (
+                                  <button
+                                    type="button"
+                                    className="h-7 px-3 rounded-full text-[12px] font-medium text-white shadow-none"
+                                    style={{
+                                      backgroundColor:
+                                        "#145F33",
+                                    }}
+                                    onClick={() =>
+                                      onScheduleConnection &&
+                                      onScheduleConnection(
+                                        step.stepName,
+                                      )
+                                    }
+                                  >
+                                    Schedule Connection
+                                  </button>
+                                ) : (
+                                  <span
+                                    className="text-[13px]"
+                                    style={{
+                                      color:
+                                        "var(--slds-g-color-text-weak)",
+                                    }}
+                                  >
+                                    —
+                                  </span>
+                                ),
+                              ],
+                            ]}
+                          />
+                        ))}
+                      </MobileCardList>
+                    ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full">
                         <thead>
@@ -1622,6 +1763,7 @@ export function LeadDetailCaseDetailsTab({
                         </tbody>
                       </table>
                     </div>
+                    )}
 
                     {/* Additional Fields */}
                     <div className="grid grid-cols-2 gap-4 pt-2">

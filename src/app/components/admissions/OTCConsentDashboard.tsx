@@ -15,6 +15,8 @@ import {
 } from "@/app/lib/lucide-icons";
 import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso, formatMdy } from "../../lib/dateFormat";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 
 
 interface ConsentRecord {
@@ -50,6 +52,8 @@ export function OTCConsentDashboard({
   const [filterStatus, setFilterStatus] = useState("");
   const [filterStartDate, setFilterStartDate] = useState("");
   const [filterEndDate, setFilterEndDate] = useState("");
+  // Phones (< md): the consents table renders as the phase-1 card list.
+  const isMobile = useIsMobile();
 
   const safeConsents = consents || [];
 
@@ -501,6 +505,60 @@ value={isoToMdy(filterEndDate)}
               No consents match this filter
             </p>
           </div>
+        ) : isMobile ? (
+          <MobileCardList label={filterLabel[activeFilter]}>
+            {tableConsents.map((consent) => {
+              const metrics = getConsentMetrics(consent);
+              return (
+                <MobileRecordCard
+                  key={consent.id}
+                  title={consent.youthName}
+                  badges={
+                    <span
+                      className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium"
+                      style={getStatusBadgeStyle(metrics.calculatedStatus)}
+                    >
+                      {metrics.isExpiringSoon ? "Expiring Soon" : metrics.calculatedStatus}
+                    </span>
+                  }
+                  fields={[
+                    [
+                      "Program / Campus",
+                      <>
+                        <div>{consent.program}</div>
+                        <div
+                          className="text-[11px] mt-0.5"
+                          style={{ color: "var(--slds-g-color-text-weak)" }}
+                        >
+                          {consent.campus}
+                        </div>
+                      </>,
+                    ],
+                    ["Start Date", formatDate(consent.startDate)],
+                    ["End Date", formatDate(consent.endDate)],
+                  ]}
+                  menuLabel={consent.youthName}
+                  menu={[
+                    {
+                      label: "View consent",
+                      icon: <Eye aria-hidden="true" />,
+                      onSelect: () => onViewConsent(consent.id),
+                    },
+                    // Same visibility rule as the table's Renew icon.
+                    ...(metrics.isExpiringSoon || metrics.calculatedStatus === "Expired"
+                      ? [
+                          {
+                            label: "Renew consent",
+                            icon: <Copy aria-hidden="true" />,
+                            onSelect: () => onRenewConsent(consent.id),
+                          },
+                        ]
+                      : []),
+                  ]}
+                />
+              );
+            })}
+          </MobileCardList>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full" style={{ borderCollapse: "collapse" }}>

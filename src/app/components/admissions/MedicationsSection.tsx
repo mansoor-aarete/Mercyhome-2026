@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Plus } from "@/app/lib/lucide-icons";
 import { MedicationsTabContent } from "./MedicationsTabContent";
 import { MedicationsView } from "./MedicationsView";
@@ -27,6 +27,32 @@ export function MedicationsSection({
 } = {}) {
   const [activeMedicationSection, setActiveMedicationSection] =
     useState<string>("history");
+
+  // Phones (< md) only: keep the active sub-tab in view in the horizontally
+  // scrolling strip (centered), like ui/tabs TabsList. The strip's buttons,
+  // in render order, map to these section keys.
+  const medicationTabStripRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = medicationTabStripRef.current;
+    if (!strip || !window.matchMedia("(max-width: 767px)").matches) return;
+    const keys = [
+      "medications",
+      "otcs",
+      ...(hideOtcDashboard ? [] : ["otc-dashboard"]),
+      "packmeds",
+      "count",
+      "log",
+      "overview",
+      "history",
+    ];
+    const active = strip.children[
+      keys.indexOf(activeMedicationSection)
+    ] as HTMLElement | undefined;
+    if (!active || strip.scrollWidth <= strip.clientWidth) return;
+    const l = strip.getBoundingClientRect();
+    const a = active.getBoundingClientRect();
+    strip.scrollLeft += a.left - l.left - (l.width - a.width) / 2;
+  }, [activeMedicationSection, hideOtcDashboard]);
 
   // Mock consent data for dashboard - In production this would come from API
   const mockDashboardConsents = [
@@ -151,7 +177,8 @@ export function MedicationsSection({
     >
       {/* Horizontal Sub-tabs for Medication */}
       <div
-        className="flex overflow-x-auto overflow-y-hidden border-b"
+        ref={medicationTabStripRef}
+        className="flex overflow-x-auto overflow-y-hidden border-b max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden"
         style={{
           borderColor: "var(--slds-g-color-border-base-1)",
           backgroundColor: "var(--slds-g-color-background-alt)",
@@ -161,7 +188,7 @@ export function MedicationsSection({
           onClick={() =>
             setActiveMedicationSection("medications")
           }
-          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
             activeMedicationSection === "medications"
               ? "text-[#145F33]"
               : "text-[#706e6b] hover:text-[#080707]"
@@ -179,7 +206,7 @@ export function MedicationsSection({
         </button>
         <button
           onClick={() => setActiveMedicationSection("otcs")}
-          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
             activeMedicationSection === "otcs"
               ? "text-[#145F33]"
               : "text-[#706e6b] hover:text-[#080707]"
@@ -201,7 +228,7 @@ export function MedicationsSection({
             onClick={() =>
               setActiveMedicationSection("otc-dashboard")
             }
-            className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+            className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
               activeMedicationSection === "otc-dashboard"
                 ? "text-[#145F33]"
                 : "text-[#706e6b] hover:text-[#080707]"
@@ -220,7 +247,7 @@ export function MedicationsSection({
         )}
         <button
           onClick={() => setActiveMedicationSection("packmeds")}
-          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
             activeMedicationSection === "packmeds"
               ? "text-[#145F33]"
               : "text-[#706e6b] hover:text-[#080707]"
@@ -238,7 +265,7 @@ export function MedicationsSection({
         </button>
         <button
           onClick={() => setActiveMedicationSection("count")}
-          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
             activeMedicationSection === "count"
               ? "text-[#145F33]"
               : "text-[#706e6b] hover:text-[#080707]"
@@ -256,7 +283,7 @@ export function MedicationsSection({
         </button>
         <button
           onClick={() => setActiveMedicationSection("log")}
-          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
             activeMedicationSection === "log"
               ? "text-[#145F33]"
               : "text-[#706e6b] hover:text-[#080707]"
@@ -274,7 +301,7 @@ export function MedicationsSection({
         </button>
         <button
           onClick={() => setActiveMedicationSection("overview")}
-          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
             activeMedicationSection === "overview"
               ? "text-[#145F33]"
               : "text-[#706e6b] hover:text-[#080707]"
@@ -292,7 +319,7 @@ export function MedicationsSection({
         </button>
         <button
           onClick={() => setActiveMedicationSection("history")}
-          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
             activeMedicationSection === "history"
               ? "text-[#145F33]"
               : "text-[#706e6b] hover:text-[#080707]"

@@ -30,6 +30,13 @@ import {
   RECEIVE_A_REFERRAL_TYPE,
 } from "../admissions/ConnectionFormDialog";
 import { Button } from "../ui/button";
+import { useIsMobile } from "../ui/use-mobile";
+import { PHONE_ONE_COLUMN, PHONE_TAP_TARGETS } from "../ui/utils";
+import {
+  MobileCardList,
+  MobileRecordCard,
+  MobileSectionsSheet,
+} from "./CommunityCareMobileList";
 import {
   Select,
   SelectContent,
@@ -1782,6 +1789,8 @@ export function OrgConstituentRolesView({
   const [addOpen, setAddOpen] = useState(false);
   const [newRole, setNewRole] = useState("");
   const [newStart, setNewStart] = useState("");
+  // Phones (< md): the roles table as Card rows. Desktop unchanged.
+  const isMobile = useIsMobile();
 
   const handleAdd = () => {
     if (!newRole || !newStart) {
@@ -1836,6 +1845,50 @@ export function OrgConstituentRolesView({
           + New
         </Button>
       </div>
+      {isMobile ? (
+        <MobileCardList label="Constituent Roles">
+          {roles.map((r) => (
+            <MobileRecordCard
+              key={r.id}
+              title={r.role}
+              badges={
+                <span
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold"
+                  style={{
+                    backgroundColor:
+                      r.status === "Active"
+                        ? "#e8f5e9"
+                        : "#f5f5f5",
+                    color:
+                      r.status === "Active"
+                        ? "#1b5e20"
+                        : "#424242",
+                    border: `1px solid ${r.status === "Active" ? "#a5d6a7" : "#bdbdbd"}`,
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: "50%",
+                      backgroundColor:
+                        r.status === "Active"
+                          ? "#2e7d32"
+                          : "#757575",
+                      display: "inline-block",
+                    }}
+                  />
+                  {r.status}
+                </span>
+              }
+              fields={[
+                ["Start Date", r.startDate],
+                ["End Date", r.endDate],
+              ]}
+            />
+          ))}
+        </MobileCardList>
+      ) : (
       <div className="overflow-x-auto">
         <table className="w-full">
           <thead>
@@ -1936,6 +1989,7 @@ export function OrgConstituentRolesView({
           </tbody>
         </table>
       </div>
+      )}
 
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent
@@ -2082,6 +2136,8 @@ function ConstituentTitlesView({
   const [editingTitleId, setEditingTitleId] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [titleToDelete, setTitleToDelete] = useState<ConstituentTitle | null>(null);
+  // Phones (< md): the titles table as Card rows. Desktop unchanged.
+  const isMobile = useIsMobile();
 
   const resetForm = () => {
     setNewTitle("");
@@ -2197,6 +2253,35 @@ function ConstituentTitlesView({
         </CardAction>
       </CardHeader>
 
+      {isMobile ? (
+        <MobileCardList label="Title Assignment">
+          {titles.map((title) => (
+            <MobileRecordCard
+              key={title.id}
+              title={title.title}
+              fields={[
+                ["Start Date", title.startDate],
+                ["End Date", title.endDate],
+                ["Notes", title.notes],
+              ]}
+              menuLabel={`${title.title} title`}
+              menu={[
+                {
+                  label: "Edit",
+                  icon: <Pencil aria-hidden="true" />,
+                  onSelect: () => openEdit(title),
+                },
+                {
+                  label: "Delete",
+                  icon: <Trash2 aria-hidden="true" />,
+                  onSelect: () => openDelete(title),
+                  destructive: true,
+                },
+              ]}
+            />
+          ))}
+        </MobileCardList>
+      ) : (
       <Table>
         <TableHeader>
           <TableRow hoverable={false}>
@@ -2259,6 +2344,7 @@ function ConstituentTitlesView({
           ))}
         </TableBody>
       </Table>
+      )}
 
       <Dialog open={addOpen} onOpenChange={handleOpenChange}>
         <DialogContent
@@ -2565,6 +2651,8 @@ function OrgEmploymentView({
 }) {
   const [search, setSearch] = useState("");
   const [filterType, setFilterType] = useState("all");
+  // Phones (< md): the employment table as Card rows. Desktop unchanged.
+  const isMobile = useIsMobile();
 
   const records = MOCK_EMPLOYMENT_RECORDS.filter(
     (r) => r.orgId === constituent.id,
@@ -2709,6 +2797,50 @@ function OrgEmploymentView({
               </button>
             )}
           </div>
+        ) : isMobile ? (
+          <>
+            <MobileCardList label="Employment">
+              {filtered.map((r) => (
+                <MobileRecordCard
+                  key={r.id}
+                  title={
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onSelectConstituent(r.constituentId)
+                      }
+                      className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                      style={{ color: "#0176d3", fontSize: "inherit" }}
+                    >
+                      {r.constituentName}
+                    </button>
+                  }
+                  fields={[
+                    ["Employment Type", r.employmentType],
+                    ["Job Title", r.jobTitle],
+                    ["Start Date", r.startDate],
+                  ]}
+                  moreFields={[
+                    ["Constituent Type", r.constituentType],
+                    ["End Date", r.endDate ?? "—"],
+                  ]}
+                />
+              ))}
+            </MobileCardList>
+            <div
+              className="px-4 py-2 slds-text-3"
+              style={{
+                borderTop:
+                  "1px solid var(--slds-g-color-border-base-1)",
+                color: "var(--slds-g-color-text-weak)",
+                backgroundColor:
+                  "var(--slds-g-color-background-alt)",
+              }}
+            >
+              {filtered.length} record
+              {filtered.length !== 1 ? "s" : ""}
+            </div>
+          </>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
@@ -3089,6 +3221,8 @@ export function OrgRelationshipsView({
   constituent: Constituent;
 }) {
   const navigate = useNavigate();
+  // Phones (< md): the relationships table as Card rows. Desktop unchanged.
+  const isMobile = useIsMobile();
   // Friends First mentees also start with their guardian, coordinator and
   // mentors (US 20040); other constituents get no extra rows.
   const seedRels: OrgRelRecord[] = [
@@ -3360,6 +3494,69 @@ export function OrgRelationshipsView({
             Try adjusting your search criteria.
           </p>
         </div>
+      ) : isMobile ? (
+        <>
+          <MobileCardList label="Relationships">
+            {displayed.map((r) => (
+              <MobileRecordCard
+                key={r.id}
+                title={
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(
+                        `/constituents/${r.relatedConstituent.toLowerCase().replace(/\s+/g, "-")}`,
+                      )
+                    }
+                    className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                    style={{ color: "#0176d3", fontSize: "inherit" }}
+                  >
+                    {r.relatedConstituent}
+                  </button>
+                }
+                fields={[
+                  ["Relationship", r.relationship],
+                  ["Start Date", r.startDate],
+                  ["End Date", r.endDate || "—"],
+                ]}
+                menuLabel={r.relatedConstituent}
+                menu={[
+                  {
+                    label: "View Relationship",
+                    icon: <Eye aria-hidden="true" />,
+                    onSelect: () => openView(r),
+                  },
+                  {
+                    label: "Edit Relationship",
+                    icon: <Pencil aria-hidden="true" />,
+                    onSelect: () => openEdit(r),
+                  },
+                  {
+                    label: "Open Constituent Record",
+                    icon: <ChevronRight aria-hidden="true" />,
+                    onSelect: () =>
+                      navigate(
+                        `/constituents/${r.relatedConstituent.toLowerCase().replace(/\s+/g, "-")}`,
+                      ),
+                  },
+                ]}
+              />
+            ))}
+          </MobileCardList>
+          <div
+            className="px-4 py-2 slds-text-3"
+            style={{
+              borderTop:
+                "1px solid var(--slds-g-color-border-base-1)",
+              color: "var(--slds-g-color-text-weak)",
+              backgroundColor:
+                "var(--slds-g-color-background-alt)",
+            }}
+          >
+            {displayed.length} record
+            {displayed.length !== 1 ? "s" : ""}
+          </div>
+        </>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -4368,6 +4565,8 @@ export function OrgConnectionsView({
 }: {
   constituent: Constituent;
 }) {
+  // Phones (< md): the connections table as Card rows. Desktop unchanged.
+  const isMobile = useIsMobile();
   const seedConns: OrgConnRecord[] = [
     ...MOCK_ORG_CONNECTIONS.filter(
       (c) => c.orgId === constituent.id,
@@ -4829,6 +5028,126 @@ export function OrgConnectionsView({
             Clear Filters
           </Button>
         </div>
+      ) : isMobile ? (
+        <>
+          <MobileCardList label="Connections">
+            {filtered.map((c) => (
+              <MobileRecordCard
+                key={c.id}
+                title={c.type}
+                fields={[
+                  [
+                    "Start Date & Time",
+                    <>
+                      {c.startDate}{" "}
+                      <span
+                        className="slds-text-3"
+                        style={{
+                          color: "var(--slds-g-color-text-weak)",
+                        }}
+                      >
+                        {c.startTime}
+                      </span>
+                    </>,
+                  ],
+                  [
+                    "End Date & Time",
+                    <>
+                      {c.endDate}{" "}
+                      <span
+                        className="slds-text-3"
+                        style={{
+                          color: "var(--slds-g-color-text-weak)",
+                        }}
+                      >
+                        {c.endTime}
+                      </span>
+                    </>,
+                  ],
+                  [
+                    "Attended",
+                    <span
+                      className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                      style={{
+                        backgroundColor: c.attended
+                          ? "#e8f5e9"
+                          : "#f5f5f5",
+                        color: c.attended
+                          ? "#1b5e20"
+                          : "#424242",
+                        border: `1px solid ${c.attended ? "#a5d6a7" : "#bdbdbd"}`,
+                      }}
+                    >
+                      {c.attended ? "Yes" : "No"}
+                    </span>,
+                  ],
+                  ["Participants", c.participants],
+                ]}
+                moreFields={[
+                  ["ID", c.id],
+                  ["Program(s)", c.programs],
+                  [
+                    "Home Visit",
+                    c.homeVisit ? (
+                      <span
+                        className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                        style={{
+                          backgroundColor: "#e3f2fd",
+                          color: "#1565c0",
+                          border: "1px solid #90caf9",
+                        }}
+                      >
+                        Yes
+                      </span>
+                    ) : (
+                      "—"
+                    ),
+                  ],
+                ]}
+                menuLabel={c.type}
+                menu={[
+                  {
+                    label: "View Connection",
+                    icon: <Eye aria-hidden="true" />,
+                    onSelect: () => setViewingConnection(c),
+                  },
+                  {
+                    label: "Edit Connection",
+                    icon: <Pencil aria-hidden="true" />,
+                    onSelect: () => {
+                      // Same as the table's Edit: a mentee's intake saved
+                      // the old way (US 20040) is edited on the mentee record.
+                      if (
+                        isFriendsFirstSessionType(c.type) &&
+                        !ffIds.has(c.id)
+                      ) {
+                        toast.info(
+                          "Edit this intake on the mentee record: Mentee Process → Schedule Intake",
+                        );
+                        return;
+                      }
+                      setEditingConnection(c);
+                      setFormOpen(true);
+                    },
+                  },
+                ]}
+              />
+            ))}
+          </MobileCardList>
+          <div
+            className="px-4 py-2 slds-text-3 w-full d-block"
+            style={{
+              borderTop:
+                "1px solid var(--slds-g-color-border-base-1)",
+              color: "var(--slds-g-color-text-weak)",
+              backgroundColor:
+                "var(--slds-g-color-background-alt)",
+            }}
+          >
+            {filtered.length} record
+            {filtered.length !== 1 ? "s" : ""}
+          </div>
+        </>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -5256,6 +5575,8 @@ function CcmDCFSInvolvementTab() {
   );
   const [editing, setEditing] =
     useState<DCFSInvolvementRecord | null>(null);
+  // Phones (< md): the DCFS table as Card rows. Desktop unchanged.
+  const isMobile = useIsMobile();
 
   function handleCreate() {
     setEditing(null);
@@ -5327,6 +5648,68 @@ function CcmDCFSInvolvementTab() {
           Create New
         </Button>
       </div>
+      {isMobile ? (
+        records.length === 0 ? (
+          <p
+            className="px-4 py-8 text-center text-[13px]"
+            style={{
+              color: "var(--slds-g-color-text-weak)",
+            }}
+          >
+            No DCFS involvement records found. Click
+            "Create New" to add a record.
+          </p>
+        ) : (
+          <MobileCardList label="DCFS Involvement">
+            {records.map((r) => (
+              <MobileRecordCard
+                key={r.id}
+                title={
+                  r.investigationDate
+                    ? formatMdy(new Date(r.investigationDate))
+                    : "—"
+                }
+                fields={[
+                  ["Incident Summary", r.incidentSummary],
+                  ["Resolution", r.resolution || "—"],
+                  [
+                    "Resolution Date",
+                    r.resolutionDate
+                      ? formatMdy(new Date(r.resolutionDate))
+                      : "—",
+                  ],
+                ]}
+                moreFields={[
+                  ["Related Incident", r.relatedIncident || "—"],
+                ]}
+                menuLabel={`DCFS involvement record ${
+                  r.investigationDate
+                    ? formatMdy(new Date(r.investigationDate))
+                    : r.id
+                }`}
+                menu={[
+                  {
+                    label: "View",
+                    icon: <Eye aria-hidden="true" />,
+                    onSelect: () => handleView(r),
+                  },
+                  {
+                    label: "Edit",
+                    icon: <Pencil aria-hidden="true" />,
+                    onSelect: () => handleEdit(r),
+                  },
+                  {
+                    label: "Delete",
+                    icon: <Trash2 aria-hidden="true" />,
+                    onSelect: () => handleDelete(r.id),
+                    destructive: true,
+                  },
+                ]}
+              />
+            ))}
+          </MobileCardList>
+        )
+      ) : (
       <div className="p-4">
         <div className="overflow-x-auto">
           <table className="w-full text-[13px] min-w-[900px]">
@@ -5466,6 +5849,7 @@ function CcmDCFSInvolvementTab() {
           </table>
         </div>
       </div>
+      )}
       <DCFSInvolvementDialog
         open={dialogOpen}
         onClose={() => setDialogOpen(false)}
@@ -5617,6 +6001,31 @@ export function OrganizationConstituentDetailPage({
     (t) => t.id === activeTab,
   );
 
+  // Phones (< md): the left navigation moves into a Sections sheet at the
+  // top of the content and the page scrolls as one. Tablet / desktop keep
+  // the sidebar exactly as it is.
+  const isMobile = useIsMobile();
+  const [sectionsOpen, setSectionsOpen] = useState(false);
+  // Where the profile is, for the phone Sections button.
+  const sectionLabel = (() => {
+    const general = generalTabs.find((t) => t.id === activeTab);
+    if (general) return `General › ${general.label}`;
+    const memberTab = isCommunityCareMember
+      ? COMMUNITY_CARE_MEMBER_TABS.find((t) => t.id === activeTab)
+      : undefined;
+    if (memberTab) return memberTab.label;
+    const education: Partial<Record<NavTab, string>> = {
+      credentials: "Credentials",
+      specialty: hasOwnedRecords ? "Specialties" : "Specialty",
+      classSessions: "Class Sessions",
+      tutorMatches: "Tutor Matches",
+      tutorScheduledSessions: "Tutor Scheduled Sessions",
+    };
+    const edu = isIndividual ? education[activeTab] : undefined;
+    if (edu) return `Education and Vocation › ${edu}`;
+    return "Sections";
+  })();
+
   const navBtn = (
     id: NavTab,
     label: string,
@@ -5624,8 +6033,12 @@ export function OrganizationConstituentDetailPage({
   ) => (
     <button
       key={id}
-      onClick={() => setActiveTab(id)}
-      className={`w-full text-left rounded transition-colors ${
+      onClick={() => {
+        setActiveTab(id);
+        // Phones: picking a section closes the Sections sheet.
+        setSectionsOpen(false);
+      }}
+      className={`w-full text-left rounded transition-colors max-md:min-h-11 ${
         isChild
           ? `pl-6 pr-3 py-1.5 text-[12px] ${activeTab === id ? "text-[#145F33] font-semibold" : "font-medium"}`
           : `px-3 py-2 text-[13px] font-medium ${activeTab === id ? "bg-[#145F33] text-white" : "text-[#080707] hover:bg-[#f3f3f3]"}`
@@ -5668,14 +6081,14 @@ export function OrganizationConstituentDetailPage({
 
   return (
     <div
-      className="h-full flex flex-col overflow-hidden animate-in fade-in slide-in-from-right-4"
+      className={`h-full flex flex-col overflow-hidden animate-in fade-in slide-in-from-right-4 max-md:overflow-y-auto ${PHONE_TAP_TARGETS}`}
       style={{
         backgroundColor: "var(--slds-g-color-background-alt-2)",
       }}
     >
-      {/* ── Page Header ── */}
+      {/* ── Page Header ── (phones: re-stacked, see max-md: classes) */}
       <div
-        className="px-6 py-4 shadow-sm shrink-0"
+        className="px-6 py-4 shadow-sm shrink-0 max-md:px-4"
         style={{
           backgroundColor:
             "var(--slds-g-color-background-base)",
@@ -5683,20 +6096,21 @@ export function OrganizationConstituentDetailPage({
             "1px solid var(--slds-g-color-border-base-1)",
         }}
       >
-        {/* Breadcrumb */}
+        {/* Breadcrumb — phones: a long name ends with an ellipsis (the full
+            name is the title below); invisible 44px tap area on the link. */}
         <div
-          className="flex items-center gap-2 text-[14px] mb-3"
+          className="flex items-center gap-2 text-[14px] mb-3 max-md:min-w-0"
           style={{ color: "var(--slds-g-color-text-weak)" }}
         >
           <span
-            className="hover:text-[#014486] hover:underline cursor-pointer transition-colors"
+            className="hover:text-[#014486] hover:underline cursor-pointer transition-colors max-md:relative max-md:shrink-0 max-md:before:absolute max-md:before:-inset-3 max-md:before:content-['']"
             onClick={onBack}
           >
             Constituents
           </span>
-          <ChevronRight className="h-3 w-3" />
+          <ChevronRight className="h-3 w-3 max-md:shrink-0" />
           <span
-            className="font-medium"
+            className="font-medium max-md:min-w-0 max-md:truncate"
             style={{
               color: "var(--slds-g-color-text-default)",
             }}
@@ -5707,7 +6121,7 @@ export function OrganizationConstituentDetailPage({
 
         {/* Profile row */}
         <div className="flex items-start justify-between">
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 max-md:items-start max-md:gap-3 max-md:min-w-0">
             {/* Avatar */}
             <div
               className="h-12 w-12 rounded-full flex items-center justify-center text-white shadow-sm shrink-0"
@@ -5720,11 +6134,11 @@ export function OrganizationConstituentDetailPage({
               )}
             </div>
 
-            <div>
-              {/* Name + status badge */}
-              <div className="flex items-center gap-3 mb-1">
+            <div className="max-md:min-w-0">
+              {/* Name + status badge (phones: wrap cleanly) */}
+              <div className="flex items-center gap-3 mb-1 max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-1">
                 <h1
-                  className="text-[20px] font-bold"
+                  className="text-[20px] font-bold max-md:break-words"
                   style={{ color: "#080707" }}
                 >
                   {constituent.name}
@@ -5754,9 +6168,10 @@ export function OrganizationConstituentDetailPage({
                 </span>
               </div>
 
-              {/* Meta row */}
+              {/* Meta row — phones: role badge and "Since …" wrap onto
+                  their own lines; the separators are hidden. */}
               <div
-                className="flex items-center gap-2 text-[13px]"
+                className="flex items-center gap-2 text-[13px] max-md:flex-wrap max-md:gap-y-1"
                 style={{
                   color: "var(--slds-g-color-text-weak)",
                 }}
@@ -5774,7 +6189,7 @@ export function OrganizationConstituentDetailPage({
                 >
                   {isIndividual ? "Individual" : "Organization"}
                 </span>
-                <span style={{ color: "#c9c7c5" }}>•</span>
+                <span className="max-md:hidden" style={{ color: "#c9c7c5" }}>•</span>
                 <span className="flex items-center gap-1.5">
                   <Badge
                     variant="outline"
@@ -5790,8 +6205,8 @@ export function OrganizationConstituentDetailPage({
                 </span>
                 {constituent.startDate && (
                   <>
-                    <span style={{ color: "#c9c7c5" }}>•</span>
-                    <span>Since {constituent.startDate}</span>
+                    <span className="max-md:hidden" style={{ color: "#c9c7c5" }}>•</span>
+                    <span className="max-md:basis-full">Since {constituent.startDate}</span>
                   </>
                 )}
               </div>
@@ -5800,19 +6215,14 @@ export function OrganizationConstituentDetailPage({
         </div>
       </div>
 
-      {/* ── Content: left nav + main ── */}
-      <div className="flex-1 overflow-y-auto">
-        <div className="flex h-full">
+      {/* ── Content: left nav + main ── (phones: one page scroll, the nav
+          in a Sections sheet above the content) */}
+      <div className="flex-1 overflow-y-auto max-md:flex-none max-md:overflow-visible">
+        <div className="flex h-full max-md:h-auto max-md:flex-col">
           {/* LEFT NAV */}
-          <div
-            className="w-52 lg:w-64 border-r overflow-y-auto shrink-0"
-            style={{
-              borderColor: "var(--slds-g-color-border-base-1)",
-              backgroundColor:
-                "var(--slds-g-color-background-alt)",
-            }}
-          >
-            {/* pb-12 clears the fixed UtilityBar (matches LeadDetailView). */}
+          {(() => {
+            // pb-12 clears the fixed UtilityBar (matches LeadDetailView).
+            const nav = (
             <div className="p-4 pb-12 space-y-1">
               {constituent.role ===
               "Community Care Manager of Care Coordination" ? (
@@ -5822,7 +6232,7 @@ export function OrganizationConstituentDetailPage({
                     onClick={() =>
                       setGeneralExpanded((prev) => !prev)
                     }
-                    className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors ${
+                    className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors max-md:min-h-11 ${
                       activeTab === "campusRestrictions"
                         ? "bg-[#145F33] text-white"
                         : "text-[#080707] hover:bg-[#f3f3f3]"
@@ -5851,7 +6261,7 @@ export function OrganizationConstituentDetailPage({
                       onClick={() =>
                         setProgramExpanded((prev) => !prev)
                       }
-                      className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors ${
+                      className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors max-md:min-h-11 ${
                         activeTab === "dcfsInvolvement"
                           ? "bg-[#145F33] text-white"
                           : "text-[#080707] hover:bg-[#f3f3f3]"
@@ -5883,7 +6293,7 @@ export function OrganizationConstituentDetailPage({
                           (prev) => !prev,
                         )
                       }
-                      className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors ${
+                      className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors max-md:min-h-11 ${
                         activeTab === "ptp" ||
                         activeTab === "goals" ||
                         activeTab === "copingSkills" ||
@@ -5937,7 +6347,7 @@ export function OrganizationConstituentDetailPage({
                           (prev) => !prev,
                         )
                       }
-                      className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors ${
+                      className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors max-md:min-h-11 ${
                         activeTab === "academics" ||
                         activeTab === "tutorMatches" ||
                         activeTab === "tutorScheduledSessions"
@@ -5976,7 +6386,7 @@ export function OrganizationConstituentDetailPage({
                     onClick={() =>
                       setGeneralExpanded((prev) => !prev)
                     }
-                    className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors ${
+                    className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors max-md:min-h-11 ${
                       GENERAL_ACTIVE
                         ? "bg-[#145F33] text-white"
                         : "text-[#080707] hover:bg-[#f3f3f3]"
@@ -6009,7 +6419,7 @@ export function OrganizationConstituentDetailPage({
                               (prev) => !prev,
                             )
                           }
-                          className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors ${
+                          className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors max-md:min-h-11 ${
                             EDUCATION_CHILDREN.includes(
                               activeTab,
                             )
@@ -6085,7 +6495,7 @@ export function OrganizationConstituentDetailPage({
                               (prev) => !prev,
                             )
                           }
-                          className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors ${
+                          className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors max-md:min-h-11 ${
                             activeTab ===
                             "communityReferralDetails"
                               ? "bg-[#145F33] text-white"
@@ -6120,7 +6530,7 @@ export function OrganizationConstituentDetailPage({
                             (prev) => !prev,
                           )
                         }
-                        className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors ${
+                        className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors max-md:min-h-11 ${
                           activeTab === "credentials" ||
                           activeTab === "specialty" ||
                           activeTab === "classSessions" ||
@@ -6187,7 +6597,7 @@ export function OrganizationConstituentDetailPage({
                           setMentorAppExpanded((prev) => !prev)
                         }
                         aria-expanded={mentorAppExpanded}
-                        className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors ${
+                        className={`w-full flex items-center justify-between px-3 py-2 text-[13px] font-medium rounded transition-colors max-md:min-h-11 ${
                           activeTab.startsWith("mentor-app:")
                             ? "bg-[#145F33] text-white"
                             : "text-[#080707] hover:bg-[#f3f3f3]"
@@ -6216,15 +6626,41 @@ export function OrganizationConstituentDetailPage({
                 </>
               )}
             </div>
+            );
+            // Phones: the same navigation, in the Sections sheet.
+            return isMobile ? (
+              <div className="px-3 pt-3">
+                <MobileSectionsSheet
+                  title="Sections"
+                  current={sectionLabel}
+                  open={sectionsOpen}
+                  onOpenChange={setSectionsOpen}
+                >
+                  {nav}
+                </MobileSectionsSheet>
+              </div>
+            ) : (
+          <div
+            className="w-52 lg:w-64 border-r overflow-y-auto shrink-0"
+            style={{
+              borderColor: "var(--slds-g-color-border-base-1)",
+              backgroundColor:
+                "var(--slds-g-color-background-alt)",
+            }}
+          >
+            {nav}
           </div>
+            );
+          })()}
 
           {/* MAIN CONTENT. Extra bottom padding clears the fixed 40px
               UtilityBar (To Do List / History / Notes), which overlays the
               bottom of the viewport, so the last section (Community Care
               and Save Notes) is never hidden behind it — same approach as
-              ProgramRecordPage / TutorModule. */}
-          <div className="flex-1 overflow-y-auto">
-            <div className="px-6 pt-6 pb-16 w-full">
+              ProgramRecordPage / TutorModule. Phones: part of the page
+              scroll, forms one column. */}
+          <div className="flex-1 overflow-y-auto max-md:min-w-0 max-md:overflow-visible">
+            <div className={`px-6 pt-6 pb-16 w-full max-md:px-3 max-md:pt-3 ${PHONE_ONE_COLUMN}`}>
               {isCommunityCareMember && (
                 <Tabs
                   value={activeTab}

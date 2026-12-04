@@ -62,6 +62,13 @@ import {
 } from "../../data/mockPackMedData";
 import { PackMedsCreateDialog } from "./PackMedsCreateDialog";
 import { getDemoUserName } from "../../lib/demoIdentity";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileFilterSheet,
+  MobileRecordCard,
+  MobileSortControl,
+} from "../pages/CommunityCareMobileList";
 
 // Use SET_PRIMARY_CODES exported from MedicationCodeSelector (PAK/SCH first)
 const SET_PRIMARY_CODES_LOCAL: MedCode[] = SET_PRIMARY_CODES;
@@ -494,6 +501,18 @@ export function PackMedsView({
   const [packMedsSubTab, setPackMedsSubTab] = useState<
     "active" | "archive"
   >("active");
+  const isMobile = useIsMobile();
+  // Phones: the Start/End Date funnels' relative options, for the Filters sheet.
+  const mobileDateFilterOptions = [
+    { key: "today", label: "Today" },
+    { key: "yesterday", label: "Yesterday" },
+    { key: "this-week", label: "This Week" },
+    { key: "last-week", label: "Last Week" },
+    { key: "this-month", label: "This Month" },
+    { key: "last-month", label: "Last Month" },
+    { key: "this-year", label: "This Year" },
+    { key: "last-year", label: "Last Year" },
+  ];
   const [selectedPackId, setSelectedPackId] = useState<
     number | null
   >(null);
@@ -2529,6 +2548,151 @@ export function PackMedsView({
       </div>
 
       {/* ── Table ── */}
+      {isMobile ? (
+        <div
+          className="rounded-b-lg"
+          style={{
+            border: "1px solid var(--slds-g-color-border-base-1)",
+            backgroundColor:
+              "var(--slds-g-color-background-base)",
+          }}
+        >
+          {/* The table's sortable headers and date funnels, as Sort + Filters. */}
+          <div className="px-4 pt-4 flex flex-col gap-2">
+            <MobileSortControl
+              options={[
+                { value: "packName", label: "Pack Name" },
+                { value: "packType", label: "Pack Type" },
+                {
+                  value: "expectedHandoffDate",
+                  label: "Expected Handoff Date",
+                },
+                { value: "startDate", label: "Start Date" },
+                { value: "startTime", label: "Start Time" },
+                { value: "endDate", label: "End Date" },
+                { value: "endTime", label: "End Time" },
+              ]}
+              value={sort.col}
+              direction={sort.dir}
+              onSort={(value) =>
+                toggleSort(sort, value as PackSortCol, setSort)
+              }
+            />
+            <MobileFilterSheet
+              filters={[
+                {
+                  key: "startDate",
+                  label: "Start Date",
+                  options: mobileDateFilterOptions.map((o) => o.label),
+                  value: mobileDateFilterOptions
+                    .filter((o) => o.key === startDateFilter)
+                    .map((o) => o.label),
+                  onValueChange: (value) => {
+                    const picked = mobileDateFilterOptions.find(
+                      (o) => o.label === value[value.length - 1],
+                    );
+                    setStartDateFilter(picked ? picked.key : "all");
+                    setStartDateFilterCustom("");
+                  },
+                },
+                {
+                  key: "endDate",
+                  label: "End Date",
+                  options: mobileDateFilterOptions.map((o) => o.label),
+                  value: mobileDateFilterOptions
+                    .filter((o) => o.key === endDateFilter)
+                    .map((o) => o.label),
+                  onValueChange: (value) => {
+                    const picked = mobileDateFilterOptions.find(
+                      (o) => o.label === value[value.length - 1],
+                    );
+                    setEndDateFilter(picked ? picked.key : "all");
+                    setEndDateFilterCustom("");
+                  },
+                },
+              ]}
+            />
+          </div>
+          {visiblePacks.length === 0 ? (
+            <div
+              className="px-4 py-10 text-center"
+              style={{
+                color: "var(--slds-g-color-text-weak)",
+              }}
+            >
+              <div className="flex flex-col items-center gap-2">
+                <Package className="h-8 w-8 opacity-30" />
+                <span className="slds-text-4">
+                  {filter
+                    ? `No ${isActive ? "active" : "archived"} packs match "${filter}". `
+                    : isActive
+                      ? 'No active medication packs. Click "Create New Medication Pack" to get started.'
+                      : "No archived medication packs found."}
+                  {filter && (
+                    <button
+                      onClick={() => setFilter("")}
+                      className="underline ml-1"
+                      style={{ color: "#145F33" }}
+                    >
+                      Clear filter
+                    </button>
+                  )}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <MobileCardList label="Medication Packs">
+              {visiblePacks.map((pack) => (
+                <MobileRecordCard
+                  key={pack.id}
+                  title={
+                    <button
+                      type="button"
+                      className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                      style={{
+                        color: "var(--color-link-blue)",
+                        fontSize: "inherit",
+                      }}
+                      onClick={() => {
+                        setSelectedPackId(pack.id);
+                        setIsViewPackDialogOpen(true);
+                      }}
+                    >
+                      {pack.packName}
+                    </button>
+                  }
+                  fields={[
+                    ["Pack Type", pack.packType],
+                    ["Expected Handoff Date", pack.expectedHandoffDate],
+                    ["Start Date", pack.startDate],
+                    ["End Date", pack.endDate],
+                  ]}
+                  moreFields={[
+                    ["Start Time", pack.startTime],
+                    ["End Time", pack.endTime],
+                  ]}
+                  menuLabel={`Actions for ${pack.packName}`}
+                  menu={[
+                    {
+                      label: "View",
+                      icon: <Eye className="h-4 w-4" />,
+                      onSelect: () => {
+                        setSelectedPackId(pack.id);
+                        setIsViewPackDialogOpen(true);
+                      },
+                    },
+                    {
+                      label: "Edit",
+                      icon: <Edit2 className="h-4 w-4" />,
+                      onSelect: () => openEditPack(pack),
+                    },
+                  ]}
+                />
+              ))}
+            </MobileCardList>
+          )}
+        </div>
+      ) : (
       <div
         className="overflow-x-auto rounded-b-lg"
         style={{
@@ -2972,6 +3136,7 @@ export function PackMedsView({
           </tbody>
         </table>
       </div>
+      )}
 
       {/* Row count footer */}
       {visiblePacks.length > 0 && (
@@ -4240,6 +4405,22 @@ export function PackMedsView({
                       Medications in Pack
                     </h4>
                     {sortedMeds.length > 0 ? (
+                      isMobile ? (
+                        <MobileCardList label="Medications in Pack">
+                          {sortedMeds.map((med) => (
+                            <MobileRecordCard
+                              key={med.id}
+                              title={med.drugName}
+                              badges={spBadge(med.packStatus)}
+                              fields={[
+                                ["Start", med.start],
+                                ["Stop", med.stop],
+                                ["Primary Code", med.primaryCode || "—"],
+                              ]}
+                            />
+                          ))}
+                        </MobileCardList>
+                      ) : (
                       <div
                         className="rounded overflow-hidden"
                         style={{
@@ -4360,6 +4541,7 @@ export function PackMedsView({
                           </tbody>
                         </table>
                       </div>
+                      )
                     ) : (
                       <div
                         className="rounded px-4 py-6 text-center"
@@ -4393,6 +4575,22 @@ export function PackMedsView({
                       PRN
                     </h4>
                     {setPrimaryPrnRows.length > 0 ? (
+                      isMobile ? (
+                        <MobileCardList label="PRN">
+                          {setPrimaryPrnRows.map((prn) => (
+                            <MobileRecordCard
+                              key={prn.id}
+                              title={prn.drugName}
+                              badges={spBadge(prn.packStatus)}
+                              fields={[
+                                ["Start", prn.start],
+                                ["Stop", prn.stop],
+                                ["Primary Code", prn.primaryCode || "—"],
+                              ]}
+                            />
+                          ))}
+                        </MobileCardList>
+                      ) : (
                       <div
                         className="rounded overflow-hidden"
                         style={{
@@ -4517,6 +4715,7 @@ export function PackMedsView({
                           </tbody>
                         </table>
                       </div>
+                      )
                     ) : (
                       <div
                         className="rounded px-4 py-6 text-center"
@@ -4550,6 +4749,22 @@ export function PackMedsView({
                       OTC
                     </h4>
                     {setPrimaryOtcRowsData.length > 0 ? (
+                      isMobile ? (
+                        <MobileCardList label="OTC">
+                          {setPrimaryOtcRowsData.map((otc) => (
+                            <MobileRecordCard
+                              key={otc.id}
+                              title={otc.drugName}
+                              badges={spBadge(otc.packStatus)}
+                              fields={[
+                                ["Dose", otc.dose || "—"],
+                                ["Quantity", otc.quantity || "—"],
+                                ["Primary Code", otc.primaryCode || "—"],
+                              ]}
+                            />
+                          ))}
+                        </MobileCardList>
+                      ) : (
                       <div
                         className="rounded overflow-hidden"
                         style={{
@@ -4674,6 +4889,7 @@ export function PackMedsView({
                           </tbody>
                         </table>
                       </div>
+                      )
                     ) : (
                       <div
                         className="rounded px-4 py-6 text-center"

@@ -13,10 +13,17 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
+  Eye,
   Plus,
   Search,
   X,
 } from "lucide-react"
+import { useIsMobile } from "../ui/use-mobile"
+import {
+  MobileCardList,
+  MobilePager,
+  MobileRecordCard,
+} from "../pages/CommunityCareMobileList"
 import {
   READMISSION_STATUSES,
   requestsForYouth,
@@ -80,7 +87,7 @@ export function ReadmissionViewingAsSelect({
   onChange: (role: ReadmissionRole) => void
 }) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2 max-md:flex-wrap">
       <Label htmlFor="readmissions-role" className="slds-text-3">
         Viewing as
       </Label>
@@ -139,6 +146,8 @@ export function ReadmissionRequestsTable({
 }) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  // Phones (< md): Card rows instead of the table. Desktop is unchanged.
+  const isMobile = useIsMobile()
   const read = useReadmissionRequests()
   const moduleTab = youthId === undefined
   const canEdit = canEditReadmissions(role)
@@ -320,6 +329,93 @@ export function ReadmissionRequestsTable({
               className="py-6"
             />
           </div>
+        ) : isMobile ? (
+          <>
+            <MobileCardList label="Readmissions">
+              {pageRows.map(({ request: r, name }) => (
+                <MobileRecordCard
+                  key={r.id}
+                  title={
+                    moduleTab ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate(`/constituents/${r.youthId}`, {
+                            state: {
+                              backTo: "/community-care/readmissions",
+                              backLabel: "Readmissions",
+                            },
+                          })
+                        }
+                        className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                        style={{
+                          color: "var(--color-link-blue)",
+                          fontSize: "inherit",
+                        }}
+                        title={`View profile for ${name}`}
+                      >
+                        {name || EMPTY}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setTarget({ request: r })}
+                        className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                        style={{
+                          color: "var(--color-link-blue)",
+                          fontSize: "inherit",
+                        }}
+                      >
+                        {r.submittedOn || EMPTY}
+                      </button>
+                    )
+                  }
+                  badges={
+                    <Badge
+                      variant={READMISSION_STATUS_VARIANT[r.status]}
+                      bordered
+                    >
+                      {r.status}
+                    </Badge>
+                  }
+                  fields={[
+                    ...(moduleTab
+                      ? ([["Submitted On", r.submittedOn || EMPTY]] as [
+                          string,
+                          string,
+                        ][])
+                      : []),
+                    ["Submitted By", r.submittedBy || EMPTY],
+                    ["Recommended", r.recommended || EMPTY],
+                  ]}
+                  moreFields={[
+                    ["Decided On", r.decidedOn || EMPTY],
+                    ["Decided By", r.decidedBy || EMPTY],
+                  ]}
+                  menuLabel={`readmission request for ${name || "youth"}`}
+                  menu={
+                    moduleTab
+                      ? [
+                          {
+                            label: "Open request",
+                            icon: <Eye aria-hidden="true" />,
+                            onSelect: () => setTarget({ request: r }),
+                          },
+                        ]
+                      : undefined
+                  }
+                />
+              ))}
+            </MobileCardList>
+            {totalPages > 1 && (
+              <MobilePager
+                page={safePage}
+                totalPages={totalPages}
+                onPrevious={() => setPage((p) => Math.max(1, p - 1))}
+                onNext={() => setPage((p) => Math.min(totalPages, p + 1))}
+              />
+            )}
+          </>
         ) : (
           <>
             <Table className="table-fixed" style={{ minWidth: "760px" }}>

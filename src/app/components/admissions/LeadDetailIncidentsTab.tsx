@@ -29,6 +29,8 @@ import {
   Search,
 } from "@/app/lib/lucide-icons";
 import { cn } from "../../lib/utils";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import {
@@ -1072,6 +1074,8 @@ export function LeadDetailIncidentsTab({
   setIrDialogOpen,
   setSelectedIncident,
 }: LeadDetailIncidentsTabProps) {
+  // Phones (< md): the Incidents, Legal and DCFS tables as Card rows.
+  const isMobile = useIsMobile();
   const [incidents, setIncidents] = useState<IncidentRecord[]>(
     () => [...getCreatedLeadIncidents(), ...INITIAL_INCIDENTS],
   );
@@ -1205,6 +1209,66 @@ export function LeadDetailIncidentsTab({
                 </Button>
               </div>
             </div>
+            {isMobile ? (
+              shownIncidents.length === 0 ? (
+                <p
+                  className="px-3 py-8 text-center text-[13px]"
+                  style={{
+                  color:
+                    "var(--slds-g-color-text-weak)",
+                }}
+                >
+                  {memberMode
+                    ? "No incidents recorded for this member."
+                    : "No incidents recorded"}
+                </p>
+              ) : (
+                <MobileCardList label="Incidents">
+                  {shownIncidents.map((incident) => {
+                    const youth =
+                      memberMode && incident.individuals.length
+                        ? incident.individuals.join(", ")
+                        : lead.name;
+                    return (
+                      <MobileRecordCard
+                        key={incident.id}
+                        title={youth}
+                        fields={[
+                          [
+                            "Incident Start Date & Time",
+                            <>
+                              {incident.startDate}{" "}
+                              {formatTime12h(incident.startTime)}
+                            </>,
+                          ],
+                          ["Program", incident.program || "—"],
+                        ]}
+                        menuLabel={`incident ${incident.startDate}`}
+                        menu={[
+                          {
+                            label: "View",
+                            icon: <Eye aria-hidden="true" />,
+                            onSelect: () => openIncidentDialog("view", incident),
+                          },
+                          {
+                            label: "Edit",
+                            icon: <Pencil aria-hidden="true" />,
+                            onSelect: () => openIncidentDialog("edit", incident),
+                          },
+                          {
+                            label: "Delete",
+                            icon: <Trash2 aria-hidden="true" />,
+                            onSelect: () =>
+                              setConfirmDeleteIncidentId(incident.id),
+                            destructive: true,
+                          },
+                        ]}
+                      />
+                    );
+                  })}
+                </MobileCardList>
+              )
+            ) : (
             <div className="p-4">
               <div className="overflow-x-auto">
                 <table className="w-full text-[13px] min-w-[600px]">
@@ -1361,6 +1425,7 @@ export function LeadDetailIncidentsTab({
                 </table>
               </div>
             </div>
+            )}
           </div>
 
           {/* Legal Involvement Section */}
@@ -1397,6 +1462,91 @@ export function LeadDetailIncidentsTab({
                 </Button>
               </div>
             </div>
+            {isMobile ? (
+              legalInvolvementRecords.length === 0 ? (
+                <p
+                  className="px-3 py-8 text-center"
+                  style={{
+                  color:
+                    "var(--slds-g-color-text-weak)",
+                }}
+                >
+                  Data not available
+                </p>
+              ) : (
+                <MobileCardList label="Legal Involvement">
+                  {legalInvolvementRecords.map((record: any) => {
+                    const st =
+                      record.status === "Active"
+                        ? {
+                            bg: "#e6f4ea",
+                            border: "#a8d5b8",
+                            color: "#145f33",
+                          }
+                        : record.status === "Pending"
+                          ? {
+                              bg: "#fef3c7",
+                              border: "#fcd34d",
+                              color: "#92400e",
+                            }
+                          : {
+                              bg: "#f3f2f2",
+                              border: "#c9c7c5",
+                              color: "#706e6b",
+                            };
+                    return (
+                      <MobileRecordCard
+                        key={record.id}
+                        title={formatMdy(new Date(record.date))}
+                        badges={
+                          <span
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              height: "20px",
+                              padding: "0 8px",
+                              borderRadius: "9999px",
+                              fontSize: "12px",
+                              fontWeight: 500,
+                              backgroundColor: st.bg,
+                              border: `1px solid ${st.border}`,
+                              color: st.color,
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {record.status}
+                          </span>
+                        }
+                        fields={[
+                          ["Court Type", record.courtType],
+                          ["Level of Crime", record.levelOfCrime],
+                          [
+                            "Description",
+                            record.description.length > 50
+                              ? `${record.description.substring(0, 50)}...`
+                              : record.description,
+                          ],
+                        ]}
+                        menuLabel={`legal involvement ${formatMdy(new Date(record.date))}`}
+                        menu={[
+                          {
+                            label: "Edit",
+                            icon: <Pencil aria-hidden="true" />,
+                            onSelect: () => handleEditLegalInvolvement(record),
+                          },
+                          {
+                            label: "Delete",
+                            icon: <Trash2 aria-hidden="true" />,
+                            onSelect: () => setConfirmDeleteLegalId(record.id),
+                            destructive: true,
+                          },
+                        ]}
+                      />
+                    );
+                  })}
+                </MobileCardList>
+              )
+            ) : (
             <div className="p-4">
               <div className="overflow-x-auto">
                 <table className="w-full text-[13px] min-w-[900px]">
@@ -1602,6 +1752,7 @@ export function LeadDetailIncidentsTab({
                 </table>
               </div>
             </div>
+            )}
           </div>
 
           {/* DCFS Involvement Section */}
@@ -1638,6 +1789,59 @@ export function LeadDetailIncidentsTab({
                 </Button>
               </div>
             </div>
+            {isMobile ? (
+              dcfsInvolvementRecords.length === 0 ? (
+                <p
+                  className="px-3 py-8 text-center"
+                  style={{
+                  color:
+                    "var(--slds-g-color-text-weak)",
+                }}
+                >
+                  Data not available
+                </p>
+              ) : (
+                <MobileCardList label="DCFS Involvement">
+                  {dcfsInvolvementRecords.map((record: any) => (
+                    <MobileRecordCard
+                      key={record.id}
+                      title={formatMdy(new Date(record.investigationDate))}
+                      fields={[
+                        [
+                          "Incident Summary",
+                          record.incidentSummary.length > 60
+                            ? `${record.incidentSummary.substring(0, 60)}...`
+                            : record.incidentSummary,
+                        ],
+                        ["Related Incident", record.relatedIncident || "—"],
+                        ["Resolution", record.resolution],
+                        [
+                          "Resolution Date",
+                          record.resolutionDate
+                            ? formatMdy(new Date(record.resolutionDate))
+                            : "—",
+                        ],
+                      ]}
+                      menuLabel={`DCFS involvement ${formatMdy(new Date(record.investigationDate))}`}
+                      menu={[
+                        {
+                          // Same button as the table: titled "View", Pencil icon.
+                          label: "View",
+                          icon: <Pencil aria-hidden="true" />,
+                          onSelect: () => handleViewDcfsInvolvement(record),
+                        },
+                        {
+                          label: "Delete",
+                          icon: <Trash2 aria-hidden="true" />,
+                          onSelect: () => setConfirmDeleteDcfsId(record.id),
+                          destructive: true,
+                        },
+                      ]}
+                    />
+                  ))}
+                </MobileCardList>
+              )
+            ) : (
             <div className="p-4">
               <div className="overflow-x-auto">
                 <table className="w-full text-[13px] min-w-[1000px]">
@@ -1835,6 +2039,7 @@ export function LeadDetailIncidentsTab({
                 </table>
               </div>
             </div>
+            )}
           </div>
         </div>
       )}

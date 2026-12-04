@@ -4,6 +4,12 @@ import { toast } from "sonner@2.0.3";
 import { Label } from "../ui/label";
 import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
+import { useIsMobile } from "../ui/use-mobile";
+import { DIALOG_PHONE_FULL_SCREEN } from "../ui/dialog";
+import {
+  MobileCardList,
+  MobileRecordCard,
+} from "../pages/CommunityCareMobileList";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -735,14 +741,14 @@ function ModalShell({
 }) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center"
+      className="fixed inset-0 z-50 flex items-center justify-center max-md:p-0"
       style={{ backgroundColor: "rgba(0,0,0,0.4)" }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="m-title"
     >
       <div
-        className="rounded-lg w-full max-w-2xl mx-4 flex flex-col overflow-hidden"
+        className={`rounded-lg w-full max-w-2xl mx-4 flex flex-col overflow-hidden ${DIALOG_PHONE_FULL_SCREEN} max-md:mx-0 max-md:max-h-none! max-md:border-0!`}
         style={{
           maxHeight: "90vh",
           backgroundColor:
@@ -792,12 +798,12 @@ function ModalShell({
           </button>
         </div>
         {/* Body */}
-        <div className="overflow-y-auto flex-1 px-6 py-5">
+        <div className="overflow-y-auto flex-1 px-6 py-5 max-md:px-4">
           {children}
         </div>
         {/* Footer */}
         <div
-          className="px-6 py-4 flex justify-end gap-2 flex-shrink-0"
+          className="px-6 py-4 flex justify-end gap-2 flex-shrink-0 max-md:flex-col-reverse max-md:items-stretch"
           style={{
             borderTop:
               "1px solid var(--slds-g-color-border-base-1)",
@@ -1513,6 +1519,7 @@ export interface ContactSeed {
 export function ConstituentContactView({
   seed,
 }: { seed?: ContactSeed } = {}) {
+  const isMobile = useIsMobile();
   // Preferences
   const [savedPrefs, setSavedPrefs] = useState({
     contactPref: "No Preference",
@@ -1749,7 +1756,7 @@ export function ConstituentContactView({
         {/* Addresses */}
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center justify-between gap-4 max-md:flex-wrap">
               <div>
                 <div className="flex items-center gap-2">
                   <h3
@@ -1782,7 +1789,7 @@ export function ConstituentContactView({
                   associated with this organization.
                 </p>
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="flex items-center gap-2 flex-shrink-0 max-md:flex-wrap">
                 <SecBtn
                   disabled={!selAddr}
                   title={
@@ -1822,6 +1829,62 @@ export function ConstituentContactView({
             </div>
           </CardHeader>
           <div className="overflow-x-auto">
+            {isMobile ? (
+              addresses.length === 0 ? (
+                <p
+                  className="px-6 py-10 text-center text-[13px]"
+                  style={{ color: "var(--slds-g-color-text-weak)" }}
+                >
+                  No addresses have been added.
+                </p>
+              ) : (
+                <MobileCardList label="Addresses">
+                  {addresses.map((a) => (
+                    <MobileRecordCard
+                      key={a.id}
+                      title={a.line1}
+                      badges={
+                        a.status || a.preferred ? (
+                          <>
+                            {a.status && (
+                              <StatusBadge status={a.status} />
+                            )}
+                            {a.preferred && (
+                              <PreferredBadge
+                                preferred={a.preferred}
+                              />
+                            )}
+                          </>
+                        ) : undefined
+                      }
+                      fields={[
+                        [
+                          "Select",
+                          <label className="inline-flex min-h-11 min-w-11 items-center">
+                            <input
+                              type="radio"
+                              checked={a.id === selAddrId}
+                              onChange={() => setSelAddrId(a.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              style={{ accentColor: "#145F33" }}
+                              aria-label={`Select address ${a.line1}`}
+                            />
+                          </label>,
+                        ],
+                        ["Address Type", a.type],
+                        ["City", a.city],
+                        ["State", a.state],
+                        ["Zip Code", a.zip],
+                      ]}
+                      moreFields={[
+                        ["Start Date", a.startDate || "—"],
+                        ["End Date", a.endDate || "—"],
+                      ]}
+                    />
+                  ))}
+                </MobileCardList>
+              )
+            ) : (
             <table
               className="w-full"
               style={{
@@ -1912,6 +1975,7 @@ export function ConstituentContactView({
                 )}
               </tbody>
             </table>
+            )}
           </div>
           <TableFooter
             count={addresses.length}
@@ -1922,7 +1986,7 @@ export function ConstituentContactView({
         {/* Phone Numbers */}
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center justify-between gap-4 max-md:flex-wrap">
               <div>
                 <div className="flex items-center gap-2">
                   <h3
@@ -1955,7 +2019,7 @@ export function ConstituentContactView({
                   organization.
                 </p>
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="flex items-center gap-2 flex-shrink-0 max-md:flex-wrap">
                 <SecBtn
                   disabled={!selPhone}
                   title={
@@ -1983,6 +2047,60 @@ export function ConstituentContactView({
             </div>
           </CardHeader>
           <div className="overflow-x-auto">
+            {isMobile ? (
+              phones.length === 0 ? (
+                <p
+                  className="px-6 py-10 text-center text-[13px]"
+                  style={{ color: "var(--slds-g-color-text-weak)" }}
+                >
+                  No phone numbers have been added.
+                </p>
+              ) : (
+                <MobileCardList label="Phone Numbers">
+                  {phones.map((p) => (
+                    <MobileRecordCard
+                      key={p.id}
+                      title={p.number}
+                      badges={
+                        p.status || p.preferred ? (
+                          <>
+                            {p.status && (
+                              <StatusBadge status={p.status} />
+                            )}
+                            {p.preferred && (
+                              <PreferredBadge
+                                preferred={p.preferred}
+                              />
+                            )}
+                          </>
+                        ) : undefined
+                      }
+                      fields={[
+                        [
+                          "Select",
+                          <label className="inline-flex min-h-11 min-w-11 items-center">
+                            <input
+                              type="radio"
+                              checked={p.id === selPhoneId}
+                              onChange={() => setSelPhoneId(p.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              style={{ accentColor: "#145F33" }}
+                              aria-label={`Select phone ${p.number}`}
+                            />
+                          </label>,
+                        ],
+                        ["Extension", p.extension || "—"],
+                        ["Phone Type", p.type],
+                      ]}
+                      moreFields={[
+                        ["Start Date", p.startDate || "—"],
+                        ["End Date", p.endDate || "—"],
+                      ]}
+                    />
+                  ))}
+                </MobileCardList>
+              )
+            ) : (
             <table
               className="w-full"
               style={{
@@ -2071,6 +2189,7 @@ export function ConstituentContactView({
                 )}
               </tbody>
             </table>
+            )}
           </div>
           <TableFooter
             count={phones.length}
@@ -2081,7 +2200,7 @@ export function ConstituentContactView({
         {/* Email Addresses */}
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center justify-between gap-4 max-md:flex-wrap">
               <div>
                 <div className="flex items-center gap-2">
                   <h3
@@ -2114,7 +2233,7 @@ export function ConstituentContactView({
                   organization.
                 </p>
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="flex items-center gap-2 flex-shrink-0 max-md:flex-wrap">
                 <SecBtn
                   disabled={!selEmail}
                   title={
@@ -2142,6 +2261,59 @@ export function ConstituentContactView({
             </div>
           </CardHeader>
           <div className="overflow-x-auto">
+            {isMobile ? (
+              emails.length === 0 ? (
+                <p
+                  className="px-6 py-10 text-center text-[13px]"
+                  style={{ color: "var(--slds-g-color-text-weak)" }}
+                >
+                  No email addresses have been added.
+                </p>
+              ) : (
+                <MobileCardList label="Email Addresses">
+                  {emails.map((em) => (
+                    <MobileRecordCard
+                      key={em.id}
+                      title={em.address}
+                      badges={
+                        em.status || em.preferred ? (
+                          <>
+                            {em.status && (
+                              <StatusBadge status={em.status} />
+                            )}
+                            {em.preferred && (
+                              <PreferredBadge
+                                preferred={em.preferred}
+                              />
+                            )}
+                          </>
+                        ) : undefined
+                      }
+                      fields={[
+                        [
+                          "Select",
+                          <label className="inline-flex min-h-11 min-w-11 items-center">
+                            <input
+                              type="radio"
+                              checked={em.id === selEmailId}
+                              onChange={() => setSelEmailId(em.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              style={{ accentColor: "#145F33" }}
+                              aria-label={`Select email ${em.address}`}
+                            />
+                          </label>,
+                        ],
+                        ["Email Type", em.type],
+                      ]}
+                      moreFields={[
+                        ["Start Date", em.startDate || "—"],
+                        ["End Date", em.endDate || "—"],
+                      ]}
+                    />
+                  ))}
+                </MobileCardList>
+              )
+            ) : (
             <table
               className="w-full"
               style={{
@@ -2226,6 +2398,7 @@ export function ConstituentContactView({
                 )}
               </tbody>
             </table>
+            )}
           </div>
           <TableFooter
             count={emails.length}
@@ -2236,7 +2409,7 @@ export function ConstituentContactView({
         {/* Websites */}
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center justify-between gap-4 max-md:flex-wrap">
               <div>
                 <div className="flex items-center gap-2">
                   <h3
@@ -2269,7 +2442,7 @@ export function ConstituentContactView({
                   organization.
                 </p>
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="flex items-center gap-2 flex-shrink-0 max-md:flex-wrap">
                 <SecBtn
                   disabled={!selWeb}
                   title={
@@ -2295,6 +2468,59 @@ export function ConstituentContactView({
             </div>
           </CardHeader>
           <div className="overflow-x-auto">
+            {isMobile ? (
+              websites.length === 0 ? (
+                <p
+                  className="px-6 py-10 text-center text-[13px]"
+                  style={{ color: "var(--slds-g-color-text-weak)" }}
+                >
+                  No websites have been added.
+                </p>
+              ) : (
+                <MobileCardList label="Websites">
+                  {websites.map((w) => (
+                    <MobileRecordCard
+                      key={w.id}
+                      title={w.url}
+                      badges={
+                        w.status || w.preferred ? (
+                          <>
+                            {w.status && (
+                              <StatusBadge status={w.status} />
+                            )}
+                            {w.preferred && (
+                              <PreferredBadge
+                                preferred={w.preferred}
+                              />
+                            )}
+                          </>
+                        ) : undefined
+                      }
+                      fields={[
+                        [
+                          "Select",
+                          <label className="inline-flex min-h-11 min-w-11 items-center">
+                            <input
+                              type="radio"
+                              checked={w.id === selWebId}
+                              onChange={() => setSelWebId(w.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              style={{ accentColor: "#145F33" }}
+                              aria-label={`Select website ${w.url}`}
+                            />
+                          </label>,
+                        ],
+                        ["Website Type", w.type],
+                      ]}
+                      moreFields={[
+                        ["Start Date", w.startDate || "—"],
+                        ["End Date", w.endDate || "—"],
+                      ]}
+                    />
+                  ))}
+                </MobileCardList>
+              )
+            ) : (
             <table
               className="w-full"
               style={{
@@ -2379,6 +2605,7 @@ export function ConstituentContactView({
                 )}
               </tbody>
             </table>
+            )}
           </div>
           <TableFooter
             count={websites.length}

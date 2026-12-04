@@ -4,8 +4,11 @@ import { Plus, ChevronDown, ChevronUp, Pencil, Trash2 } from "@/app/lib/lucide-i
 import { ACEsAssessmentDialog, ACEsAssessmentData } from "./ACEsAssessmentDialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../ui/dialog";
 import { formatMdy } from "../../lib/dateFormat";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard, MobileSortControl } from "../pages/CommunityCareMobileList";
 
 export function ACEsSection() {
+    const isMobile = useIsMobile();
     const [acesRecords, setAcesRecords] = useState<ACEsAssessmentData[]>([
         {
             id: 1,
@@ -149,6 +152,57 @@ export function ACEsSection() {
                 >
                     <p className="text-[13px]">No ACEs assessment records found.</p>
                 </div>
+            ) : isMobile ? (
+                <>
+                    {/* The table's sortable headers, as a Sort control. */}
+                    <div className="px-4 pt-4">
+                        <MobileSortControl
+                            options={[
+                                { value: "date", label: "Date" },
+                                { value: "examiner", label: "Examiner" },
+                            ]}
+                            value={sortColumn}
+                            direction={sortDirection}
+                            onSort={(value) => handleSort(value as 'date' | 'examiner')}
+                        />
+                    </div>
+                    <MobileCardList label="ACEs Assessments">
+                        {sortedRecords.map((record) => (
+                            <MobileRecordCard
+                                key={record.id}
+                                title={
+                                    <button
+                                        type="button"
+                                        className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                                        style={{ color: "#0176d3", fontSize: "inherit" }}
+                                        onClick={() => handleViewDetails(record)}
+                                    >
+                                        {formatDateUTC(record.date)}
+                                    </button>
+                                }
+                                fields={[
+                                    ["Test", record.test],
+                                    ["Examiner", record.examiner || '--'],
+                                    ["Total Number of ACEs", record.totalAces],
+                                ]}
+                                menu={[
+                                    {
+                                        label: "Edit",
+                                        icon: <Pencil aria-hidden="true" />,
+                                        onSelect: () => handleEdit(record),
+                                    },
+                                    {
+                                        label: "Delete",
+                                        icon: <Trash2 aria-hidden="true" />,
+                                        onSelect: () => handleDeleteClick(record.id),
+                                        destructive: true,
+                                    },
+                                ]}
+                                menuLabel={formatDateUTC(record.date)}
+                            />
+                        ))}
+                    </MobileCardList>
+                </>
             ) : (
                 <div 
                     className="overflow-hidden rounded"

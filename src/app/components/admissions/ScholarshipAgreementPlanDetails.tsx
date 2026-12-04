@@ -22,6 +22,9 @@ import {
   TableHeader,
   TableRow,
 } from "../ui/table";
+import { DIALOG_PHONE_FULL_SCREEN } from "../ui/dialog";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 
 export function ScholarshipAgreementPlanDetails({
   planForm,
@@ -33,6 +36,7 @@ export function ScholarshipAgreementPlanDetails({
   /** Community Care mode: render with Mercy Home design-system components. */
   useDesignSystem?: boolean;
 }) {
+  const isMobile = useIsMobile();
   const REL_CONDUCT_OPTIONS = [
     "Review and sign documents",
     "Provide username/password login",
@@ -193,10 +197,10 @@ export function ScholarshipAgreementPlanDetails({
       <>
         {confirmId !== null && (
           <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ backgroundColor: "rgba(0,0,0,0.4)" }}>
-            <div className="w-full max-w-sm rounded-lg shadow-xl p-6 space-y-4" style={{ backgroundColor: "var(--slds-g-color-background-base)", border: "1px solid var(--slds-g-color-border-base-1)" }}>
+            <div className="w-full max-w-sm rounded-lg shadow-xl p-6 space-y-4 max-md:max-w-[calc(100vw-2rem)]" style={{ backgroundColor: "var(--slds-g-color-background-base)", border: "1px solid var(--slds-g-color-border-base-1)" }}>
               <h3 className="text-[15px] font-semibold" style={{ color: "var(--slds-g-color-text-default)" }}>Remove Requirement</h3>
               <p className="text-[13px]" style={{ color: "var(--slds-g-color-text-weak)" }}>Are you sure you want to remove this requirement?</p>
-              <div className="flex justify-end gap-3 pt-2">
+              <div className="flex justify-end gap-3 pt-2 max-md:flex-col-reverse max-md:items-stretch">
                 <button onClick={() => setPlanForm((f: any) => ({ ...f, [confirmKey]: null }))} className="h-9 px-5 rounded-full text-[13px] font-medium" style={{ backgroundColor: "var(--slds-g-color-neutral-95)", color: "var(--slds-g-color-text-default)", border: "1px solid var(--slds-g-color-border-base-1)" }}>Cancel</button>
                 <button onClick={() => setPlanForm((f: any) => ({ ...f, [listKey]: (f[listKey] ?? []).filter((x: any) => x.id !== confirmId), [confirmKey]: null }))} className="h-9 px-5 rounded-full text-[13px] font-medium" style={{ backgroundColor: "#c23934", color: "white" }}>Remove</button>
               </div>
@@ -204,9 +208,9 @@ export function ScholarshipAgreementPlanDetails({
           </div>
         )}
         {modalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center" style={{ backgroundColor: "rgba(0,0,0,0.4)" }}>
-            <div className="w-full max-w-md rounded-lg shadow-xl p-6 space-y-4" style={{ backgroundColor: "var(--slds-g-color-background-base)", border: "1px solid var(--slds-g-color-border-base-1)", maxHeight: "80vh", overflowY: "auto" }}>
-              <h3 className="text-[15px] font-semibold" style={{ color: "var(--slds-g-color-text-default)" }}>{editingId !== null ? `Modify ${title} Requirement` : `Add ${title} Requirement`}</h3>
+          <div className="fixed inset-0 z-50 flex items-center justify-center max-md:p-0" style={{ backgroundColor: "rgba(0,0,0,0.4)" }}>
+            <div className={`w-full max-w-md rounded-lg shadow-xl p-6 space-y-4 ${DIALOG_PHONE_FULL_SCREEN} max-md:max-h-none! max-md:border-0! max-md:px-4`} style={{ backgroundColor: "var(--slds-g-color-background-base)", border: "1px solid var(--slds-g-color-border-base-1)", maxHeight: "80vh", overflowY: "auto" }}>
+              <h3 className="text-[15px] font-semibold max-md:sticky max-md:top-0 max-md:z-10 max-md:bg-background" style={{ color: "var(--slds-g-color-text-default)" }}>{editingId !== null ? `Modify ${title} Requirement` : `Add ${title} Requirement`}</h3>
               <div className="space-y-3">
                 <div className="space-y-2">
                   {fl("Select requirement(s)")}
@@ -235,7 +239,7 @@ export function ScholarshipAgreementPlanDetails({
                   <input type="text" value={customText} onChange={(e) => setPlanForm((f: any) => ({ ...f, [customKey]: e.target.value, ...(editingId !== null && e.target.value ? { [selectedKey]: [] } : {}) }))} placeholder="Enter a custom requirement…" className="h-9 w-full px-3 rounded text-[13px]" style={inputStyle} />
                 </div>
               </div>
-              <div className="flex justify-end gap-3 pt-2">
+              <div className="flex justify-end gap-3 pt-2 max-md:flex-col-reverse max-md:items-stretch max-md:sticky max-md:bottom-0 max-md:z-10 max-md:mt-auto max-md:bg-background">
                 <button onClick={() => setPlanForm((f: any) => ({ ...f, [modalKey]: false, [editIdKey]: null, [selectedKey]: [], [customKey]: "" }))} className="h-9 px-5 rounded-full text-[13px] font-medium" style={{ backgroundColor: "var(--slds-g-color-neutral-95)", color: "var(--slds-g-color-text-default)", border: "1px solid var(--slds-g-color-border-base-1)" }}>Cancel</button>
                 <button disabled={!hasValue} onClick={() => {
                   const texts: string[] = [...selectedItems];
@@ -254,6 +258,21 @@ export function ScholarshipAgreementPlanDetails({
         )}
         {items.length === 0 ? (
           <div className="py-6 text-center text-[13px] border-2 border-dashed rounded" style={{ color: "var(--slds-g-color-text-weak)", borderColor: "var(--slds-g-color-border-base-1)" }}>No requirements added.</div>
+        ) : isMobile ? (
+          <MobileCardList label={`${title} requirements`}>
+            {items.map(item => (
+              <MobileRecordCard
+                key={item.id}
+                title={<span className="font-normal" style={{ color: "var(--slds-g-color-text-default)" }}>{item.text}</span>}
+                fields={[]}
+                menuLabel={item.text}
+                menu={[
+                  { label: "Modify", icon: <Pencil aria-hidden="true" />, onSelect: () => { const isPredefined = predefined.includes(item.text); setPlanForm((f: any) => ({ ...f, [modalKey]: true, [editIdKey]: item.id, [selectedKey]: isPredefined ? [item.text] : [], [customKey]: isPredefined ? "" : item.text })); } },
+                  { label: "Remove", icon: <Trash2 aria-hidden="true" />, destructive: true, onSelect: () => setPlanForm((f: any) => ({ ...f, [confirmKey]: item.id })) },
+                ]}
+              />
+            ))}
+          </MobileCardList>
         ) : (
           <table className="w-full text-[13px]" style={{ borderCollapse: "collapse" }}>
             <thead>
@@ -287,16 +306,16 @@ export function ScholarshipAgreementPlanDetails({
 
   // Print modal (shared by legacy and design-system renders)
   const printModal = printOpen ? (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center" style={{ backgroundColor: "rgba(0,0,0,0.5)" }}>
-          <div className="w-full max-w-2xl rounded-lg shadow-2xl flex flex-col" style={{ backgroundColor: "var(--slds-g-color-background-base)", border: "1px solid var(--slds-g-color-border-base-1)", maxHeight: "90vh" }}>
-            <div className="flex items-center justify-between px-6 py-4 flex-shrink-0" style={{ borderBottom: "1px solid var(--slds-g-color-border-base-1)", backgroundColor: "var(--slds-g-color-background-alt)" }}>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center max-md:p-0" style={{ backgroundColor: "rgba(0,0,0,0.5)" }}>
+          <div className={`w-full max-w-2xl rounded-lg shadow-2xl flex flex-col ${DIALOG_PHONE_FULL_SCREEN} max-md:max-h-none! max-md:border-0!`} style={{ backgroundColor: "var(--slds-g-color-background-base)", border: "1px solid var(--slds-g-color-border-base-1)", maxHeight: "90vh" }}>
+            <div className="flex items-center justify-between px-6 py-4 flex-shrink-0 max-md:px-4 max-md:gap-2" style={{ borderBottom: "1px solid var(--slds-g-color-border-base-1)", backgroundColor: "var(--slds-g-color-background-alt)" }}>
               <h2 className="text-[15px] font-semibold" style={{ color: "var(--slds-g-color-text-default)" }}>Scholarship Agreement</h2>
               <div className="flex items-center gap-2">
                 <button onClick={() => window.print()} className="h-8 px-4 rounded-full text-[12px] font-medium" style={{ backgroundColor: "#145F33", color: "white" }}>Print</button>
                 <button onClick={() => setPlanForm((f: any) => ({ ...f, sch_printModalOpen: false }))} className="h-8 px-4 rounded-full text-[12px] font-medium" style={{ backgroundColor: "var(--slds-g-color-neutral-95)", color: "var(--slds-g-color-text-default)", border: "1px solid var(--slds-g-color-border-base-1)" }}>Close</button>
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto px-8 py-6 space-y-6 text-[13px]" style={{ color: "var(--slds-g-color-text-default)" }}>
+            <div className="flex-1 overflow-y-auto px-8 py-6 space-y-6 text-[13px] max-md:px-4" style={{ color: "var(--slds-g-color-text-default)" }}>
               <div className="text-center space-y-1 pb-4" style={{ borderBottom: "2px solid var(--slds-g-color-border-base-1)" }}>
                 <p className="text-[18px] font-bold">Mercy Home for Boys &amp; Girls</p>
                 <p className="text-[14px] font-semibold">Scholarship Agreement</p>
@@ -372,10 +391,10 @@ export function ScholarshipAgreementPlanDetails({
               <div className="space-y-5 pt-4" style={{ borderTop: "1px solid var(--slds-g-color-border-base-1)" }}>
                 <p className="font-semibold text-[12px] uppercase" style={{ color: "var(--slds-g-color-text-weak)" }}>Signatures</p>
                 {["Youth/Member", "Guardian", "Care Manager", "Director"].map(role => (
-                  <div key={role} className="flex items-end gap-6">
+                  <div key={role} className="flex items-end gap-6 max-md:gap-2">
                     <div className="flex-1" style={{ borderBottom: "1px solid var(--slds-g-color-text-default)" }} />
-                    <span className="text-[12px] w-40 flex-shrink-0" style={{ color: "var(--slds-g-color-text-weak)" }}>{role}</span>
-                    <div className="w-28" style={{ borderBottom: "1px solid var(--slds-g-color-text-default)" }} />
+                    <span className="text-[12px] w-40 flex-shrink-0 max-md:w-24" style={{ color: "var(--slds-g-color-text-weak)" }}>{role}</span>
+                    <div className="w-28 max-md:w-16" style={{ borderBottom: "1px solid var(--slds-g-color-text-default)" }} />
                     <span className="text-[12px] flex-shrink-0" style={{ color: "var(--slds-g-color-text-weak)" }}>Date</span>
                   </div>
                 ))}
@@ -505,10 +524,10 @@ export function ScholarshipAgreementPlanDetails({
         <>
           {confirmId !== null && (
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-              <div className="w-full max-w-sm rounded-lg shadow-xl p-6 space-y-4 bg-[var(--slds-g-color-background-base)] border border-[var(--slds-g-color-border-base-1)]">
+              <div className="w-full max-w-sm rounded-lg shadow-xl p-6 space-y-4 bg-[var(--slds-g-color-background-base)] border border-[var(--slds-g-color-border-base-1)] max-md:max-w-[calc(100vw-2rem)]">
                 <h3 className="slds-text-5 font-semibold text-[var(--slds-g-color-text-default)]">Remove Requirement</h3>
                 <p className="slds-text-4 text-[var(--slds-g-color-text-weak)]">Are you sure you want to remove this requirement?</p>
-                <div className="flex justify-end gap-2 pt-2">
+                <div className="flex justify-end gap-2 pt-2 max-md:flex-col-reverse max-md:items-stretch">
                   <Button size="sm" variant="outline" onClick={() => setPlanForm((f: any) => ({ ...f, [confirmKey]: null }))}>Cancel</Button>
                   <Button size="sm" variant="destructive" onClick={() => setPlanForm((f: any) => ({ ...f, [listKey]: (f[listKey] ?? []).filter((x: any) => x.id !== confirmId), [confirmKey]: null }))}>Remove</Button>
                 </div>
@@ -516,9 +535,9 @@ export function ScholarshipAgreementPlanDetails({
             </div>
           )}
           {modalOpen && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-              <div className="w-full max-w-md rounded-lg shadow-xl p-6 space-y-4 max-h-[80vh] overflow-y-auto bg-[var(--slds-g-color-background-base)] border border-[var(--slds-g-color-border-base-1)]">
-                <h3 className="slds-text-5 font-semibold text-[var(--slds-g-color-text-default)]">{editingId !== null ? `Modify ${title} Requirement` : `Add ${title} Requirement`}</h3>
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 max-md:p-0">
+              <div className={`w-full max-w-md rounded-lg shadow-xl p-6 space-y-4 max-h-[80vh] overflow-y-auto bg-[var(--slds-g-color-background-base)] border border-[var(--slds-g-color-border-base-1)] ${DIALOG_PHONE_FULL_SCREEN} max-md:px-4`}>
+                <h3 className="slds-text-5 font-semibold text-[var(--slds-g-color-text-default)] max-md:sticky max-md:top-0 max-md:z-10 max-md:bg-background">{editingId !== null ? `Modify ${title} Requirement` : `Add ${title} Requirement`}</h3>
                 <div className="space-y-3">
                   <div className="space-y-2">
                     <FieldLabel>Select requirement(s)</FieldLabel>
@@ -560,7 +579,7 @@ export function ScholarshipAgreementPlanDetails({
                     <Input id={customId} surface="base" value={customText} onChange={(e) => setPlanForm((f: any) => ({ ...f, [customKey]: e.target.value, ...(editingId !== null && e.target.value ? { [selectedKey]: [] } : {}) }))} placeholder="Enter a custom requirement…" />
                   </div>
                 </div>
-                <div className="flex justify-end gap-2 pt-2">
+                <div className="flex justify-end gap-2 pt-2 max-md:flex-col-reverse max-md:items-stretch max-md:sticky max-md:bottom-0 max-md:z-10 max-md:mt-auto max-md:bg-background">
                   <Button size="sm" variant="outline" onClick={() => setPlanForm((f: any) => ({ ...f, [modalKey]: false, [editIdKey]: null, [selectedKey]: [], [customKey]: "" }))}>Cancel</Button>
                   <Button size="sm" disabled={!hasValue} onClick={() => {
                     const texts: string[] = [...selectedItems];
@@ -579,6 +598,21 @@ export function ScholarshipAgreementPlanDetails({
           )}
           {items.length === 0 ? (
             <p className="slds-text-4 text-[var(--slds-g-color-text-weak)]">No requirements added.</p>
+          ) : isMobile ? (
+            <MobileCardList label={`${title} requirements`}>
+              {items.map(item => (
+                <MobileRecordCard
+                  key={item.id}
+                  title={<span className="font-normal">{item.text}</span>}
+                  fields={[]}
+                  menuLabel={item.text}
+                  menu={[
+                    { label: "Modify", icon: <Pencil aria-hidden="true" />, onSelect: () => { const isPredefined = predefined.includes(item.text); setPlanForm((f: any) => ({ ...f, [modalKey]: true, [editIdKey]: item.id, [selectedKey]: isPredefined ? [item.text] : [], [customKey]: isPredefined ? "" : item.text })); } },
+                    { label: "Remove", icon: <Trash2 aria-hidden="true" />, destructive: true, onSelect: () => setPlanForm((f: any) => ({ ...f, [confirmKey]: item.id })) },
+                  ]}
+                />
+              ))}
+            </MobileCardList>
           ) : (
             <Table>
               <TableHeader>

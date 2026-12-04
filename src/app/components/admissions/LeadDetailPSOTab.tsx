@@ -27,6 +27,9 @@ import { cn } from "../ui/utils";
 import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
 import { getDemoUserName } from "../../lib/demoIdentity";
+import { DIALOG_PHONE_FULL_SCREEN } from "../ui/dialog";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -467,6 +470,7 @@ function SearchableSelect({
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function LeadDetailPSOTab() {
+  const isMobile = useIsMobile();
   const [records, setRecords] = useState<EnrollmentRecord[]>(
     [],
   );
@@ -753,6 +757,80 @@ export function LeadDetailPSOTab() {
           <div className="py-4">
             <TableSkeleton />
           </div>
+        ) : records.length > 0 && isMobile ? (
+          <>
+            <MobileCardList label="Post Secondary Enrollments">
+              {records.map((row) => {
+                const badge = STATUS_BADGE[row.status];
+                return (
+                  <MobileRecordCard
+                    key={row.id}
+                    title={row.organization}
+                    badges={
+                      <span
+                        className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
+                        style={{
+                          backgroundColor: badge.bg,
+                          color: badge.color,
+                          border: `1px solid ${badge.border}`,
+                        }}
+                      >
+                        {row.status}
+                      </span>
+                    }
+                    fields={[
+                      ["PSO Program Name", row.programName],
+                      ["Start Date", formatDisplayDate(row.startDate)],
+                      ["End Date", formatDisplayDate(row.endDate)],
+                    ]}
+                    moreFields={[
+                      ["Last Modified By", row.lastModifiedBy],
+                      ["Last Modified Date", formatDisplayDate(row.lastModifiedDate)],
+                    ]}
+                    menuLabel={row.organization}
+                    menu={[
+                      {
+                        label: "View",
+                        icon: <Eye aria-hidden="true" />,
+                        onSelect: () => {
+                          setSelectedId(row.id);
+                          openView();
+                        },
+                      },
+                      {
+                        label: "Edit",
+                        icon: <Pencil aria-hidden="true" />,
+                        onSelect: () => {
+                          setSelectedId(row.id);
+                          setTimeout(openEdit, 0);
+                        },
+                      },
+                      {
+                        label: "Delete",
+                        icon: <Trash2 aria-hidden="true" />,
+                        destructive: true,
+                        onSelect: () => {
+                          setSelectedId(row.id);
+                          setDeleteConfirmOpen(true);
+                        },
+                      },
+                    ]}
+                  />
+                );
+              })}
+            </MobileCardList>
+            <div
+              className="px-4 py-2 text-[12px]"
+              style={{
+                borderTop:
+                  "1px solid var(--slds-g-color-border-base-1)",
+                color: "var(--slds-g-color-text-weak)",
+              }}
+            >
+              {records.length} record
+              {records.length !== 1 ? "s" : ""}
+            </div>
+          </>
         ) : records.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
@@ -972,7 +1050,7 @@ export function LeadDetailPSOTab() {
       {/* ── Create / Edit / View Modal ─────────────────────────────────────── */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center px-4"
+          className="fixed inset-0 z-40 flex items-center justify-center px-4 max-md:p-0 max-md:z-[60]"
           style={{ backgroundColor: "rgba(0,0,0,0.45)" }}
           onClick={(e) => {
             if (e.target === e.currentTarget)
@@ -980,7 +1058,7 @@ export function LeadDetailPSOTab() {
           }}
         >
           <div
-            className="w-full flex flex-col shadow-2xl rounded-xl overflow-hidden"
+            className={`w-full flex flex-col shadow-2xl rounded-xl overflow-hidden ${DIALOG_PHONE_FULL_SCREEN} max-md:max-w-none! max-md:w-full! max-md:max-h-none! max-md:border-0!`}
             style={{
               maxWidth: 800,
               maxHeight: "90vh",
@@ -1046,7 +1124,7 @@ export function LeadDetailPSOTab() {
             </div>
 
             {/* Modal Body — scrollable */}
-            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 max-md:px-4">
               {/* ── Section: Enrollment Information ── */}
               <div>
                 <h3
@@ -1279,7 +1357,33 @@ disabled={isViewMode}
                     </p>
                   </div>
 
-                  {programComponents.length > 0 ? (
+                  {programComponents.length > 0 && isMobile ? (
+                    <MobileCardList label="Program Components">
+                      {programComponents.map((comp, i) => {
+                        const badge =
+                          COMPONENT_STATUS_BADGE[comp.status];
+                        return (
+                          <MobileRecordCard
+                            key={i}
+                            title={comp.component}
+                            badges={
+                              <span
+                                className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                                style={{
+                                  backgroundColor: badge.bg,
+                                  color: badge.color,
+                                  border: `1px solid ${badge.border}`,
+                                }}
+                              >
+                                {comp.status}
+                              </span>
+                            }
+                            fields={[["Form", comp.form]]}
+                          />
+                        );
+                      })}
+                    </MobileCardList>
+                  ) : programComponents.length > 0 ? (
                     <table className="w-full text-[13px]">
                       <thead>
                         <tr
@@ -1372,7 +1476,7 @@ disabled={isViewMode}
 
             {/* Modal Footer */}
             <div
-              className="px-6 py-4 flex items-center justify-end gap-2 flex-shrink-0"
+              className="px-6 py-4 flex items-center justify-end gap-2 flex-shrink-0 max-md:flex-col-reverse max-md:items-stretch max-md:px-4"
               style={{
                 borderTop:
                   "1px solid var(--slds-g-color-border-base-1)",
@@ -1448,11 +1552,11 @@ disabled={isViewMode}
       {/* ── Delete Confirmation ────────────────────────────────────────────── */}
       {deleteConfirmOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center px-4"
+          className="fixed inset-0 z-50 flex items-center justify-center px-4 max-md:z-[70]"
           style={{ backgroundColor: "rgba(0,0,0,0.45)" }}
         >
           <div
-            className="w-full max-w-sm rounded-xl shadow-2xl overflow-hidden"
+            className="w-full max-w-sm rounded-xl shadow-2xl overflow-hidden max-md:max-w-[calc(100vw-2rem)]"
             style={{
               backgroundColor:
                 "var(--slds-g-color-background-base)",
@@ -1489,7 +1593,7 @@ disabled={isViewMode}
               </p>
             </div>
             <div
-              className="px-6 py-4 flex items-center justify-end gap-2"
+              className="px-6 py-4 flex items-center justify-end gap-2 max-md:flex-col-reverse max-md:items-stretch"
               style={{
                 borderTop:
                   "1px solid var(--slds-g-color-border-base-1)",

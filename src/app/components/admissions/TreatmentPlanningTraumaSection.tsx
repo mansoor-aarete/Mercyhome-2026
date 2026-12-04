@@ -16,6 +16,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { ChevronRight, Plus, User, Users, Building2, Phone, Mail, CheckSquare, Upload, AlertTriangle, Clock, MapPin, CheckCircle, Pencil, Trash2, ChevronDown, FileText, ChevronUp, Check, X, ChevronLeft, Search, Filter, Calendar, Package, Tag, ClipboardList, ChevronsUpDown, Download, Eye, File, MoreVertical, Edit2 } from "@/app/lib/lucide-icons";
 import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
+import { DIALOG_PHONE_FULL_SCREEN } from "../ui/dialog";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 
 interface TreatmentPlanningTraumaSectionProps {
   activeSubSection: any;
@@ -77,6 +80,7 @@ interface TreatmentPlanningTraumaSectionProps {
 }
 
 export function TreatmentPlanningTraumaSection({ activeSubSection, commentsModalOpen, editCopingSkillData, editTraumaData, editingCopingSkillCommentId, editingTraumaId, expandedTraumaId, handleAddCopingSkillComment, handleAddDevStage, handleAddImpact, handleAddReporter, handleAddTrauma, handleAddTraumaCommentToRecord, handleCancelEditCopingSkill, handleCancelEditCopingSkillComment, handleCancelEditTrauma, handleDeleteCopingSkillComment, handleDeleteDevStage, handleDeleteImpact, handleDeleteReporter, handleDeleteTrauma, handleDeleteTraumaComment, handleEditCopingSkillComment, handleEditTrauma, handleSaveTrauma, handleUpdateCopingSkill, handleUpdateCopingSkillComment, newCopingSkillComment, newDevStage, newImpact, newReporter, newTrauma, newTraumaCommentData, setCommentsModalOpen, setEditCopingSkillData, setEditTraumaData, setExpandedTraumaId, setNewCopingSkillComment, setNewDevStage, setNewImpact, setNewReporter, setNewTrauma, setNewTraumaCommentData, setShowAddDevStage, setShowAddImpact, setShowAddReporter, setShowAddTrauma, setShowAddTraumaComment, showAddDevStage, showAddImpact, showAddReporter, showAddTrauma, showAddTraumaComment, showEditCopingSkillModal, traumaHistory, hiddenTabs }: TreatmentPlanningTraumaSectionProps) {
+  const isMobile = useIsMobile();
   return (
     <>
                     {activeSubSection === "traumaHistory" && !hiddenTabs.includes("traumaHistory") && (
@@ -99,12 +103,12 @@ export function TreatmentPlanningTraumaSection({ activeSubSection, commentsModal
                             {/* Add Trauma Modal - COMPLETELY REDESIGNED */}
                             {showAddTrauma && (
                                 <div
-                                    className="fixed inset-0 flex items-center justify-center z-50"
+                                    className="fixed inset-0 flex items-center justify-center z-50 max-md:p-0"
                                     style={{ backgroundColor: "rgba(0, 0, 0, 0.5)" }}
                                     onClick={() => setShowAddTrauma(false)}
                                 >
                                     <div
-                                        className="rounded-lg max-w-6xl w-full mx-4"
+                                        className={`rounded-lg max-w-6xl w-full mx-4 max-md:mx-0 ${DIALOG_PHONE_FULL_SCREEN} max-md:max-h-none! max-md:border-0!`}
                                         style={{
                                             backgroundColor: "#FFFFFF",
                                             border: "1px solid var(--slds-g-color-border-base-1)",
@@ -384,7 +388,7 @@ value={isoToMdy(newTrauma.lastItpInclusion)}
 
                                         {/* Modal Footer */}
                                         <div
-                                            className="px-6 py-4 flex justify-end gap-2 sticky bottom-0 bg-white"
+                                            className="px-6 py-4 flex justify-end gap-2 sticky bottom-0 bg-white max-md:flex-col-reverse max-md:items-stretch max-md:mt-auto max-md:z-10 max-md:px-4"
                                             style={{ borderTop: "1px solid var(--slds-g-color-border-base-1)" }}
                                         >
                                             <Button
@@ -423,6 +427,83 @@ value={isoToMdy(newTrauma.lastItpInclusion)}
                                 border: '1px solid var(--slds-g-color-border-base-1)'
                               }}
                             >
+                                {isMobile ? (
+                                <MobileCardList label="Trauma History">
+                                    {traumaHistory.map((trauma: any) => (
+                                        <MobileRecordCard
+                                            key={trauma.id}
+                                            title={trauma.dateReported}
+                                            fields={[
+                                                ["Subject", trauma.subject],
+                                                ["Trauma Type", trauma.traumaType],
+                                                ["DCFS Required", trauma.dcfsHotlineRequired === "Yes" ? (
+                                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium" style={{ backgroundColor: '#fef7e0', color: '#8a6116' }}>
+                                                        Yes
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-[#080707]">No</span>
+                                                )],
+                                            ]}
+                                            moreFields={[
+                                                ["Age First", trauma.ageOfFirstOccurrence === "Known Age" && trauma.knownAgeFirst
+                                                    ? `${trauma.knownAgeFirst} years`
+                                                    : trauma.ageOfFirstOccurrence],
+                                                ["Ongoing", trauma.ongoing],
+                                                ["Comments", trauma.comments?.length || 0],
+                                                ["Description", trauma.description],
+                                                ["Last ITP Inclusion", trauma.lastItpInclusion || 'N/A'],
+                                                ...(trauma.ongoing === "Yes" && trauma.ageOfLastOccurrence
+                                                    ? ([["Age at Last Occurrence", trauma.ageOfLastOccurrence === "Known Age" && trauma.knownAgeLast
+                                                        ? `${trauma.knownAgeLast} years`
+                                                        : trauma.ageOfLastOccurrence]] as [string, React.ReactNode][])
+                                                    : []),
+                                                ...(trauma.comment
+                                                    ? ([["Comment", trauma.comment]] as [string, React.ReactNode][])
+                                                    : []),
+                                                ...(trauma.developmentStagesImpacted && trauma.developmentStagesImpacted.length > 0
+                                                    ? ([["Development Stages Impacted", (
+                                                        <div className="flex flex-wrap gap-2">
+                                                            {trauma.developmentStagesImpacted.map((stage: any) => (
+                                                                <span key={stage.id} className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium" style={{ backgroundColor: '#e8f4f8', color: '#014486' }}>
+                                                                    {stage.stage}
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    )]] as [string, React.ReactNode][])
+                                                    : []),
+                                                ...(trauma.impactOnYouth && trauma.impactOnYouth.length > 0
+                                                    ? ([["Impact on Youth", (
+                                                        <div className="space-y-2">
+                                                            {trauma.impactOnYouth.map((impact: any) => (
+                                                                <div key={impact.id} className="text-[12px]">
+                                                                    <span className="font-semibold text-[#706e6b]">{impact.date}:</span>{" "}
+                                                                    <span className="text-[#080707]">{impact.description}</span>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    )]] as [string, React.ReactNode][])
+                                                    : []),
+                                                ...(trauma.reportedBy && trauma.reportedBy.length > 0
+                                                    ? ([["Reported By", (
+                                                        <div className="space-y-1.5">
+                                                            {trauma.reportedBy.map((reporter: any) => (
+                                                                <div key={reporter.id} className="text-[12px] text-[#080707]">
+                                                                    <span className="font-semibold">{reporter.name}</span> - {reporter.relationship}
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    )]] as [string, React.ReactNode][])
+                                                    : []),
+                                            ]}
+                                            menuLabel={`${trauma.traumaType || "trauma"} ${trauma.dateReported || ""}`.trim()}
+                                            menu={[
+                                                { label: "Edit", icon: <Edit2 aria-hidden="true" />, onSelect: () => handleEditTrauma(trauma.id) },
+                                                { label: "Delete", icon: <Trash2 aria-hidden="true" />, destructive: true, onSelect: () => handleDeleteTrauma(trauma.id) },
+                                            ]}
+                                        />
+                                    ))}
+                                </MobileCardList>
+                                ) : (
                                 <div className="overflow-x-auto">
                                     <table className="w-full text-[13px]">
                                         <thead>
@@ -617,16 +698,17 @@ value={isoToMdy(newTrauma.lastItpInclusion)}
                                         </tbody>
                                     </table>
                                 </div>
+                                )}
                             </div>
                             {/* Edit Trauma Modal */}
                             {editingTraumaId !== null && (
                                 <div
-                                    className="fixed inset-0 flex items-center justify-center z-50"
+                                    className="fixed inset-0 flex items-center justify-center z-50 max-md:p-0"
                                     style={{ backgroundColor: "rgba(0, 0, 0, 0.5)" }}
                                     onClick={handleCancelEditTrauma}
                                 >
                                     <div
-                                        className="rounded-lg max-w-7xl w-full mx-4"
+                                        className={`rounded-lg max-w-7xl w-full mx-4 max-md:mx-0 ${DIALOG_PHONE_FULL_SCREEN} max-md:max-h-none! max-md:border-0!`}
                                         style={{
                                             backgroundColor: "#FFFFFF",
                                             border: "1px solid var(--slds-g-color-border-base-1)",
@@ -1045,7 +1127,21 @@ value={isoToMdy(newImpact.date)}
                                                     )}
                                                     
                                                     <div className="rounded border" style={{ borderColor: 'var(--slds-g-color-border-base-1)' }}>
-                                                        {editTraumaData.impactOnYouth.length > 0 ? (
+                                                        {editTraumaData.impactOnYouth.length > 0 && isMobile ? (
+                                                            <MobileCardList label="Impact on Youth">
+                                                                {editTraumaData.impactOnYouth.map((impact: any) => (
+                                                                    <MobileRecordCard
+                                                                        key={impact.id}
+                                                                        title={impact.date}
+                                                                        fields={[["Description", impact.description]]}
+                                                                        menuLabel={impact.date}
+                                                                        menu={[
+                                                                            { label: "Delete", icon: <Trash2 aria-hidden="true" />, destructive: true, onSelect: () => handleDeleteImpact(impact.id) },
+                                                                        ]}
+                                                                    />
+                                                                ))}
+                                                            </MobileCardList>
+                                                        ) : editTraumaData.impactOnYouth.length > 0 ? (
                                                             <table className="w-full text-[13px]">
                                                                 <thead>
                                                                     <tr style={{ backgroundColor: 'var(--slds-g-color-background-alt)' }}>
@@ -1160,7 +1256,21 @@ value={isoToMdy(newImpact.date)}
                                                     )}
                                                     
                                                     <div className="rounded border" style={{ borderColor: 'var(--slds-g-color-border-base-1)' }}>
-                                                        {editTraumaData.reportedBy.length > 0 ? (
+                                                        {editTraumaData.reportedBy.length > 0 && isMobile ? (
+                                                            <MobileCardList label="Reported By">
+                                                                {editTraumaData.reportedBy.map((reporter: any) => (
+                                                                    <MobileRecordCard
+                                                                        key={reporter.id}
+                                                                        title={reporter.name}
+                                                                        fields={[["Relationship to Youth", reporter.relationship]]}
+                                                                        menuLabel={reporter.name}
+                                                                        menu={[
+                                                                            { label: "Delete", icon: <Trash2 aria-hidden="true" />, destructive: true, onSelect: () => handleDeleteReporter(reporter.id) },
+                                                                        ]}
+                                                                    />
+                                                                ))}
+                                                            </MobileCardList>
+                                                        ) : editTraumaData.reportedBy.length > 0 ? (
                                                             <table className="w-full text-[13px]">
                                                                 <thead>
                                                                     <tr style={{ backgroundColor: 'var(--slds-g-color-background-alt)' }}>
@@ -1350,7 +1460,7 @@ value={isoToMdy(newTraumaCommentData.date)}
 
                                         {/* Modal Footer */}
                                         <div
-                                            className="px-6 py-4 flex justify-end gap-2 sticky bottom-0 bg-white"
+                                            className="px-6 py-4 flex justify-end gap-2 sticky bottom-0 bg-white max-md:flex-col-reverse max-md:items-stretch max-md:mt-auto max-md:z-10 max-md:px-4"
                                             style={{ borderTop: "1px solid var(--slds-g-color-border-base-1)" }}
                                         >
                                             <Button
@@ -1387,12 +1497,12 @@ value={isoToMdy(newTraumaCommentData.date)}
         {/* Edit Coping Skill Modal */}
         {showEditCopingSkillModal && (
             <div
-                className="fixed inset-0 flex items-center justify-center z-50"
+                className="fixed inset-0 flex items-center justify-center z-50 max-md:p-0"
                 style={{ backgroundColor: "rgba(0, 0, 0, 0.5)" }}
                 onClick={handleCancelEditCopingSkill}
             >
                 <div
-                    className="rounded-lg max-w-4xl w-full mx-4"
+                    className={`rounded-lg max-w-4xl w-full mx-4 max-md:mx-0 ${DIALOG_PHONE_FULL_SCREEN} max-md:max-h-none! max-md:border-0!`}
                     style={{
                         backgroundColor: "#FFFFFF",
                         border: "1px solid var(--slds-g-color-border-base-1)",
@@ -1639,7 +1749,7 @@ value={isoToMdy(newCopingSkillComment.date)}
 
                     {/* Modal Footer */}
                     <div
-                        className="px-6 py-4 flex justify-end gap-2 sticky bottom-0 bg-white"
+                        className="px-6 py-4 flex justify-end gap-2 sticky bottom-0 bg-white max-md:flex-col-reverse max-md:items-stretch max-md:mt-auto max-md:z-10 max-md:px-4"
                         style={{ borderTop: "1px solid var(--slds-g-color-border-base-1)" }}
                     >
                         <Button

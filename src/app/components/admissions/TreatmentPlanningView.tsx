@@ -1,4 +1,6 @@
-import React, { useEffect, useState } from "react"
+import React, { useEffect, useRef, useState } from "react"
+import { useIsMobile } from "../ui/use-mobile"
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList"
 import {
   getCommunityCarePlans,
   setCommunityCarePlans,
@@ -111,6 +113,19 @@ export function TreatmentPlanningView({
         ? "transitionSummary"
         : initialSubSection,
     )
+  // Phones (< md) only: tables below render as Card rows; desktop unchanged.
+  const isMobile = useIsMobile()
+  // Phones only: keep the active sub-tab in view (same as ui/tabs TabsList).
+  const subTabStripRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const strip = subTabStripRef.current
+    if (!strip || !window.matchMedia("(max-width: 767px)").matches) return
+    const active = strip.querySelector<HTMLElement>("[data-active]")
+    if (!active || strip.scrollWidth <= strip.clientWidth) return
+    const l = strip.getBoundingClientRect()
+    const a = active.getBoundingClientRect()
+    strip.scrollLeft += a.left - l.left - (l.width - a.width) / 2
+  }, [activeSubSection])
 
   // PTP state - Positive Transition Plan
   const [treatmentModalities, setTreatmentModalities] = useState([
@@ -2850,7 +2865,8 @@ export function TreatmentPlanningView({
           {!supplementalOnly && (
             <div
               data-leave-guard
-              className="app-scroll-strip items-center gap-6 px-6"
+              ref={subTabStripRef}
+              className="app-scroll-strip items-center gap-6 px-6 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden"
               style={{
                 boxShadow: "inset 0 -1px 0 0 var(--slds-g-color-border-base-1)",
                 backgroundColor: "var(--slds-g-color-background-base)",
@@ -2858,7 +2874,8 @@ export function TreatmentPlanningView({
             >
               <button
                 onClick={() => setActiveSubSection("ptp")}
-                className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+                data-active={activeSubSection === "ptp" || undefined}
+                className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                   activeSubSection === "ptp"
                     ? "text-[#145F33]"
                     : "text-[#706e6b] hover:text-[#080707]"
@@ -2875,7 +2892,8 @@ export function TreatmentPlanningView({
               </button>
               <button
                 onClick={() => setActiveSubSection("goals")}
-                className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+                data-active={activeSubSection === "goals" || undefined}
+                className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                   activeSubSection === "goals"
                     ? "text-[#145F33]"
                     : "text-[#706e6b] hover:text-[#080707]"
@@ -2892,7 +2910,8 @@ export function TreatmentPlanningView({
               </button>
               <button
                 onClick={() => setActiveSubSection("strengths")}
-                className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+                data-active={activeSubSection === "strengths" || undefined}
+                className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                   activeSubSection === "strengths"
                     ? "text-[#145F33]"
                     : "text-[#706e6b] hover:text-[#080707]"
@@ -2909,7 +2928,8 @@ export function TreatmentPlanningView({
               </button>
               <button
                 onClick={() => setActiveSubSection("copingSkills")}
-                className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+                data-active={activeSubSection === "copingSkills" || undefined}
+                className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                   activeSubSection === "copingSkills"
                     ? "text-[#145F33]"
                     : "text-[#706e6b] hover:text-[#080707]"
@@ -2926,7 +2946,8 @@ export function TreatmentPlanningView({
               </button>
               <button
                 onClick={() => setActiveSubSection("triggers")}
-                className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+                data-active={activeSubSection === "triggers" || undefined}
+                className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                   activeSubSection === "triggers"
                     ? "text-[#145F33]"
                     : "text-[#706e6b] hover:text-[#080707]"
@@ -2944,7 +2965,8 @@ export function TreatmentPlanningView({
               {!hiddenTabs.includes("supplementalPlans") && (
                 <button
                   onClick={() => setActiveSubSection("supplementalPlans")}
-                  className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+                  data-active={activeSubSection === "supplementalPlans" || undefined}
+                  className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                     activeSubSection === "supplementalPlans"
                       ? "text-[#145F33]"
                       : "text-[#706e6b] hover:text-[#080707]"
@@ -2961,7 +2983,8 @@ export function TreatmentPlanningView({
               {!hiddenTabs.includes("traumaHistory") && (
                 <button
                   onClick={() => setActiveSubSection("traumaHistory")}
-                  className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+                  data-active={activeSubSection === "traumaHistory" || undefined}
+                  className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                     activeSubSection === "traumaHistory"
                       ? "text-[#145F33]"
                       : "text-[#706e6b] hover:text-[#080707]"
@@ -2979,7 +3002,8 @@ export function TreatmentPlanningView({
                 <button
                   data-leave-guard-ignore
                   onClick={() => setActiveSubSection("transitionSummary")}
-                  className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+                  data-active={activeSubSection === "transitionSummary" || undefined}
+                  className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                     activeSubSection === "transitionSummary"
                       ? "text-[#145F33]"
                       : "text-[#706e6b] hover:text-[#080707]"
@@ -3012,7 +3036,7 @@ export function TreatmentPlanningView({
             {/* PTP Tab Content */}
             {activeSubSection === "ptp" && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between max-md:flex-wrap max-md:gap-2">
                   <h3 className="text-[13px] font-semibold text-[#080707]">
                     Positive Transition Plan
                   </h3>
@@ -3038,6 +3062,71 @@ export function TreatmentPlanningView({
                     border: "1px solid var(--slds-g-color-border-base-1)",
                   }}
                 >
+                  {isMobile ? (
+                    ptpUnavailableReason || ptpRows.length === 0 ? (
+                      <p
+                        className="px-3 py-6 text-center text-[13px] text-[#706e6b]"
+                        role={ptpUnavailableReason ? "alert" : undefined}
+                      >
+                        {ptpUnavailableReason ||
+                          "No PTP statements have been added for this youth."}
+                      </p>
+                    ) : (
+                      <MobileCardList label="Positive Transition Plan">
+                        {ptpRows.map((modality) => (
+                          <MobileRecordCard
+                            key={modality.id}
+                            title={modality.statement}
+                            badges={
+                              <Badge
+                                className={`rounded-sm ${
+                                  modality.status === "Completed"
+                                    ? "bg-green-50 text-green-700 border-green-200"
+                                    : modality.status === "In Progress"
+                                      ? "bg-blue-50 text-blue-700 border-blue-200"
+                                      : modality.status === "Paused"
+                                        ? "bg-yellow-50 text-yellow-700 border-yellow-200"
+                                        : modality.status === "Cancelled"
+                                          ? "bg-red-50 text-red-700 border-red-200"
+                                          : "bg-gray-50 text-gray-700 border-gray-200"
+                                }`}
+                              >
+                                {modality.status}
+                              </Badge>
+                            }
+                            fields={[
+                              [
+                                "Outcome Domain(s)",
+                                Array.isArray(modality.outcomeDomains)
+                                  ? modality.outcomeDomains.join(", ")
+                                  : modality.outcomeDomains,
+                              ],
+                              ["Start Date", modality.startDate],
+                              ["End Date", modality.endDate || "—"],
+                              ["Goals Completed", modality.goalsCompleted || "—"],
+                            ]}
+                            moreFields={[
+                              ["Comment Count", modality.comments?.length || 0],
+                            ]}
+                            menu={[
+                              {
+                                label: "Edit",
+                                icon: <Pencil aria-hidden="true" />,
+                                onSelect: () => handleEditModality(modality),
+                              },
+                              {
+                                label: "Delete",
+                                icon: <Trash2 aria-hidden="true" />,
+                                onSelect: () => handleDeleteModality(modality.id),
+                                destructive: true,
+                              },
+                            ]}
+                            menuLabel={modality.statement}
+                          />
+                        ))}
+                      </MobileCardList>
+                    )
+                  ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-[13px]">
                       <thead>
@@ -3214,6 +3303,7 @@ export function TreatmentPlanningView({
                       </tbody>
                     </table>
                   </div>
+                  )}
                 </div>
 
                 {/* Add/Edit PTP Statement Modal */}
@@ -3726,6 +3816,41 @@ export function TreatmentPlanningView({
                     border: "1px solid var(--slds-g-color-border-base-1)",
                   }}
                 >
+                  {isMobile ? (
+                    <MobileCardList label="Client Strengths">
+                      {strengths.map((strength) => (
+                        <MobileRecordCard
+                          key={strength.id}
+                          title={strength.strength}
+                          fields={[
+                            ["Subject", strength.subject],
+                            ["Date Reported", strength.dateReported],
+                            ["Last ITP Inclusion", strength.lastITPInclusion],
+                            ["Description", strength.description],
+                          ]}
+                          moreFields={[
+                            ["Reported By", strength.reportedBy],
+                            ["Created By", strength.createdBy],
+                            ["Comment Count", strength.comments?.length || 0],
+                          ]}
+                          menu={[
+                            {
+                              label: "Edit",
+                              icon: <Pencil aria-hidden="true" />,
+                              onSelect: () => handleEditStrength(strength),
+                            },
+                            {
+                              label: "Delete",
+                              icon: <Trash2 aria-hidden="true" />,
+                              onSelect: () => handleDeleteStrength(strength.id),
+                              destructive: true,
+                            },
+                          ]}
+                          menuLabel={strength.strength}
+                        />
+                      ))}
+                    </MobileCardList>
+                  ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-[13px]">
                       <thead>
@@ -3894,6 +4019,7 @@ export function TreatmentPlanningView({
                       </tbody>
                     </table>
                   </div>
+                  )}
                 </div>
 
                 {/* Edit Strength Modal */}
@@ -4322,6 +4448,40 @@ export function TreatmentPlanningView({
                     border: "1px solid var(--slds-g-color-border-base-1)",
                   }}
                 >
+                  {isMobile ? (
+                    <MobileCardList label="Coping Skills">
+                      {copingSkills.map((skill) => (
+                        <MobileRecordCard
+                          key={skill.id}
+                          title={skill.copingSkill}
+                          fields={[
+                            ["Date Reported", skill.dateReported],
+                            ["Last ITP Inclusion", skill.lastITPInclusion],
+                            ["Description", skill.description],
+                            ["Effective When", skill.effectiveWhen],
+                          ]}
+                          moreFields={[
+                            ["Reported By", skill.reportedBy],
+                            ["Created By", skill.createdBy],
+                          ]}
+                          menu={[
+                            {
+                              label: "Edit",
+                              icon: <Pencil aria-hidden="true" />,
+                              onSelect: () => handleEditCopingSkill(skill),
+                            },
+                            {
+                              label: "Delete",
+                              icon: <Trash2 aria-hidden="true" />,
+                              onSelect: () => handleDeleteCopingSkill(skill.id),
+                              destructive: true,
+                            },
+                          ]}
+                          menuLabel={skill.copingSkill}
+                        />
+                      ))}
+                    </MobileCardList>
+                  ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-[13px]">
                       <thead>
@@ -4464,6 +4624,7 @@ export function TreatmentPlanningView({
                       </tbody>
                     </table>
                   </div>
+                  )}
                 </div>
               </div>
             )}
@@ -4502,6 +4663,47 @@ export function TreatmentPlanningView({
                     border: "1px solid var(--slds-g-color-border-base-1)",
                   }}
                 >
+                  {isMobile ? (
+                    <MobileCardList label="Identified Triggers">
+                      {triggers.map((trigger) => (
+                        <MobileRecordCard
+                          key={trigger.id}
+                          title={trigger.trigger}
+                          fields={[
+                            ["Date Reported", trigger.dateReported],
+                            ["Last ITP Inclusion", trigger.lastITPInclusion],
+                            ["Description", trigger.description],
+                            [
+                              "Related Coping Skills",
+                              Array.isArray(trigger.relatedCopingSkills)
+                                ? trigger.relatedCopingSkills.join(", ")
+                                : trigger.relatedCopingSkills,
+                            ],
+                          ]}
+                          moreFields={[
+                            ["End Date", trigger.endDate || "—"],
+                            ["Reported By", trigger.reportedBy],
+                            ["Created By", trigger.createdBy],
+                            ["Comment Count", trigger.comments?.length || 0],
+                          ]}
+                          menu={[
+                            {
+                              label: "Edit",
+                              icon: <Pencil aria-hidden="true" />,
+                              onSelect: () => handleEditTrigger(trigger),
+                            },
+                            {
+                              label: "Delete",
+                              icon: <Trash2 aria-hidden="true" />,
+                              onSelect: () => handleDeleteTrigger(trigger.id),
+                              destructive: true,
+                            },
+                          ]}
+                          menuLabel={trigger.trigger}
+                        />
+                      ))}
+                    </MobileCardList>
+                  ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-[13px]">
                       <thead>
@@ -4684,6 +4886,7 @@ export function TreatmentPlanningView({
                       </tbody>
                     </table>
                   </div>
+                  )}
                 </div>
 
                 {/* Edit Trigger Modal */}

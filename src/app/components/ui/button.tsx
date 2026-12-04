@@ -50,18 +50,21 @@ const buttonVariants = cva(
         "link-info":
           "text-[var(--color-link-blue)] underline-offset-4 hover:underline",
       },
+      // Phones (< md) only: every tier is at least 44px tall (icon buttons
+      // 44 x 44) so each one is a full tap target. min-* never shrinks a
+      // control and tablet/desktop sizes are untouched.
       size: {
-        default: "h-9 px-4 py-2 has-[>svg]:px-3",
-        sm: "h-8 rounded-full gap-1.5 px-3 has-[>svg]:px-2.5",
-        lg: "h-10 rounded-full px-6 has-[>svg]:px-4",
-        icon: "size-9 rounded-full",
+        default: "h-9 px-4 py-2 has-[>svg]:px-3 max-md:min-h-11",
+        sm: "h-8 rounded-full gap-1.5 px-3 has-[>svg]:px-2.5 max-md:min-h-11",
+        lg: "h-10 rounded-full px-6 has-[>svg]:px-4 max-md:min-h-11",
+        icon: "size-9 rounded-full max-md:min-h-11 max-md:min-w-11",
         // ── Additive only, same reasoning as above: existing sm/lg/icon
         // keep their exact current pixel values (32/40/36px). These are
         // new 28px/44px tiers matching this app's other 3-tier controls
         // (e.g. Select's Small=28/Medium=36).
-        xs: "h-7 rounded-full gap-1.5 px-3 has-[>svg]:px-2.5 text-xs",
+        xs: "h-7 rounded-full gap-1.5 px-3 has-[>svg]:px-2.5 text-xs max-md:min-h-11",
         xl: "h-11 rounded-full gap-2 px-5 has-[>svg]:px-4",
-        "icon-xs": "size-7 rounded-full",
+        "icon-xs": "size-7 rounded-full max-md:min-h-11 max-md:min-w-11",
         "icon-xl": "size-11 rounded-full",
         // Additive: a text-sized button that sits inline in running text or
         // a table cell or header (name links, sort buttons) -- no fixed height or

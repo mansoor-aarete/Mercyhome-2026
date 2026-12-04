@@ -162,6 +162,14 @@ import {
   type PlTaskStatus,
 } from "../../data/communityCareTaskStore";
 import { CommunityCareNewTaskDialog } from "./CommunityCareNewTaskDialog";
+import { DIALOG_PHONE_FULL_SCREEN } from "../ui/dialog";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobilePager,
+  MobileRecordCard,
+  MobileSortControl,
+} from "./CommunityCareMobileList";
 
 export function CommunityCareMyTasks() {
   // ── Program Log My Tasks (table-based) ─────────────────────────────
@@ -623,6 +631,22 @@ export function CommunityCareMyTasks() {
     "On Hold": { bg: "rgba(146,64,14,0.10)", color: "#92400E" },
     Cancelled: { bg: "rgba(194,57,52,0.10)", color: "#c23934" },
   };
+  const isMobile = useIsMobile();
+  // Phones: the quick-filter group scrolls sideways; keep the chosen
+  // filter in view (same centring as ui/tabs TabsList).
+  const plToolbarRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = plToolbarRef.current?.querySelector<HTMLElement>(
+      '[data-slot="toggle-group"]',
+    );
+    if (!strip || !window.matchMedia("(max-width: 767px)").matches) return;
+    const a = strip.querySelector<HTMLElement>('[data-state="on"]');
+    if (!a || strip.scrollWidth <= strip.clientWidth) return;
+    const l = strip.getBoundingClientRect();
+    const r = a.getBoundingClientRect();
+    strip.scrollLeft += r.left - l.left - (l.width - r.width) / 2;
+  }, [plQuick, isMobile]);
+
   const CONN_BADGE: Record<
     string,
     { bg: string; color: string }
@@ -666,6 +690,7 @@ export function CommunityCareMyTasks() {
                     {/* Toolbar — Mercy Home DS: quick-filter buttons
                         left; search, Filters, count and New Task right. */}
                     <div
+                      ref={plToolbarRef}
                       className="flex items-center justify-between px-4 py-3 gap-3 flex-wrap"
                       style={{
                         borderBottom:
@@ -678,6 +703,7 @@ export function CommunityCareMyTasks() {
                         variant="brand"
                         size="sm"
                         aria-label="Quick task filters"
+                        className="max-md:max-w-full max-md:overflow-x-auto max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden"
                         value={plQuick}
                         onValueChange={(v) => v && setPlQuick(v as PlQuick)}
                       >
@@ -799,6 +825,149 @@ export function CommunityCareMyTasks() {
                     )}
 
                     {/* Tasks Table */}
+                    {isMobile ? (
+                    <>
+                    {plFiltered.length > 0 && (
+                      <div className="px-4 pt-4">
+                        <MobileSortControl
+                          options={[
+                            { value: "subject", label: "Subject" },
+                            ...(plScope === "by-me"
+                              ? [{ value: "assignedTo", label: "Assigned To" }]
+                              : []),
+                            { value: "dueDate", label: "Due Date" },
+                            { value: "modifiedDate", label: "Modified Date" },
+                            { value: "status", label: "Status" },
+                          ]}
+                          value={plSortCol}
+                          direction={plSortDir}
+                          onSort={(v) => togglePlSort(v as typeof plSortCol)}
+                        />
+                      </div>
+                    )}
+                    {plFiltered.length === 0 ? (
+                      <div className="px-6 py-10 text-center">
+                        <p
+                          className="slds-text-4"
+                          style={{
+                            color:
+                              "var(--slds-g-color-text-weak)",
+                          }}
+                        >
+                          No tasks match the selected
+                          filters.
+                        </p>
+                      </div>
+                    ) : (
+                      <MobileCardList label="Tasks">
+                        {plPageRows.map((task) => {
+                          const badge = PL_BADGE[task.status];
+                          const isOverdue =
+                            task.status === "Open" &&
+                            parsePlDate(task.dueDate) <
+                              parsePlDate(PL_TODAY);
+                          const cmts = task.history.filter(
+                            (h) => h.type === "comment",
+                          ).length;
+                          return (
+                            <MobileRecordCard
+                              key={task.id}
+                              title={task.subject}
+                              badges={
+                                <>
+                                  <span
+                                    className="slds-text-3 px-2 py-0.5 rounded-full font-medium"
+                                    style={{
+                                      backgroundColor: badge.bg,
+                                      color: badge.color,
+                                    }}
+                                  >
+                                    {task.status}
+                                  </span>
+                                  {task.isSystem && (
+                                    <span
+                                      className="slds-text-3 px-1.5 py-0.5 rounded font-medium flex-shrink-0"
+                                      style={{
+                                        backgroundColor:
+                                          "rgba(146,64,14,0.08)",
+                                        color: "#92400E",
+                                        border:
+                                          "1px solid rgba(146,64,14,0.2)",
+                                      }}
+                                    >
+                                      System
+                                    </span>
+                                  )}
+                                </>
+                              }
+                              fields={[
+                                ...(plScope === "by-me"
+                                  ? ([["Assigned To", task.assignedTo]] as [string, React.ReactNode][])
+                                  : []),
+                                [
+                                  "Due Date",
+                                  <span
+                                    style={{
+                                      color: isOverdue
+                                        ? "#c23934"
+                                        : "var(--slds-g-color-text-default)",
+                                      fontWeight: isOverdue
+                                        ? 600
+                                        : undefined,
+                                    }}
+                                  >
+                                    {task.dueDate || "—"}
+                                  </span>,
+                                ],
+                                ["Modified Date", task.modifiedDate],
+                                [
+                                  "Comments",
+                                  cmts > 0 ? (
+                                    <span
+                                      className="inline-flex items-center gap-1 slds-text-3"
+                                      style={{
+                                        color: "#0176d3",
+                                      }}
+                                    >
+                                      <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
+                                      {cmts}
+                                    </span>
+                                  ) : (
+                                    <span
+                                      style={{
+                                        color:
+                                          "var(--slds-g-color-text-weak)",
+                                      }}
+                                    >
+                                      —
+                                    </span>
+                                  ),
+                                ],
+                              ]}
+                              menuLabel={task.subject}
+                              menu={[
+                                {
+                                  label: "Edit",
+                                  icon: <Pencil aria-hidden="true" />,
+                                  onSelect: () => openPlDetail(task),
+                                },
+                              ]}
+                            />
+                          );
+                        })}
+                      </MobileCardList>
+                    )}
+                    {plFiltered.length > 0 && (
+                      <MobilePager
+                        page={plSafePage}
+                        totalPages={plTotalPages}
+                        onPrevious={() => setPlPage((p) => Math.max(1, p - 1))}
+                        onNext={() => setPlPage((p) => Math.min(plTotalPages, p + 1))}
+                      />
+                    )}
+                    </>
+                    ) : (
+                    <>
                     <div className="overflow-x-auto">
                       <table
                         className="w-full"
@@ -1078,6 +1247,8 @@ export function CommunityCareMyTasks() {
                         />
                       </div>
                     )}
+                    </>
+                    )}
                   </section>
 
                   </div>
@@ -1090,9 +1261,9 @@ export function CommunityCareMyTasks() {
                     </div>
                 );
                 return (
-                    <div className="fixed inset-0 z-[70] flex items-center justify-center" style={{backgroundColor:"rgba(0,0,0,0.45)"}}>
-                        <div className="rounded-lg w-full max-w-3xl mx-4 flex flex-col overflow-hidden" style={{maxHeight:"90vh",backgroundColor:"var(--slds-g-color-background-base)",border:"1px solid var(--slds-g-color-border-base-1)",boxShadow:"0 8px 32px rgba(0,0,0,0.22)"}}>
-                            <div className="px-6 py-4 flex items-start justify-between flex-shrink-0 gap-3" style={{borderBottom:"1px solid var(--slds-g-color-border-base-1)",backgroundColor:"var(--slds-g-color-background-alt)"}}>
+                    <div className="fixed inset-0 z-[70] flex items-center justify-center max-md:p-0" style={{backgroundColor:"rgba(0,0,0,0.45)"}}>
+                        <div className={`rounded-lg w-full max-w-3xl mx-4 flex flex-col overflow-hidden max-md:mx-0 ${DIALOG_PHONE_FULL_SCREEN} max-md:max-h-none! max-md:border-0!`} style={{maxHeight:"90vh",backgroundColor:"var(--slds-g-color-background-base)",border:"1px solid var(--slds-g-color-border-base-1)",boxShadow:"0 8px 32px rgba(0,0,0,0.22)"}}>
+                            <div className="px-6 py-4 flex items-start justify-between flex-shrink-0 gap-3 max-md:px-4" style={{borderBottom:"1px solid var(--slds-g-color-border-base-1)",backgroundColor:"var(--slds-g-color-background-alt)"}}>
                                 <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-3 min-w-0">
                                         <h3 className="slds-text-5 font-semibold truncate" style={{color:"var(--slds-g-color-text-default)"}}>{plDetailTask.subject}</h3>
@@ -1128,7 +1299,7 @@ export function CommunityCareMyTasks() {
                                 <button onClick={()=>setPlDetailTask(null)} className="p-1.5 rounded hover:bg-gray-200 flex-shrink-0" style={{color:"var(--slds-g-color-text-weak)"}}><X className="h-5 w-5"/></button>
                             </div>
                             <div className="flex-1 overflow-y-auto">
-                                <div className="px-6 py-5 grid grid-cols-2 gap-4" style={{borderBottom:"1px solid var(--slds-g-color-border-base-1)"}}>
+                                <div className="px-6 py-5 grid grid-cols-2 gap-4 max-md:px-4" style={{borderBottom:"1px solid var(--slds-g-color-border-base-1)"}}>
                                     <div className="col-span-2 space-y-1.5">
                                         <label className="slds-form-label" style={{color:"var(--slds-g-color-text-weak)"}}>SUBJECT <span className="text-red-600">*</span></label>
                                         {closed?<div className="h-9 flex items-center px-3 rounded slds-text-4" style={{border:"1px solid var(--slds-g-color-border-base-1)",backgroundColor:"var(--slds-g-color-neutral-95)",color:"var(--slds-g-color-text-weak)"}}>{plDS}</div>:
@@ -1159,13 +1330,13 @@ export function CommunityCareMyTasks() {
                                             <SelectContent><SelectItem value="__none__" className="slds-text-4">None</SelectItem>{/* A Related To set elsewhere (e.g. "CN-1, CN-3" from Compliance & Auditing) stays selectable so it displays. */}{plDetailTask.relatedTo&&!PL_CONSTITUENTS.includes(plDetailTask.relatedTo)&&<SelectItem value={plDetailTask.relatedTo} className="slds-text-4">{plDetailTask.relatedTo}</SelectItem>}{PL_CONSTITUENTS.map(c=><SelectItem key={c} value={c} className="slds-text-4">{c}</SelectItem>)}</SelectContent>
                                         </Select>
                                     )}
-                                    <div className="col-span-2 flex items-center gap-6">
+                                    <div className="col-span-2 flex items-center gap-6 max-md:flex-wrap max-md:gap-x-4 max-md:gap-y-1">
                                         {[{icon:User,label:"Created by",val:plDetailTask.createdBy},{icon:Calendar,label:"Created",val:plDetailTask.createDate},{icon:Clock,label:"Modified",val:plDetailTask.modifiedDate}].map(({icon:Icon,label,val})=>(
                                             <div key={label} className="flex items-center gap-1.5"><Icon className="h-3.5 w-3.5" style={{color:"var(--slds-g-color-text-weak)"}}/><span className="slds-text-3" style={{color:"var(--slds-g-color-text-weak)"}}>{label}:</span><span className="slds-text-3" style={{color:"var(--slds-g-color-text-default)"}}>{val}</span></div>
                                         ))}
                                     </div>
                                 </div>
-                                <div className="px-6 py-4">
+                                <div className="px-6 py-4 max-md:px-4">
                                     <p className="slds-text-3 font-semibold mb-3" style={{color:"var(--slds-g-color-text-weak)"}}>TASK HISTORY</p>
                                     <div className="space-y-3 max-h-52 overflow-y-auto pr-1">
                                         {plDetailTask.history.length===0&&<p className="slds-text-4 italic" style={{color:"var(--slds-g-color-text-weak)"}}>No history yet.</p>}
@@ -1202,18 +1373,18 @@ export function CommunityCareMyTasks() {
                                     )}
                                 </div>
                             </div>
-                            <div className="px-6 py-4 flex items-center justify-between flex-shrink-0" style={{borderTop:"1px solid var(--slds-g-color-border-base-1)",backgroundColor:"var(--slds-g-color-background-alt)"}}>
-                                <div className="flex items-center gap-2">
+                            <div className="px-6 py-4 flex items-center justify-between flex-shrink-0 max-md:flex-col-reverse max-md:items-stretch max-md:gap-2 max-md:px-4" style={{borderTop:"1px solid var(--slds-g-color-border-base-1)",backgroundColor:"var(--slds-g-color-background-alt)"}}>
+                                <div className="flex items-center gap-2 max-md:flex-col max-md:items-stretch">
                                     {!closed&&<>
-                                        <button onClick={completePlTask} className="h-9 px-4 rounded-full slds-text-4 font-medium flex items-center gap-1.5 text-white" style={{backgroundColor:"#145F33"}}><CheckCircle className="h-4 w-4"/>Complete</button>
-                                        <button onClick={cancelPlTask} className="h-9 px-4 rounded-full slds-text-4 font-medium flex items-center gap-1.5" style={{border:"1px solid #c23934",color:"#c23934",backgroundColor:"var(--slds-g-color-background-base)"}}><XCircle className="h-4 w-4"/>Cancel Task</button>
+                                        <button onClick={completePlTask} className="h-9 px-4 rounded-full slds-text-4 font-medium flex items-center gap-1.5 text-white max-md:justify-center" style={{backgroundColor:"#145F33"}}><CheckCircle className="h-4 w-4"/>Complete</button>
+                                        <button onClick={cancelPlTask} className="h-9 px-4 rounded-full slds-text-4 font-medium flex items-center gap-1.5 max-md:justify-center" style={{border:"1px solid #c23934",color:"#c23934",backgroundColor:"var(--slds-g-color-background-base)"}}><XCircle className="h-4 w-4"/>Cancel Task</button>
                                     </>}
-                                    {closed&&<div className="flex items-center gap-3">
+                                    {closed&&<div className="flex items-center gap-3 max-md:flex-col max-md:items-stretch">
                                         <span className="slds-text-3 italic" style={{color:"var(--slds-g-color-text-weak)"}}>This task is {plDetailTask.status.toLowerCase()} and cannot be edited.</span>
-                                        <button onClick={reopenPlTask} className="h-9 px-4 rounded-full slds-text-4 font-medium flex items-center gap-1.5" style={{border:"1px solid #0176d3",color:"#0176d3",backgroundColor:"var(--slds-g-color-background-base)"}}><CheckCircle className="h-4 w-4"/>Re-Open</button>
+                                        <button onClick={reopenPlTask} className="h-9 px-4 rounded-full slds-text-4 font-medium flex items-center gap-1.5 max-md:justify-center" style={{border:"1px solid #0176d3",color:"#0176d3",backgroundColor:"var(--slds-g-color-background-base)"}}><CheckCircle className="h-4 w-4"/>Re-Open</button>
                                     </div>}
                                 </div>
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2 max-md:flex-col-reverse max-md:items-stretch">
                                     <button onClick={()=>setPlDetailTask(null)} className="h-9 px-4 rounded-full slds-text-4 font-medium" style={{border:"1px solid var(--slds-g-color-border-base-1)",color:"var(--slds-g-color-text-default)",backgroundColor:"var(--slds-g-color-background-base)"}}>Close</button>
                                     {!closed&&<button onClick={savePlDetail} className="h-9 px-4 rounded-full slds-text-4 font-medium text-white" style={{backgroundColor:"#145F33"}}>Save Changes</button>}
                                 </div>

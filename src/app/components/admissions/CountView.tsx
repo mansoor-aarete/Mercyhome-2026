@@ -27,6 +27,12 @@ import {
   useMedicationLogAccessVersion,
 } from "../../data/medicationLogAccess";
 import { getDemoUserName } from "../../lib/demoIdentity";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileRecordCard,
+  MobileSortControl,
+} from "../pages/CommunityCareMobileList";
 
 interface MedicationCountRow {
   id: string;
@@ -247,6 +253,9 @@ export function CountView({
     (med) => med.hasChanges,
   );
 
+  // Phones (< md): the table renders as the phase-1 card list instead.
+  const isMobile = useIsMobile();
+
   if (!canSubmitCount) {
     return (
       <div className="p-6">
@@ -311,6 +320,146 @@ export function CountView({
             boxShadow: "0 1px 2px 0 rgba(0, 0, 0, 0.05)",
           }}
         >
+          {isMobile ? (
+            <>
+              {/* The table's sortable headers, as a Sort control. */}
+              <div className="px-4 pt-4">
+                <MobileSortControl
+                  options={[
+                    { value: "dosePeriod", label: "Dose Period" },
+                    { value: "medicationName", label: "Medication / Dose" },
+                    { value: "countType", label: "Count Type" },
+                    { value: "lastCount", label: "Last Count" },
+                  ]}
+                  value={sortField}
+                  direction={sortDirection}
+                  onSort={(value) => handleSort(value as SortField)}
+                />
+              </div>
+              <MobileCardList label="Medication Count">
+                {sortedMedications.map((med) => (
+                  <MobileRecordCard
+                    key={med.id}
+                    title={
+                      <>
+                        <div className="font-medium">
+                          {med.medicationName}
+                        </div>
+                        <div
+                          className="text-[11px]"
+                          style={{
+                            color:
+                              "var(--slds-g-color-text-weak)",
+                          }}
+                        >
+                          {med.dose}
+                        </div>
+                      </>
+                    }
+                    fields={[
+                      ["Dose Period", med.dosePeriod],
+                      ["Last Count", med.lastCount || "0"],
+                      [
+                        "Current Count",
+                        <>
+                          {med.countType === "Units" ? (
+                            <Input
+                              type="text"
+                              value={med.currentCount}
+                              onChange={(e) =>
+                                handleCurrentCountChange(
+                                  med.id,
+                                  e.target.value,
+                                  med.countType,
+                                )
+                              }
+                              aria-invalid={!!rowErrors[med.id]}
+                              aria-label={`Current Count for ${med.medicationName}`}
+                              className="h-8 w-24 text-center slds-text-4"
+                              placeholder="-"
+                              style={{
+                                borderColor:
+                                  "var(--slds-g-color-border-base-1)",
+                                backgroundColor:
+                                  "var(--slds-g-color-background-base)",
+                              }}
+                            />
+                          ) : (
+                            <Select
+                              value={med.currentCount}
+                              onValueChange={(value) =>
+                                updateMedication(
+                                  med.id,
+                                  "currentCount",
+                                  value,
+                                )
+                              }
+                            >
+                              <SelectTrigger
+                                aria-invalid={!!rowErrors[med.id]}
+                                aria-label={`Current Count for ${med.medicationName}`}
+                                className="h-8 w-28 slds-text-4"
+                                style={{
+                                  borderColor:
+                                    "var(--slds-g-color-border-base-1)",
+                                  backgroundColor:
+                                    "var(--slds-g-color-background-base)",
+                                }}
+                              >
+                                <SelectValue placeholder="-" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {VOLUME_OPTIONS.map((option) => (
+                                  <SelectItem
+                                    key={option}
+                                    value={option}
+                                  >
+                                    {option}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          )}
+                          {rowErrors[med.id] && (
+                            <p
+                              role="alert"
+                              className="slds-text-3 mt-1 text-[#c23934]"
+                            >
+                              {rowErrors[med.id]}
+                            </p>
+                          )}
+                        </>,
+                      ],
+                      [
+                        "Comments",
+                        <Input
+                          type="text"
+                          value={med.comments}
+                          onChange={(e) =>
+                            updateMedication(
+                              med.id,
+                              "comments",
+                              e.target.value,
+                            )
+                          }
+                          aria-label={`Comments for ${med.medicationName}`}
+                          className="h-8 slds-text-4"
+                          placeholder="Enter comments"
+                          style={{
+                            borderColor:
+                              "var(--slds-g-color-border-base-1)",
+                            backgroundColor:
+                              "var(--slds-g-color-background-base)",
+                          }}
+                        />,
+                      ],
+                    ]}
+                    moreFields={[["Count Type", med.countType]]}
+                  />
+                ))}
+              </MobileCardList>
+            </>
+          ) : (
           <div className="overflow-x-auto">
             <table
               className="w-full"
@@ -539,11 +688,12 @@ export function CountView({
               </tbody>
             </table>
           </div>
+          )}
         </div>
       </div>
 
       {/* Footer with Attestation and Actions */}
-      <div className="px-4 py-3 flex items-center justify-end gap-3">
+      <div className="px-4 py-3 flex items-center justify-end gap-3 max-md:flex-wrap">
         <p
           className="slds-text-3 italic"
           style={{ color: "var(--slds-g-color-text-weak)" }}

@@ -30,8 +30,10 @@ import { cn } from "./utils";
 // The trailing [&>[data-slot=select-value]] rules truncate a value that is
 // longer than the trigger (ellipsis, chevron stays visible). They live here
 // because Radix's Select.Value ignores className. No change when it fits.
+// Phones (< md): trigger and options are at least 44px tall (max-md:min-h-11);
+// tablet/desktop keep the 36px / 28px sizes above.
 const selectTriggerVariants = cva(
-  "border-input data-[placeholder]:text-muted-foreground [&_svg:not([class*='text-'])]:text-muted-foreground focus-visible:border-ring focus-visible:ring-[color:rgba(20,95,51,0.5)] aria-invalid:ring-[color:rgba(212,24,61,0.2)] dark:aria-invalid:ring-[color:rgba(212,24,61,0.4)] aria-invalid:border-destructive dark:bg-[rgba(221,219,218,0.3)] dark:hover:bg-[rgba(221,219,218,0.5)] flex w-full items-center justify-between gap-2 rounded-md border bg-[var(--slds-g-color-background-base)] disabled:bg-input-background whitespace-nowrap transition-[color,box-shadow] outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "border-input data-[placeholder]:text-muted-foreground [&_svg:not([class*='text-'])]:text-muted-foreground focus-visible:border-ring focus-visible:ring-[color:rgba(20,95,51,0.5)] aria-invalid:ring-[color:rgba(212,24,61,0.2)] dark:aria-invalid:ring-[color:rgba(212,24,61,0.4)] aria-invalid:border-destructive dark:bg-[rgba(221,219,218,0.3)] dark:hover:bg-[rgba(221,219,218,0.5)] flex w-full items-center justify-between gap-2 rounded-md border bg-[var(--slds-g-color-background-base)] disabled:bg-input-background whitespace-nowrap transition-[color,box-shadow] outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 max-md:min-h-11",
   {
     variants: {
       size: {
@@ -283,7 +285,7 @@ const SelectItem = React.forwardRef<
       ref={ref}
       data-slot="select-item"
       className={cn(
-        "focus:bg-accent focus:text-accent-foreground [&_svg:not([class*='text-'])]:text-muted-foreground relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+        "focus:bg-accent focus:text-accent-foreground [&_svg:not([class*='text-'])]:text-muted-foreground relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2 max-md:min-h-11",
         // Long options: text wraps in a shrinkable box (min-w-0); the check
         // indicator is absolutely placed inside pr-8, so it never overlaps.
         wrapOptions &&

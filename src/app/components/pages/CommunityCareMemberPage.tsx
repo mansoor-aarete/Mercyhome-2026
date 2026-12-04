@@ -1669,26 +1669,29 @@ export function CommunityCareMemberPage({
                             />,
                           ],
                         ]}
-                        actions={
-                          <div className="flex justify-end gap-1">
-                            <Button variant="ghost" size="icon-xl" title="View" aria-label={`View ${c.type}`} onClick={() => openConnection(c, true)}>
-                              <Eye aria-hidden="true" />
-                            </Button>
-                            <Button variant="ghost" size="icon-xl" title="Edit" aria-label={`Edit ${c.type}`} onClick={() => openConnection(c, false)}>
-                              <Pencil aria-hidden="true" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon-xl"
-                              title="Delete"
-                              aria-label={`Delete ${c.type}`}
-                              className="text-[#c23934] hover:text-[#c23934]"
-                              onClick={() => setDeleteConnId(c.id)}
-                            >
-                              <Trash2 aria-hidden="true" />
-                            </Button>
-                          </div>
+                        menuLabel={
+                          c.type === "Community Care File Request"
+                            ? "File Request"
+                            : c.type
                         }
+                        menu={[
+                          {
+                            label: "View",
+                            icon: <Eye aria-hidden="true" />,
+                            onSelect: () => openConnection(c, true),
+                          },
+                          {
+                            label: "Edit",
+                            icon: <Pencil aria-hidden="true" />,
+                            onSelect: () => openConnection(c, false),
+                          },
+                          {
+                            label: "Delete",
+                            icon: <Trash2 aria-hidden="true" />,
+                            onSelect: () => setDeleteConnId(c.id),
+                            destructive: true,
+                          },
+                        ]}
                       />
                     ))}
                   </MobileCardList>

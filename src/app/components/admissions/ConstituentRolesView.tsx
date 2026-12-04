@@ -2,6 +2,9 @@ import { useState } from "react";
 import { toast } from "sonner@2.0.3";
 import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
+import { DIALOG_PHONE_FULL_SCREEN } from "../ui/dialog";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -128,14 +131,14 @@ function RoleModal({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center"
+            className="fixed inset-0 z-50 flex items-center justify-center max-md:p-0"
             style={{ backgroundColor: "rgba(0,0,0,0.4)" }}
             role="dialog"
             aria-modal="true"
             aria-labelledby="role-modal-title"
         >
             <div
-                className="rounded-lg w-full max-w-lg mx-4 overflow-hidden flex flex-col"
+                className={`rounded-lg w-full max-w-lg mx-4 overflow-hidden flex flex-col max-md:mx-0 ${DIALOG_PHONE_FULL_SCREEN} max-md:max-h-none! max-md:border-0!`}
                 style={{
                     maxHeight: "90vh",
                     backgroundColor: "var(--slds-g-color-background-base)",
@@ -176,7 +179,7 @@ function RoleModal({
                 </div>
 
                 {/* Body */}
-                <div className="overflow-y-auto flex-1 px-6 py-5">
+                <div className="overflow-y-auto flex-1 px-6 py-5 max-md:px-4">
                     <div className="grid grid-cols-2 gap-x-6 gap-y-4">
                         {/* Role */}
                         <div className="col-span-2 space-y-1.5">
@@ -304,7 +307,7 @@ value={isoToMdy(toInputDate(form.endDate))}
 
                 {/* Footer */}
                 <div
-                    className="px-6 py-4 flex justify-end gap-2 flex-shrink-0"
+                    className="px-6 py-4 flex justify-end gap-2 flex-shrink-0 max-md:flex-col-reverse max-md:items-stretch max-md:mt-auto max-md:px-4"
                     style={{
                         borderTop: "1px solid var(--slds-g-color-border-base-1)",
                         backgroundColor: "var(--slds-g-color-background-alt)",
@@ -352,6 +355,7 @@ export function ConstituentRolesView() {
     const [modalMode, setModalMode] = useState<"add" | "edit">("add");
     const [form, setForm] = useState<FormState>({ ...EMPTY_FORM });
     const [errors, setErrors] = useState<FormErrors>({});
+    const isMobile = useIsMobile();
 
     const selectedRole = roles.find((r) => r.id === selectedId) ?? null;
     const hasSelection = selectedRole !== null;
@@ -468,7 +472,7 @@ export function ConstituentRolesView() {
                     }}
                 >
                     <div
-                        className="px-4 py-3 flex items-start justify-between gap-4"
+                        className="px-4 py-3 flex items-start justify-between gap-4 max-md:flex-wrap"
                         style={{
                             borderBottom: "1px solid var(--slds-g-color-border-base-1)",
                             backgroundColor: "var(--slds-g-color-background-alt)",
@@ -485,7 +489,7 @@ export function ConstituentRolesView() {
                                 Manage organization role assignments associated with this Organization constituent. Add, edit, and maintain organization roles throughout the constituent lifecycle.
                             </p>
                         </div>
-                        <div className="flex items-center gap-2 flex-shrink-0">
+                        <div className="flex items-center gap-2 flex-shrink-0 max-md:flex-wrap">
                             <button
                                 className="h-8 px-3 rounded-full text-[12px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                                 style={{
@@ -536,7 +540,7 @@ export function ConstituentRolesView() {
                             backgroundColor: "var(--slds-g-color-background-alt)",
                         }}
                     >
-                        <div className="flex items-center justify-between gap-4">
+                        <div className="flex items-center justify-between gap-4 max-md:flex-wrap">
                             <div>
                                 <div className="flex items-center gap-2">
                                     <h3
@@ -558,7 +562,7 @@ export function ConstituentRolesView() {
                                     View and manage all organization roles assigned to this Organization constituent.
                                 </p>
                             </div>
-                            <div className="flex items-center gap-2 flex-shrink-0">
+                            <div className="flex items-center gap-2 flex-shrink-0 max-md:flex-wrap">
                                 <button
                                     onClick={openEdit}
                                     disabled={!hasSelection}
@@ -614,88 +618,116 @@ export function ConstituentRolesView() {
                         <EmptyState onAdd={openAdd} />
                     ) : (
                         <>
-                            <div className="overflow-x-auto">
-                                <table className="w-full" style={{ borderCollapse: "collapse", minWidth: 640 }}>
-                                    <thead>
-                                        <tr
-                                            style={{
-                                                backgroundColor: "var(--slds-g-color-background-alt)",
-                                                borderBottom: "2px solid var(--slds-g-color-border-base-1)",
-                                            }}
-                                        >
-                                            <th className="px-1 py-2.5 w-10" />
-                                            <th
-                                                className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
-                                                style={{ color: "var(--slds-g-color-text-weak)" }}
-                                            >
-                                                Role
-                                            </th>
-                                            <th
-                                                className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
-                                                style={{ color: "var(--slds-g-color-text-weak)" }}
-                                            >
-                                                Start Date
-                                            </th>
-                                            <th
-                                                className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
-                                                style={{ color: "var(--slds-g-color-text-weak)" }}
-                                            >
-                                                End Date
-                                            </th>
-                                            <th
-                                                className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
-                                                style={{ color: "var(--slds-g-color-text-weak)" }}
-                                            >
-                                                Status
-                                            </th>
-                                            <th
-                                                className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
-                                                style={{ color: "var(--slds-g-color-text-weak)" }}
-                                            >
-                                                Details
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {roles.map((r, idx) => (
-                                            <tr
-                                                key={r.id}
-                                                onClick={() => setSelectedId(r.id === selectedId ? null : r.id)}
-                                                style={rowStyle(r.id, idx)}
-                                            >
-                                                <td className="px-1 py-2.5 text-center">
+                            {isMobile ? (
+                                <MobileCardList label="Constituent Roles">
+                                    {roles.map((r) => (
+                                        <MobileRecordCard
+                                            key={r.id}
+                                            title={
+                                                <label className="flex min-h-11 items-center gap-2 font-medium break-words" style={{ color: "var(--slds-g-color-text-default)" }}>
                                                     <input
                                                         type="radio"
                                                         checked={r.id === selectedId}
                                                         onChange={() => setSelectedId(r.id)}
-                                                        onClick={(e) => e.stopPropagation()}
                                                         style={{ accentColor: "#145F33" }}
                                                         aria-label={`Select role ${r.role}`}
                                                     />
-                                                </td>
-                                                <td
-                                                    className="px-3 py-2.5 text-[13px] font-medium"
-                                                    style={{ color: "var(--slds-g-color-text-default)" }}
-                                                >
                                                     {r.role}
-                                                </td>
-                                                <td className="px-3 py-2.5 text-[13px]" style={{ color: "var(--slds-g-color-text-default)" }}>
-                                                    {r.startDate}
-                                                </td>
-                                                <td className="px-3 py-2.5 text-[13px]" style={{ color: "var(--slds-g-color-text-default)" }}>
-                                                    {r.endDate || <span style={{ color: "var(--slds-g-color-text-weak)" }}>—</span>}
-                                                </td>
-                                                <td className="px-3 py-2.5">
-                                                    <StatusBadge status={r.status} />
-                                                </td>
-                                                <td className="px-3 py-2.5 text-[13px]" style={{ color: "var(--slds-g-color-text-weak)", maxWidth: 200 }}>
-                                                    <span className="line-clamp-1">{r.notes || "—"}</span>
-                                                </td>
+                                                </label>
+                                            }
+                                            badges={<StatusBadge status={r.status} />}
+                                            fields={[
+                                                ["Start Date", r.startDate],
+                                                ["End Date", r.endDate || <span style={{ color: "var(--slds-g-color-text-weak)" }}>—</span>],
+                                                ["Details", r.notes || "—"],
+                                            ]}
+                                        />
+                                    ))}
+                                </MobileCardList>
+                            ) : (
+                                <div className="overflow-x-auto">
+                                    <table className="w-full" style={{ borderCollapse: "collapse", minWidth: 640 }}>
+                                        <thead>
+                                            <tr
+                                                style={{
+                                                    backgroundColor: "var(--slds-g-color-background-alt)",
+                                                    borderBottom: "2px solid var(--slds-g-color-border-base-1)",
+                                                }}
+                                            >
+                                                <th className="px-1 py-2.5 w-10" />
+                                                <th
+                                                    className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
+                                                    style={{ color: "var(--slds-g-color-text-weak)" }}
+                                                >
+                                                    Role
+                                                </th>
+                                                <th
+                                                    className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
+                                                    style={{ color: "var(--slds-g-color-text-weak)" }}
+                                                >
+                                                    Start Date
+                                                </th>
+                                                <th
+                                                    className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
+                                                    style={{ color: "var(--slds-g-color-text-weak)" }}
+                                                >
+                                                    End Date
+                                                </th>
+                                                <th
+                                                    className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
+                                                    style={{ color: "var(--slds-g-color-text-weak)" }}
+                                                >
+                                                    Status
+                                                </th>
+                                                <th
+                                                    className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
+                                                    style={{ color: "var(--slds-g-color-text-weak)" }}
+                                                >
+                                                    Details
+                                                </th>
                                             </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
+                                        </thead>
+                                        <tbody>
+                                            {roles.map((r, idx) => (
+                                                <tr
+                                                    key={r.id}
+                                                    onClick={() => setSelectedId(r.id === selectedId ? null : r.id)}
+                                                    style={rowStyle(r.id, idx)}
+                                                >
+                                                    <td className="px-1 py-2.5 text-center">
+                                                        <input
+                                                            type="radio"
+                                                            checked={r.id === selectedId}
+                                                            onChange={() => setSelectedId(r.id)}
+                                                            onClick={(e) => e.stopPropagation()}
+                                                            style={{ accentColor: "#145F33" }}
+                                                            aria-label={`Select role ${r.role}`}
+                                                        />
+                                                    </td>
+                                                    <td
+                                                        className="px-3 py-2.5 text-[13px] font-medium"
+                                                        style={{ color: "var(--slds-g-color-text-default)" }}
+                                                    >
+                                                        {r.role}
+                                                    </td>
+                                                    <td className="px-3 py-2.5 text-[13px]" style={{ color: "var(--slds-g-color-text-default)" }}>
+                                                        {r.startDate}
+                                                    </td>
+                                                    <td className="px-3 py-2.5 text-[13px]" style={{ color: "var(--slds-g-color-text-default)" }}>
+                                                        {r.endDate || <span style={{ color: "var(--slds-g-color-text-weak)" }}>—</span>}
+                                                    </td>
+                                                    <td className="px-3 py-2.5">
+                                                        <StatusBadge status={r.status} />
+                                                    </td>
+                                                    <td className="px-3 py-2.5 text-[13px]" style={{ color: "var(--slds-g-color-text-weak)", maxWidth: 200 }}>
+                                                        <span className="line-clamp-1">{r.notes || "—"}</span>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
                             <div
                                 className="px-4 py-2"
                                 style={{

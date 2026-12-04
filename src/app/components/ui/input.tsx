@@ -16,8 +16,9 @@ import { cn } from "./utils";
 // demo that has no actual keyboard focus or mouse over it (same escape
 // hatch as SelectTrigger's `focused`) -- everywhere else, real :hover
 // already works on its own via the unconditional hover: class below.
+// max-md:min-h-11: on phones every field is a 44px tap target.
 const inputVariants = cva(
-  "file:text-foreground placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground dark:bg-input/30 border-input flex w-full min-w-0 rounded-md border bg-[var(--slds-g-color-background-base)] transition-[color,box-shadow] outline-none file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium disabled:pointer-events-none disabled:cursor-not-allowed focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]",
+  "file:text-foreground placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground dark:bg-input/30 border-input flex w-full min-w-0 rounded-md border bg-[var(--slds-g-color-background-base)] transition-[color,box-shadow] outline-none file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium disabled:pointer-events-none disabled:cursor-not-allowed focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] max-md:min-h-11",
   {
     variants: {
       size: {

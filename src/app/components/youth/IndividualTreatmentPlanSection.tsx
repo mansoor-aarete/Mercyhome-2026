@@ -8,6 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Badge } from "../ui/badge";
 import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 
 interface TreatmentPlan {
     id: number;
@@ -50,6 +52,7 @@ const PROGRAM_OPTIONS = [
 ];
 
 export function IndividualTreatmentPlanSection({ createNewPlanTrigger = 0 }: { createNewPlanTrigger?: number }) {
+    const isMobile = useIsMobile();
     const [treatmentPlans, setTreatmentPlans] = useState<TreatmentPlan[]>([
         {
             id: 1,
@@ -259,93 +262,134 @@ export function IndividualTreatmentPlanSection({ createNewPlanTrigger = 0 }: { c
                     border: '1px solid var(--slds-g-color-border-base-1)'
                 }}
             >
-                <div className="overflow-x-auto">
-                    <table className="w-full text-[13px]">
-                        <thead>
-                            <tr style={{ backgroundColor: 'var(--slds-g-color-background-alt)' }}>
-                                <th
-                                    className="px-3 py-2.5 text-left font-semibold text-[#080707]"
-                                    style={{ borderBottom: '2px solid var(--slds-g-color-border-base-1)', width: '28%' }}
-                                >
-                                    Period
-                                </th>
-                                <th
-                                    className="px-3 py-2.5 text-left font-semibold text-[#080707]"
-                                    style={{ borderBottom: '2px solid var(--slds-g-color-border-base-1)', width: '20%' }}
-                                >
-                                    Program
-                                </th>
-                                <th
-                                    className="px-3 py-2.5 text-left font-semibold text-[#080707]"
-                                    style={{ borderBottom: '2px solid var(--slds-g-color-border-base-1)', width: '35%' }}
-                                >
-                                    Contributors
-                                </th>
-                                <th
-                                    className="px-3 py-2.5 text-left font-semibold text-[#080707]"
-                                    style={{ borderBottom: '2px solid var(--slds-g-color-border-base-1)', width: '17%' }}
-                                >
-                                    Status
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {treatmentPlans.map((plan, index) => {
-                                const isSelected = selectedPlanId === plan.id;
-                                return (
-                                    <tr
-                                        key={plan.id}
-                                        onClick={() => handleRowClick(plan.id)}
-                                        onDoubleClick={() => handleRowDoubleClick(plan.id)}
-                                        className="cursor-pointer transition-colors"
-                                        style={{
-                                            borderBottom: index < treatmentPlans.length - 1 ? '1px solid var(--slds-g-color-border-base-1)' : 'none',
-                                            backgroundColor: isSelected ? '#e8f4fd' : 'var(--slds-g-color-background-base)'
-                                        }}
-                                        onMouseEnter={(e) => {
-                                            if (!isSelected) {
-                                                (e.currentTarget as HTMLElement).style.backgroundColor = 'var(--slds-g-color-background-alt)';
-                                            }
-                                        }}
-                                        onMouseLeave={(e) => {
-                                            if (!isSelected) {
-                                                (e.currentTarget as HTMLElement).style.backgroundColor = 'var(--slds-g-color-background-base)';
-                                            }
-                                        }}
-                                    >
-                                        <td className="px-3 py-3 text-[#080707]">
+                {isMobile ? (
+                    treatmentPlans.length === 0 ? (
+                        <p className="px-3 py-8 text-center text-[13px]" style={{ color: 'var(--slds-g-color-text-weak)' }}>
+                            No individual treatment plans found. Click "Create New Plan" to get started.
+                        </p>
+                    ) : (
+                        <MobileCardList label="Individual treatment plans">
+                            {treatmentPlans.map((plan) => (
+                                <MobileRecordCard
+                                    key={plan.id}
+                                    title={
+                                        <button
+                                            type="button"
+                                            className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                                            style={{ color: "var(--color-link-blue)", fontSize: "inherit" }}
+                                            onClick={() => handleRowDoubleClick(plan.id)}
+                                        >
                                             {plan.period}
-                                        </td>
-                                        <td className="px-3 py-3 text-[#080707]">
-                                            {plan.program}
-                                        </td>
-                                        <td className="px-3 py-3 text-[#706e6b]">
-                                            {plan.contributors || "—"}
-                                        </td>
-                                        <td className="px-3 py-3">
-                                            <span
-                                                className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium"
-                                                style={{
-                                                    backgroundColor: STATUS_COLORS[plan.status]?.bg || "#e5e7eb",
-                                                    color: STATUS_COLORS[plan.status]?.text || "#374151"
-                                                }}
-                                            >
-                                                {plan.status}
-                                            </span>
+                                        </button>
+                                    }
+                                    badges={
+                                        <span
+                                            className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium"
+                                            style={{
+                                                backgroundColor: STATUS_COLORS[plan.status]?.bg || "#e5e7eb",
+                                                color: STATUS_COLORS[plan.status]?.text || "#374151"
+                                            }}
+                                        >
+                                            {plan.status}
+                                        </span>
+                                    }
+                                    fields={[
+                                        ["Program", plan.program],
+                                        ["Contributors", plan.contributors || "—"],
+                                    ]}
+                                />
+                            ))}
+                        </MobileCardList>
+                    )
+                ) : (
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-[13px]">
+                            <thead>
+                                <tr style={{ backgroundColor: 'var(--slds-g-color-background-alt)' }}>
+                                    <th
+                                        className="px-3 py-2.5 text-left font-semibold text-[#080707]"
+                                        style={{ borderBottom: '2px solid var(--slds-g-color-border-base-1)', width: '28%' }}
+                                    >
+                                        Period
+                                    </th>
+                                    <th
+                                        className="px-3 py-2.5 text-left font-semibold text-[#080707]"
+                                        style={{ borderBottom: '2px solid var(--slds-g-color-border-base-1)', width: '20%' }}
+                                    >
+                                        Program
+                                    </th>
+                                    <th
+                                        className="px-3 py-2.5 text-left font-semibold text-[#080707]"
+                                        style={{ borderBottom: '2px solid var(--slds-g-color-border-base-1)', width: '35%' }}
+                                    >
+                                        Contributors
+                                    </th>
+                                    <th
+                                        className="px-3 py-2.5 text-left font-semibold text-[#080707]"
+                                        style={{ borderBottom: '2px solid var(--slds-g-color-border-base-1)', width: '17%' }}
+                                    >
+                                        Status
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {treatmentPlans.map((plan, index) => {
+                                    const isSelected = selectedPlanId === plan.id;
+                                    return (
+                                        <tr
+                                            key={plan.id}
+                                            onClick={() => handleRowClick(plan.id)}
+                                            onDoubleClick={() => handleRowDoubleClick(plan.id)}
+                                            className="cursor-pointer transition-colors"
+                                            style={{
+                                                borderBottom: index < treatmentPlans.length - 1 ? '1px solid var(--slds-g-color-border-base-1)' : 'none',
+                                                backgroundColor: isSelected ? '#e8f4fd' : 'var(--slds-g-color-background-base)'
+                                            }}
+                                            onMouseEnter={(e) => {
+                                                if (!isSelected) {
+                                                    (e.currentTarget as HTMLElement).style.backgroundColor = 'var(--slds-g-color-background-alt)';
+                                                }
+                                            }}
+                                            onMouseLeave={(e) => {
+                                                if (!isSelected) {
+                                                    (e.currentTarget as HTMLElement).style.backgroundColor = 'var(--slds-g-color-background-base)';
+                                                }
+                                            }}
+                                        >
+                                            <td className="px-3 py-3 text-[#080707]">
+                                                {plan.period}
+                                            </td>
+                                            <td className="px-3 py-3 text-[#080707]">
+                                                {plan.program}
+                                            </td>
+                                            <td className="px-3 py-3 text-[#706e6b]">
+                                                {plan.contributors || "—"}
+                                            </td>
+                                            <td className="px-3 py-3">
+                                                <span
+                                                    className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium"
+                                                    style={{
+                                                        backgroundColor: STATUS_COLORS[plan.status]?.bg || "#e5e7eb",
+                                                        color: STATUS_COLORS[plan.status]?.text || "#374151"
+                                                    }}
+                                                >
+                                                    {plan.status}
+                                                </span>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                                {treatmentPlans.length === 0 && (
+                                    <tr>
+                                        <td colSpan={4} className="px-3 py-8 text-center text-[13px]" style={{ color: 'var(--slds-g-color-text-weak)' }}>
+                                            No individual treatment plans found. Click "Create New Plan" to get started.
                                         </td>
                                     </tr>
-                                );
-                            })}
-                            {treatmentPlans.length === 0 && (
-                                <tr>
-                                    <td colSpan={4} className="px-3 py-8 text-center text-[13px]" style={{ color: 'var(--slds-g-color-text-weak)' }}>
-                                        No individual treatment plans found. Click "Create New Plan" to get started.
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
             </div>
 
             {/* Record count */}

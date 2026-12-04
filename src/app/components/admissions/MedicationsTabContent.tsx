@@ -22,6 +22,8 @@ import { Checkbox } from "../ui/checkbox";
 import { toast } from "sonner@2.0.3";
 import { Textarea } from "../ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 
 // Medication Row Component
 function MedicationRow({ 
@@ -32,6 +34,7 @@ function MedicationRow({
   staffConsent = true, 
   youthConsent = true, 
   code = "Add",
+  asCard = false,
   onCodeClick,
   onCommentClick
 }: { 
@@ -44,10 +47,86 @@ function MedicationRow({
   code?: string;
   onCodeClick: () => void;
   onCommentClick: () => void;
+  /** Phones (< md) only: the same row, with the same controls and state, as a card. */
+  asCard?: boolean;
 }) {
   const [staffYes, setStaffYes] = useState(staffConsent);
   const [youthYes, setYouthYes] = useState(youthConsent);
   const [currentCode, setCurrentCode] = useState(code);
+
+  if (asCard) {
+    return (
+      <MobileRecordCard
+        title={medication.name}
+        fields={[
+          ["Dose", medication.dose],
+          ["Instructions", medication.instructions || 'Take as directed'],
+          [
+            "Staff",
+            <Button
+              size="sm"
+              onClick={() => setStaffYes(!staffYes)}
+              className={cn(
+                "h-9 px-5 text-[13px] font-bold rounded-md min-w-[70px]",
+                staffYes
+                  ? "bg-green-600 hover:bg-green-700 text-white"
+                  : "bg-red-600 hover:bg-red-700 text-white"
+              )}
+            >
+              {staffYes ? "YES" : "NO"}
+            </Button>,
+          ],
+          [
+            "Youth",
+            <Button
+              size="sm"
+              onClick={() => setYouthYes(!youthYes)}
+              className={cn(
+                "h-9 px-5 text-[13px] font-bold rounded-md min-w-[70px]",
+                youthYes
+                  ? "bg-green-600 hover:bg-green-700 text-white"
+                  : "bg-red-600 hover:bg-red-700 text-white"
+              )}
+            >
+              {youthYes ? "YES" : "NO"}
+            </Button>,
+          ],
+        ]}
+        moreFields={[
+          ["Start", startTime],
+          ["Stop", stopTime],
+          ["Qty", <span className="font-semibold">{quantity}</span>],
+          [
+            "Code",
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={onCodeClick}
+              className={cn(
+                "h-8 px-4 text-[13px] font-semibold rounded-md text-blue-600 hover:bg-blue-50",
+                currentCode !== "Add"
+                  ? "border-2 border-blue-500"
+                  : "border-2 border-gray-300"
+              )}
+            >
+              {currentCode}
+            </Button>,
+          ],
+          [
+            "Comment",
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={onCommentClick}
+              className="h-8 px-4 text-[13px] font-semibold text-blue-600 border-2 border-gray-300 hover:bg-blue-50 rounded-md"
+            >
+              Add
+            </Button>,
+          ],
+        ]}
+      />
+    );
+  }
 
   return (
     <tr 
@@ -120,6 +199,9 @@ function MedicationRow({
 }
 
 export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { activeSubTab?: string }) {
+  // Phones (< md): the tables below render as the phase-1 card list instead.
+  const isMobile = useIsMobile();
+
   // OTC Authorization type
   interface OTCAuthorization {
     id: number;
@@ -949,6 +1031,19 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
               <span className="text-[12px] ml-2" style={{ color: 'rgba(255, 255, 255, 0.9)' }}>6:00 AM - 11:00 AM</span>
             </div>
 
+            {isMobile ? (
+              <MobileCardList label="Morning Medications">
+                <MedicationRow
+                  asCard
+                  medication={{ name: "Adderall XR", dose: "20mg", instructions: "Take in the morning with food" }}
+                  startTime="6:00 AM"
+                  stopTime="11:00 AM"
+                  quantity={24}
+                  onCodeClick={() => {}}
+                  onCommentClick={() => {}}
+                />
+              </MobileCardList>
+            ) : (
             <div className="overflow-x-auto">
               <table className="w-full" style={{ borderCollapse: 'collapse' }}>
                 <thead>
@@ -977,6 +1072,7 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
                 </tbody>
               </table>
             </div>
+            )}
           </div>
 
           {/* BEDTIME Period */}
@@ -1000,6 +1096,22 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
               <span className="text-[12px] ml-2" style={{ color: 'rgba(255, 255, 255, 0.9)' }}>8:00 PM - 11:59 PM</span>
             </div>
 
+            {isMobile ? (
+              <MobileCardList label="Bedtime Medications">
+                <MedicationRow
+                  asCard
+                  medication={{ name: "Zoloft", dose: "50mg", instructions: "Take at bedtime with a glass of water" }}
+                  startTime="8:00 PM"
+                  stopTime="11:59 PM"
+                  quantity={22}
+                  staffConsent={false}
+                  youthConsent={false}
+                  code="YR"
+                  onCodeClick={() => {}}
+                  onCommentClick={() => {}}
+                />
+              </MobileCardList>
+            ) : (
             <div className="overflow-x-auto">
               <table className="w-full" style={{ borderCollapse: 'collapse' }}>
                 <thead>
@@ -1031,6 +1143,7 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
                 </tbody>
               </table>
             </div>
+            )}
           </div>
 
           {/* PRN Period */}
@@ -1054,6 +1167,26 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
               <span className="text-[12px] ml-2" style={{ color: 'rgba(255, 255, 255, 0.9)' }}>Emergency & As-Needed Medications</span>
             </div>
 
+            {isMobile ? (
+              <MobileCardList label="PRN (As Needed)">
+                <MobileRecordCard
+                  title="Epi-Pen"
+                  fields={[
+                    ["Dose", "-"],
+                    ["Instructions", "Emergency Medication - See Allergy Action Plan"],
+                    ["Staff", <span className="text-gray-400 text-[13px]">-</span>],
+                    ["Youth", <span className="text-gray-400 text-[13px]">-</span>],
+                  ]}
+                  moreFields={[
+                    ["Start", "-"],
+                    ["Stop", "-"],
+                    ["Qty", <span className="font-semibold">-</span>],
+                    ["Code", <Button size="sm" variant="outline" className="h-8 px-4 text-[13px] font-semibold rounded-md border-2 border-gray-300 text-blue-600 hover:bg-blue-50">Add</Button>],
+                    ["Comment", <Button size="sm" variant="outline" className="h-8 px-4 text-[13px] font-semibold text-blue-600 border-2 border-gray-300 hover:bg-blue-50 rounded-md">Add</Button>],
+                  ]}
+                />
+              </MobileCardList>
+            ) : (
             <div className="overflow-x-auto">
               <table className="w-full" style={{ borderCollapse: 'collapse' }}>
                 <thead>
@@ -1093,6 +1226,7 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
                 </tbody>
               </table>
             </div>
+            )}
           </div>
         </div>
       )}
@@ -1106,6 +1240,39 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
             backgroundColor: 'var(--slds-g-color-background-base)'
           }}
         >
+          {isMobile ? (
+            <MobileCardList label="Medication History">
+              {[
+                { name: "LEXAPRO 20MG TABLET", generic: "Escitalopram Oxalate", startDate: "02/03/2017", endDate: "-", dose: "20mg", psychotropic: "Yes", description: "Prescribed for generalized anxiety disorder and depression. Currently active with regular monitoring by Dr. Sarah Johnson." },
+                { name: "ZOLOFT 50MG TABLET", generic: "Sertraline HCl", startDate: "06/15/2018", endDate: "02/03/2019", dose: "50mg", psychotropic: "Yes", description: "Discontinued due to side effects. Transitioned to Lexapro with successful outcomes. Treatment completed February 2019." },
+                { name: "ADDERALL XR 20MG CAPSULE", generic: "Amphetamine/Dextroamphetamine", startDate: "11/22/2019", endDate: "-", dose: "20mg", psychotropic: "Yes", description: "Prescribed for ADHD management. Take once daily in morning with food. Regular follow-ups scheduled monthly with prescribing physician." },
+              ].map((med) => (
+                <MobileRecordCard
+                  key={med.name}
+                  title={
+                    <div className="flex flex-col">
+                      <span className="text-[13px] font-semibold text-[#080707]">
+                        {med.name}
+                      </span>
+                      <span
+                        className="text-[12px] mt-0.5"
+                        style={{ color: 'var(--slds-g-color-text-weak)' }}
+                      >
+                        {med.generic}
+                      </span>
+                    </div>
+                  }
+                  fields={[
+                    ["Start Date", med.startDate],
+                    ["End Date", med.endDate],
+                    ["Dose", med.dose],
+                    ["Psychotropic", med.psychotropic],
+                  ]}
+                  moreFields={[["Description", med.description]]}
+                />
+              ))}
+            </MobileCardList>
+          ) : (
           <div className="overflow-x-auto">
             <table className="w-full" style={{ borderCollapse: 'collapse' }}>
               <thead>
@@ -1255,6 +1422,7 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
               </tbody>
             </table>
           </div>
+          )}
         </div>
       )}
 
@@ -1280,6 +1448,41 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
                 backgroundColor: 'var(--slds-g-color-background-base)'
               }}
             >
+              {isMobile ? (
+                <MobileCardList label="OTC Authorizations">
+                  {(
+                    [
+                      ["Acetaminophen", "Tylenol", true],
+                      ["Diphenhydramine", "Benadryl", true],
+                      ["Ibuprofen", "Advil", true],
+                      ["Guaifenesin Oral Solution", "Cough Medicine (Non-DM only)", false],
+                      ["Oral Anesthetic", "Cough Drops", true],
+                      ["Bismuth Subsalicylate", "Pepto Bismol", false],
+                      ["Calcium Carbonate Antacid", "Tums", true],
+                      ["Naproxen/Naproxen Sodium", "Aleve", false],
+                      ["Antibiotic Ointment", "Bacitracin/Neomycin/Polymyxin (Neosporin)", true],
+                      ["Hydrocortisone 1%", "Hydrocortisone 1%", true],
+                    ] as [string, string, boolean][]
+                  ).map(([otcMedication, brandName, approved]) => (
+                    <MobileRecordCard
+                      key={otcMedication}
+                      title={otcMedication}
+                      badges={
+                        approved ? (
+                          <span className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold bg-green-100 text-green-800">
+                            Approved
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-3 py-1 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-600">
+                            Not Approved
+                          </span>
+                        )
+                      }
+                      fields={[["Brand Name", brandName]]}
+                    />
+                  ))}
+                </MobileCardList>
+              ) : (
               <div className="overflow-x-auto">
                 <table className="w-full" style={{ borderCollapse: 'collapse' }}>
                   <thead>
@@ -1473,6 +1676,7 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
                   </tbody>
                 </table>
               </div>
+              )}
             </div>
 
             {/* Informational Message */}
@@ -1506,6 +1710,72 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
                 backgroundColor: 'var(--slds-g-color-background-base)'
               }}
             >
+              {isMobile ? (
+                <MobileCardList label="Standard OTC Consent History">
+                  {[
+                    { id: "consent-001", status: "Active", startDate: "Jan 15, 2024", endDate: "Jan 14, 2025", executedDate: "Jan 12, 2024" },
+                    { id: "consent-002", status: "Expired", startDate: "Jan 20, 2023", endDate: "Jan 14, 2024", executedDate: "Jan 18, 2023" },
+                    { id: "consent-003", status: "Expired", startDate: "Feb 10, 2022", endDate: "Jan 19, 2023", executedDate: "Feb 8, 2022" },
+                  ].map((consent) => (
+                    <MobileRecordCard
+                      key={consent.id}
+                      title={
+                        <button
+                          type="button"
+                          onClick={() => console.log(`Navigate to consent detail: ${consent.id}`)}
+                          className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                          style={{ color: '#0176d3', fontSize: "inherit" }}
+                        >
+                          {consent.startDate}
+                        </button>
+                      }
+                      badges={
+                        consent.status === "Active" ? (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-green-100 text-green-800">
+                            Active
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-600">
+                            Expired
+                          </span>
+                        )
+                      }
+                      fields={[
+                        ["End Date", consent.endDate],
+                        ["Executed Date", consent.executedDate],
+                      ]}
+                      menuLabel={consent.startDate}
+                      menu={[
+                        {
+                          label: "View Consent Document",
+                          icon: <Eye aria-hidden="true" />,
+                          onSelect: () => window.open('#', '_blank'),
+                        },
+                        {
+                          label: "Copy (Renew Consent)",
+                          icon: (
+                            <svg
+                              aria-hidden="true"
+                              className="w-4 h-4"
+                              fill="none"
+                              stroke="currentColor"
+                              viewBox="0 0 24 24"
+                            >
+                              <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                strokeWidth={2}
+                                d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"
+                              />
+                            </svg>
+                          ),
+                          onSelect: () => console.log(`Initiating renewal for consent: ${consent.id}`),
+                        },
+                      ]}
+                    />
+                  ))}
+                </MobileCardList>
+              ) : (
               <div className="overflow-x-auto">
                 <table className="w-full" style={{ borderCollapse: 'collapse' }}>
                   <thead>
@@ -1722,6 +1992,7 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
                   </tbody>
                 </table>
               </div>
+              )}
             </div>
 
             {/* AC16-17: Informational Message */}
@@ -1744,7 +2015,7 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
       {activeSubTab === "count" && (
         <div className="space-y-4">
           {/* Action Buttons */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 max-md:flex-wrap">
             <Button
               variant="outline"
               size="sm"
@@ -1794,6 +2065,79 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
               backgroundColor: 'var(--slds-g-color-background-base)'
             }}
           >
+            {isMobile ? (
+              <MobileCardList label="Medication Count">
+                {medicationCounts.map((med) => (
+                  <MobileRecordCard
+                    key={med.id}
+                    title={
+                      <div className="flex flex-col">
+                        <span className="text-[13px] font-semibold" style={{ color: 'var(--slds-g-color-text-default)' }}>
+                          {med.medication}
+                        </span>
+                        <span className="text-[12px]" style={{ color: 'var(--slds-g-color-text-weak)' }}>
+                          {med.dose}
+                        </span>
+                      </div>
+                    }
+                    badges={
+                      <div
+                        className="inline-flex items-center px-2.5 py-1 rounded text-[11px] font-medium"
+                        style={{
+                          backgroundColor: med.dosePeriod === "Morning" ? '#FFF4E6' :
+                                         med.dosePeriod === "Bedtime" ? '#E6F0FF' :
+                                         '#F3F4F6',
+                          color: med.dosePeriod === "Morning" ? '#C05621' :
+                                 med.dosePeriod === "Bedtime" ? '#1E40AF' :
+                                 '#374151'
+                        }}
+                      >
+                        {med.dosePeriod}
+                      </div>
+                    }
+                    fields={[
+                      [
+                        "Count Type",
+                        <Select
+                          value={med.countType}
+                          onValueChange={(value) => handleCountTypeUpdate(med.id, value)}
+                        >
+                          <SelectTrigger
+                            className="h-8 w-32 text-[12px]"
+                            style={{ borderColor: 'var(--slds-g-color-border-base-4)' }}
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Volume">Volume</SelectItem>
+                            <SelectItem value="Units">Units</SelectItem>
+                          </SelectContent>
+                        </Select>,
+                      ],
+                      [
+                        "Last Count",
+                        <span className="text-[13px] font-semibold" style={{ color: 'var(--slds-g-color-text-default)' }}>
+                          {med.lastCount}
+                        </span>,
+                      ],
+                      [
+                        "Current Count",
+                        <span
+                          className="inline-flex items-center justify-center w-10 h-10 rounded-full text-[13px] font-bold"
+                          style={{
+                            backgroundColor: med.currentCount < med.lastCount * 0.3 ? '#FEE2E2' : '#DCFCE7',
+                            color: med.currentCount < med.lastCount * 0.3 ? '#991B1B' : '#15803D'
+                          }}
+                        >
+                          {med.currentCount}
+                        </span>,
+                      ],
+                      ["Comments", med.comments],
+                    ]}
+                  />
+                ))}
+              </MobileCardList>
+            ) : (
             <div className="overflow-x-auto">
               <table className="w-full" style={{ borderCollapse: 'collapse' }}>
                 <thead>
@@ -1914,6 +2258,7 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
                 </tbody>
               </table>
             </div>
+            )}
           </div>
         </div>
       )}
@@ -1929,14 +2274,14 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
         >
           {/* Header with Action Buttons */}
           <div 
-            className="px-4 py-3 flex items-center justify-between"
+            className="px-4 py-3 flex items-center justify-between max-md:flex-wrap max-md:gap-2"
             style={{
               borderBottom: '1px solid var(--slds-g-color-border-base-1)',
               backgroundColor: 'var(--slds-g-color-background-alt)'
             }}
           >
             <h3 className="text-[13px] font-semibold text-[#080707]">Medication Log</h3>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 max-md:flex-wrap">
               <Button
                 variant="outline"
                 size="sm"
@@ -2014,6 +2359,139 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
           </div>
 
           {/* Table */}
+          {isMobile ? (
+            <>
+              <label
+                className="flex items-center gap-2 px-4 pt-4 text-[13px]"
+                style={{ color: 'var(--slds-g-color-text-default)' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedLogs.length === medicationLogs.length}
+                  onChange={toggleSelectAllLogs}
+                  className="rounded border-gray-300"
+                  style={{ cursor: 'pointer' }}
+                />
+                Select all
+              </label>
+              <MobileCardList label="Medication Log">
+                {medicationLogs.map((log) => (
+                  <MobileRecordCard
+                    key={log.id}
+                    title={
+                      <div className="flex flex-col">
+                        <span className="text-[13px] font-semibold" style={{ color: 'var(--slds-g-color-text-default)' }}>
+                          {log.medication}
+                        </span>
+                        <span className="text-[12px]" style={{ color: 'var(--slds-g-color-text-weak)' }}>
+                          {log.dose}
+                        </span>
+                      </div>
+                    }
+                    badges={
+                      <>
+                        <div
+                          className="inline-flex items-center px-2.5 py-1 rounded text-[11px] font-medium"
+                          style={{
+                            backgroundColor: log.dosePeriod === "Morning" ? '#FFF4E6' :
+                                           log.dosePeriod === "Afternoon" ? '#FEF3C7' :
+                                           log.dosePeriod === "Bedtime" ? '#E6F0FF' :
+                                           '#F3F4F6',
+                            color: log.dosePeriod === "Morning" ? '#C05621' :
+                                   log.dosePeriod === "Afternoon" ? '#A16207' :
+                                   log.dosePeriod === "Bedtime" ? '#1E40AF' :
+                                   '#374151'
+                          }}
+                        >
+                          {log.dosePeriod}
+                        </div>
+                        <div
+                          className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium"
+                          style={{
+                            backgroundColor: log.logType.includes("OTC") ? '#FEF3C7' :
+                                           log.logType.includes("Prescription") ? '#DCFCE7' :
+                                           log.logType === "Count" ? '#E0E7FF' :
+                                           log.logType === "Restock" ? '#FCE7F3' :
+                                           log.logType === "Disposal" ? '#FEE2E2' :
+                                           '#F3F4F6',
+                            color: log.logType.includes("OTC") ? '#A16207' :
+                                   log.logType.includes("Prescription") ? '#15803D' :
+                                   log.logType === "Count" ? '#3730A3' :
+                                   log.logType === "Restock" ? '#9F1239' :
+                                   log.logType === "Disposal" ? '#991B1B' :
+                                   '#374151'
+                          }}
+                        >
+                          {log.logType}
+                        </div>
+                      </>
+                    }
+                    fields={[
+                      [
+                        "Select",
+                        <input
+                          type="checkbox"
+                          checked={selectedLogs.includes(log.id)}
+                          onChange={() => toggleLogSelection(log.id)}
+                          className="rounded border-gray-300"
+                          style={{ cursor: 'pointer' }}
+                          aria-label={`Select ${log.medication} ${log.doseDate}`}
+                        />,
+                      ],
+                      ["Dose Date", log.doseDate],
+                      ["Attestation Staff", log.attestationStaff],
+                      [
+                        "Details",
+                        <div>
+                          <button
+                            onClick={() => toggleLogRow(log.id)}
+                            className="hover:bg-gray-100 rounded p-1 transition-colors"
+                            aria-expanded={expandedLogRows.has(log.id)}
+                            aria-label="Details"
+                          >
+                            {expandedLogRows.has(log.id) ? (
+                              <ChevronDown className="w-4 h-4" style={{ color: 'var(--slds-g-color-text-weak)' }} />
+                            ) : (
+                              <ChevronRight className="w-4 h-4" style={{ color: 'var(--slds-g-color-text-weak)' }} />
+                            )}
+                          </button>
+                          {expandedLogRows.has(log.id) && log.details && (
+                            <p className="text-[13px]" style={{ color: 'var(--slds-g-color-text-default)' }}>
+                              {log.details}
+                            </p>
+                          )}
+                        </div>,
+                      ],
+                    ]}
+                    moreFields={[
+                      ["Inst", log.inst],
+                      ["Seq", log.seq],
+                      ["#", log.number],
+                      [
+                        "Primary Code",
+                        <div
+                          className="inline-flex items-center px-2 py-1 rounded text-[11px] font-mono font-semibold"
+                          style={{ backgroundColor: '#F3F4F6', color: '#374151' }}
+                        >
+                          {log.primaryCode}
+                        </div>,
+                      ],
+                      [
+                        "Secondary Code",
+                        <div
+                          className="inline-flex items-center px-2 py-1 rounded text-[11px] font-mono font-semibold"
+                          style={{ backgroundColor: '#F3F4F6', color: '#374151' }}
+                        >
+                          {log.secondaryCode}
+                        </div>,
+                      ],
+                      ["Attestation Date", <span className="text-[12px]">{log.attestationDate}</span>],
+                    ]}
+                  />
+                ))}
+              </MobileCardList>
+            </>
+          ) : (
           <div className="overflow-x-auto">
             <table className="w-full" style={{ borderCollapse: 'collapse' }}>
               <thead>
@@ -2243,6 +2721,7 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
               </tbody>
             </table>
           </div>
+          )}
         </div>
       )}
 

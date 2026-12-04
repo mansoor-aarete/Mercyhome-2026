@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { OverflowList } from "../ui/overflow-list"
 import { Button } from "../ui/button"
 import { Input } from "../ui/input"
@@ -111,6 +111,17 @@ export function DeterminationView({
     useState<DeterminationSubSection>(
       referralsOnly ? "notifications" : initialSubSection,
     )
+  // Phones: keep the active sub-tab in view (same as ui/tabs TabsList).
+  const subTabStripRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const strip = subTabStripRef.current
+    if (!strip || !window.matchMedia("(max-width: 767px)").matches) return
+    const active = strip.querySelector<HTMLElement>("[data-active]")
+    if (!active || strip.scrollWidth <= strip.clientWidth) return
+    const l = strip.getBoundingClientRect()
+    const a = active.getBoundingClientRect()
+    strip.scrollLeft += a.left - l.left - (l.width - a.width) / 2
+  }, [activeSubSection])
 
   // Determination state
   const [determinationStatus, setDeterminationStatus] = useState("Approved")
@@ -473,7 +484,8 @@ export function DeterminationView({
       >
         {!referralsOnly && (
           <div
-            className="flex overflow-x-auto overflow-y-hidden border-b"
+            ref={subTabStripRef}
+            className="flex overflow-x-auto overflow-y-hidden border-b max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden"
             style={{
               borderColor: "var(--slds-g-color-border-base-1)",
               backgroundColor: "var(--slds-g-color-background-alt)",
@@ -481,7 +493,8 @@ export function DeterminationView({
           >
             <button
               onClick={() => setActiveSubSection("determination")}
-              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+              data-active={activeSubSection === "determination" || undefined}
+              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                 activeSubSection === "determination"
                   ? "text-[#145F33]"
                   : "text-[#706e6b] hover:text-[#080707]"
@@ -499,7 +512,8 @@ export function DeterminationView({
             </button>
             <button
               onClick={() => setActiveSubSection("notifications")}
-              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+              data-active={activeSubSection === "notifications" || undefined}
+              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                 activeSubSection === "notifications"
                   ? "text-[#145F33]"
                   : "text-[#706e6b] hover:text-[#080707]"
@@ -872,6 +886,52 @@ export function DeterminationView({
                           New Program Enrollment
                         </Button>
                       </div>
+                      {isMobile ? (
+                        programEnrollments.length === 0 ? (
+                          <p
+                            className="px-4 py-8 text-center text-[13px]"
+                            style={{
+                              color: "var(--slds-g-color-text-weak)",
+                            }}
+                          >
+                            No program enrollments yet. Click "New Program
+                            Enrollment" to add one.
+                          </p>
+                        ) : (
+                          <MobileCardList label="Program Enrollment">
+                            {programEnrollments.map((enrollment) => (
+                              <MobileRecordCard
+                                key={enrollment.id}
+                                title={enrollment.program}
+                                fields={[
+                                  ["Move In Date", formatDateForDisplay(enrollment.moveInDate)],
+                                  [
+                                    "Move Out Date",
+                                    enrollment.moveOutDate
+                                      ? formatDateForDisplay(enrollment.moveOutDate)
+                                      : "—",
+                                  ],
+                                  ["Available Beds", getAvailableBeds(enrollment.program)],
+                                ]}
+                                menuLabel={enrollment.program}
+                                menu={[
+                                  {
+                                    label: "Edit",
+                                    icon: <Pencil aria-hidden="true" />,
+                                    onSelect: () => handleOpenEnrollmentModal(enrollment),
+                                  },
+                                  {
+                                    label: "Delete",
+                                    icon: <Trash2 aria-hidden="true" />,
+                                    onSelect: () => handleDeleteEnrollment(enrollment.id),
+                                    destructive: true,
+                                  },
+                                ]}
+                              />
+                            ))}
+                          </MobileCardList>
+                        )
+                      ) : (
                       <div className="overflow-x-auto">
                         <table className="w-full text-[13px]">
                           <thead>
@@ -1022,6 +1082,7 @@ export function DeterminationView({
                           </tbody>
                         </table>
                       </div>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1213,47 +1274,38 @@ export function DeterminationView({
                             ["Agency", referral.referredOutTo || "\u2014"],
                           ]}
                           moreFields={[["Referred", referral.referred || "\u2014"]]}
-                          actions={
-                            <div className="flex justify-end gap-1">
-                              <Button
-                                variant="ghost"
-                                size="icon-xl"
-                                aria-label="View referral"
-                                title="View"
-                                onClick={() =>
-                                  handleOpenReferralDialog("view", referral)
-                                }
-                              >
-                                <Eye aria-hidden="true" />
-                              </Button>
-                              {!readOnly && (<>
-                              <Button
-                                variant="ghost"
-                                size="icon-xl"
-                                aria-label="Edit referral"
-                                title="Edit"
-                                onClick={() =>
-                                  handleOpenReferralDialog("edit", referral)
-                                }
-                              >
-                                <Pencil aria-hidden="true" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon-xl"
-                                aria-label="Delete referral"
-                                title="Delete"
-                                className="text-[#c23934] hover:text-[#c23934]"
-                                onClick={() => {
-                                  setDeleteReferralId(referral.id)
-                                  setDeleteConfirmOpen(true)
-                                }}
-                              >
-                                <Trash2 aria-hidden="true" />
-                              </Button>
-                              </>)}
-                            </div>
-                          }
+                          menuLabel={`referral ${
+                            memberOptions
+                              ? isoToMdy(referral.date) || referral.date
+                              : referral.date
+                          }`}
+                          menu={[
+                            {
+                              label: "View",
+                              icon: <Eye aria-hidden="true" />,
+                              onSelect: () =>
+                                handleOpenReferralDialog("view", referral),
+                            },
+                            ...(!readOnly
+                              ? [
+                                  {
+                                    label: "Edit",
+                                    icon: <Pencil aria-hidden="true" />,
+                                    onSelect: () =>
+                                      handleOpenReferralDialog("edit", referral),
+                                  },
+                                  {
+                                    label: "Delete",
+                                    icon: <Trash2 aria-hidden="true" />,
+                                    onSelect: () => {
+                                      setDeleteReferralId(referral.id)
+                                      setDeleteConfirmOpen(true)
+                                    },
+                                    destructive: true,
+                                  },
+                                ]
+                              : []),
+                          ]}
                         />
                       ))}
                     </MobileCardList>
@@ -1514,6 +1566,61 @@ export function DeterminationView({
                         border: "1px solid var(--slds-g-color-border-base-1)",
                       }}
                     >
+                      {isMobile ? (
+                        <>
+                          {/* The table's sortable headers, as a Sort control. */}
+                          <div className="px-4 pt-4">
+                            <MobileSortControl
+                              options={[
+                                { value: "date", label: "Date" },
+                                { value: "staffName", label: "Staff Name" },
+                                { value: "agency", label: "Agency" },
+                                { value: "referred", label: "Referred" },
+                              ]}
+                              value={sortColumn}
+                              direction={sortDirection}
+                              onSort={handleSort}
+                            />
+                          </div>
+                          <MobileCardList label="Referrals">
+                            {sortedReferrals.map((referral) => (
+                              <MobileRecordCard
+                                key={referral.id}
+                                title={referral.date}
+                                fields={[
+                                  ["Staff Name", referral.staffName || "—"],
+                                  ["Agency", referral.referredOutTo],
+                                  ["Referred", referral.referred],
+                                ]}
+                                menuLabel={`referral ${referral.date}`}
+                                menu={[
+                                  {
+                                    label: "View",
+                                    icon: <Eye aria-hidden="true" />,
+                                    onSelect: () =>
+                                      handleOpenReferralDialog("view", referral),
+                                  },
+                                  {
+                                    label: "Edit",
+                                    icon: <Pencil aria-hidden="true" />,
+                                    onSelect: () =>
+                                      handleOpenReferralDialog("edit", referral),
+                                  },
+                                  {
+                                    label: "Delete",
+                                    icon: <Trash2 aria-hidden="true" />,
+                                    onSelect: () => {
+                                      setDeleteReferralId(referral.id)
+                                      setDeleteConfirmOpen(true)
+                                    },
+                                    destructive: true,
+                                  },
+                                ]}
+                              />
+                            ))}
+                          </MobileCardList>
+                        </>
+                      ) : (
                       <div className="overflow-x-auto">
                         <table className="w-full text-[13px]">
                           <thead>
@@ -1706,6 +1813,7 @@ export function DeterminationView({
                           </tbody>
                         </table>
                       </div>
+                      )}
                     </div>
                   </div>
                 </>

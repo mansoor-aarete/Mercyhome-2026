@@ -774,6 +774,56 @@ export function TreatmentPlanningSupplementalSection({
                         (plainPlansLabel ? (
                           <div className="space-y-2">
                             <FieldLabel>Required Signatures</FieldLabel>
+                            {isMobile ? (
+                              <MobileCardList label="Required Signatures">
+                                {planForm.signatures.map((sig: any, i: number) => (
+                                  <MobileRecordCard
+                                    key={sig.role}
+                                    title={sig.role}
+                                    fields={[
+                                      [
+                                        "Number of Signatures",
+                                        <Select
+                                          value={
+                                            sig.numSignatures
+                                              ? String(sig.numSignatures)
+                                              : undefined
+                                          }
+                                          onValueChange={(v) =>
+                                            setPlanForm((f: any) => {
+                                              const s = [...f.signatures]
+                                              s[i] = { ...s[i], numSignatures: v }
+                                              return { ...f, signatures: s }
+                                            })
+                                          }
+                                        >
+                                          <SelectTrigger
+                                            surface="base"
+                                            className="w-24"
+                                            aria-label={`Number of signatures for ${sig.role}`}
+                                          >
+                                            <SelectValue placeholder="—" />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            {Array.from(
+                                              { length: 10 },
+                                              (_, n) => n + 1,
+                                            ).map((n) => (
+                                              <SelectItem
+                                                key={n}
+                                                value={String(n)}
+                                              >
+                                                {n}
+                                              </SelectItem>
+                                            ))}
+                                          </SelectContent>
+                                        </Select>,
+                                      ],
+                                    ]}
+                                  />
+                                ))}
+                              </MobileCardList>
+                            ) : (
                             <DSTable>
                               <TableHeader>
                                 <TableRow>
@@ -830,6 +880,7 @@ export function TreatmentPlanningSupplementalSection({
                                 ))}
                               </TableBody>
                             </DSTable>
+                            )}
                           </div>
                         ) : (
                           <div className="space-y-2">
@@ -1130,6 +1181,39 @@ export function TreatmentPlanningSupplementalSection({
                               )}
 
                               {planForm.clp_entries.length > 0 ? (
+                                isMobile ? (
+                                  <MobileCardList label="Community Launch Plan entries">
+                                    {planForm.clp_entries.map((e: any) => (
+                                      <MobileRecordCard
+                                        key={e.id}
+                                        title={e.domain}
+                                        fields={[
+                                          [
+                                            "Content",
+                                            <span className="whitespace-pre-wrap">
+                                              {e.content || "—"}
+                                            </span>,
+                                          ],
+                                          ["Timeframe", e.timeframe || "—"],
+                                        ]}
+                                        menu={[
+                                          {
+                                            label: "Modify",
+                                            icon: <Pencil aria-hidden="true" />,
+                                            onSelect: () => openModifyEntry(e),
+                                          },
+                                          {
+                                            label: "Remove",
+                                            icon: <Trash2 aria-hidden="true" />,
+                                            onSelect: () => removeEntry(e.id),
+                                            destructive: true,
+                                          },
+                                        ]}
+                                        menuLabel={e.domain}
+                                      />
+                                    ))}
+                                  </MobileCardList>
+                                ) : (
                                 <DSTable>
                                   <TableHeader>
                                     <TableRow>
@@ -1183,6 +1267,7 @@ export function TreatmentPlanningSupplementalSection({
                                     ))}
                                   </TableBody>
                                 </DSTable>
+                                )
                               ) : (
                                 <p className="slds-text-4 text-[var(--slds-g-color-text-weak)]">
                                   No plan entries yet. Click "Add" to record a
@@ -1355,6 +1440,39 @@ export function TreatmentPlanningSupplementalSection({
 
                               {/* Grid */}
                               {planForm.clp_entries.length > 0 ? (
+                                isMobile ? (
+                                  <MobileCardList label="Community Launch Plan entries">
+                                    {planForm.clp_entries.map((e: any) => (
+                                      <MobileRecordCard
+                                        key={e.id}
+                                        title={e.domain}
+                                        fields={[
+                                          [
+                                            "Content",
+                                            <span className="whitespace-pre-wrap">
+                                              {e.content || "—"}
+                                            </span>,
+                                          ],
+                                          ["Timeframe", e.timeframe || "—"],
+                                        ]}
+                                        menu={[
+                                          {
+                                            label: "Modify",
+                                            icon: <Pencil aria-hidden="true" />,
+                                            onSelect: () => openModifyEntry(e),
+                                          },
+                                          {
+                                            label: "Remove",
+                                            icon: <Trash2 aria-hidden="true" />,
+                                            onSelect: () => removeEntry(e.id),
+                                            destructive: true,
+                                          },
+                                        ]}
+                                        menuLabel={e.domain}
+                                      />
+                                    ))}
+                                  </MobileCardList>
+                                ) : (
                                 <div
                                   className="rounded-lg overflow-hidden"
                                   style={{
@@ -1462,6 +1580,7 @@ export function TreatmentPlanningSupplementalSection({
                                     </tbody>
                                   </table>
                                 </div>
+                                )
                               ) : (
                                 <div
                                   className="flex flex-col items-center justify-center py-6 rounded-lg"
@@ -1804,6 +1923,33 @@ export function TreatmentPlanningSupplementalSection({
                                   >
                                     No reasons for plan added.
                                   </div>
+                                ) : isMobile ? (
+                                  <MobileCardList label="Reason(s) for Plan">
+                                    {iep_reasons.map((r) => (
+                                      <MobileRecordCard
+                                        key={r.id}
+                                        title={r.reason}
+                                        fields={[]}
+                                        menu={[
+                                          {
+                                            label: "Remove",
+                                            icon: <Trash2 aria-hidden="true" />,
+                                            onSelect: () =>
+                                              setPlanForm((f: any) => ({
+                                                ...f,
+                                                iep_reasons: (
+                                                  f.iep_reasons ?? []
+                                                ).filter(
+                                                  (x: any) => x.id !== r.id,
+                                                ),
+                                              })),
+                                            destructive: true,
+                                          },
+                                        ]}
+                                        menuLabel={r.reason}
+                                      />
+                                    ))}
+                                  </MobileCardList>
                                 ) : (
                                   <table
                                     className="w-full text-[13px]"
@@ -2176,6 +2322,47 @@ export function TreatmentPlanningSupplementalSection({
                                   >
                                     No documents uploaded.
                                   </div>
+                                ) : isMobile ? (
+                                  <MobileCardList label="Documents">
+                                    {iep_documents.map((doc) => (
+                                      <MobileRecordCard
+                                        key={doc.id}
+                                        title={doc.name}
+                                        fields={[
+                                          ["Upload Date", doc.uploadDate],
+                                          ["Uploaded By", doc.uploadedBy],
+                                          ["Size", doc.size],
+                                        ]}
+                                        menu={[
+                                          {
+                                            label: "View",
+                                            icon: <Eye aria-hidden="true" />,
+                                            onSelect: () => {},
+                                          },
+                                          {
+                                            label: "Download",
+                                            icon: <Download aria-hidden="true" />,
+                                            onSelect: () => {},
+                                          },
+                                          {
+                                            label: "Remove",
+                                            icon: <Trash2 aria-hidden="true" />,
+                                            onSelect: () =>
+                                              setPlanForm((f: any) => ({
+                                                ...f,
+                                                iep_documents: (
+                                                  f.iep_documents ?? []
+                                                ).filter(
+                                                  (d: any) => d.id !== doc.id,
+                                                ),
+                                              })),
+                                            destructive: true,
+                                          },
+                                        ]}
+                                        menuLabel={doc.name}
+                                      />
+                                    ))}
+                                  </MobileCardList>
                                 ) : (
                                   <table
                                     className="w-full text-[13px]"
@@ -2411,6 +2598,44 @@ export function TreatmentPlanningSupplementalSection({
                                   >
                                     No coping skills recorded.
                                   </div>
+                                ) : isMobile ? (
+                                  <MobileCardList label="Coping Skills">
+                                    {shsp_copingSkills.map((s) => (
+                                      <MobileRecordCard
+                                        key={s.id}
+                                        title={s.skill}
+                                        fields={[]}
+                                        menu={[
+                                          {
+                                            label: "Modify",
+                                            icon: <Pencil aria-hidden="true" />,
+                                            onSelect: () =>
+                                              setPlanForm((f: any) => ({
+                                                ...f,
+                                                shsp_copingSkillModalOpen: true,
+                                                shsp_editingSkillId: s.id,
+                                                shsp_skillText: s.skill,
+                                              })),
+                                          },
+                                          {
+                                            label: "Remove",
+                                            icon: <Trash2 aria-hidden="true" />,
+                                            onSelect: () =>
+                                              setPlanForm((f: any) => ({
+                                                ...f,
+                                                shsp_copingSkills: (
+                                                  f.shsp_copingSkills ?? []
+                                                ).filter(
+                                                  (x: any) => x.id !== s.id,
+                                                ),
+                                              })),
+                                            destructive: true,
+                                          },
+                                        ]}
+                                        menuLabel={s.skill}
+                                      />
+                                    ))}
+                                  </MobileCardList>
                                 ) : (
                                   <table
                                     className="w-full text-[13px]"
@@ -2960,6 +3185,40 @@ export function TreatmentPlanningSupplementalSection({
                               )}
 
                               {list.length > 0 ? (
+                                isMobile ? (
+                                  <MobileCardList label={sec.label}>
+                                    {list.map((item) => (
+                                      <MobileRecordCard
+                                        key={item.id}
+                                        title={
+                                          <span className="whitespace-pre-wrap">
+                                            {item.text}
+                                          </span>
+                                        }
+                                        fields={[]}
+                                        menu={[
+                                          {
+                                            label: "Edit",
+                                            icon: <Pencil aria-hidden="true" />,
+                                            onSelect: () =>
+                                              openEdit(sec.key, item),
+                                          },
+                                          {
+                                            label: "Delete",
+                                            icon: <Trash2 aria-hidden="true" />,
+                                            onSelect: () =>
+                                              requestDelete(
+                                                sec.key,
+                                                item.id,
+                                              ),
+                                            destructive: true,
+                                          },
+                                        ]}
+                                        menuLabel={item.text}
+                                      />
+                                    ))}
+                                  </MobileCardList>
+                                ) : (
                                 <div
                                   className="rounded-lg overflow-hidden"
                                   style={{
@@ -3054,6 +3313,7 @@ export function TreatmentPlanningSupplementalSection({
                                     </tbody>
                                   </table>
                                 </div>
+                                )
                               ) : (
                                 <div
                                   className="flex flex-col items-center justify-center py-6 rounded-lg"
@@ -3583,6 +3843,47 @@ export function TreatmentPlanningSupplementalSection({
 
                               {/* Steps grid */}
                               {spa_steps.length > 0 ? (
+                                isMobile ? (
+                                  <MobileCardList label="Suicide Prevention Steps">
+                                    {spa_steps.map((step) => (
+                                      <MobileRecordCard
+                                        key={step.id}
+                                        title={
+                                          <span className="whitespace-pre-wrap">
+                                            {step.text}
+                                          </span>
+                                        }
+                                        fields={[]}
+                                        menu={[
+                                          {
+                                            label: "Edit",
+                                            icon: <Pencil aria-hidden="true" />,
+                                            onSelect: () =>
+                                              setPlanForm((f: any) => ({
+                                                ...f,
+                                                spa_panelOpen: true,
+                                                spa_editingStepId: step.id,
+                                                spa_stepText: step.text,
+                                                spa_stepValidationError: false,
+                                              })),
+                                          },
+                                          {
+                                            label: "Delete",
+                                            icon: <Trash2 aria-hidden="true" />,
+                                            onSelect: () =>
+                                              setPlanForm((f: any) => ({
+                                                ...f,
+                                                spa_confirmDeleteStepId:
+                                                  step.id,
+                                              })),
+                                            destructive: true,
+                                          },
+                                        ]}
+                                        menuLabel={step.text}
+                                      />
+                                    ))}
+                                  </MobileCardList>
+                                ) : (
                                 <div
                                   className="rounded-lg overflow-hidden"
                                   style={{
@@ -3684,6 +3985,7 @@ export function TreatmentPlanningSupplementalSection({
                                     </tbody>
                                   </table>
                                 </div>
+                                )
                               ) : (
                                 <div
                                   className="flex flex-col items-center justify-center py-6 rounded-lg"
@@ -4562,6 +4864,37 @@ export function TreatmentPlanningSupplementalSection({
 
                               {/* Safety Commitments grid */}
                               {nhc_safetyCommitments.length > 0 ? (
+                                isMobile ? (
+                                  <MobileCardList label="Safety Commitments">
+                                    {nhc_safetyCommitments.map((c) => (
+                                      <MobileRecordCard
+                                        key={c.id}
+                                        title={c.text}
+                                        fields={[]}
+                                        menu={[
+                                          {
+                                            label: "Modify",
+                                            icon: <Pencil aria-hidden="true" />,
+                                            onSelect: () =>
+                                              openModifyCommitment(c),
+                                          },
+                                          {
+                                            label: "Remove",
+                                            icon: <Trash2 aria-hidden="true" />,
+                                            onSelect: () =>
+                                              setPlanForm((f: any) => ({
+                                                ...f,
+                                                nhc_confirmDeleteCommitmentId:
+                                                  c.id,
+                                              })),
+                                            destructive: true,
+                                          },
+                                        ]}
+                                        menuLabel={c.text}
+                                      />
+                                    ))}
+                                  </MobileCardList>
+                                ) : (
                                 <div
                                   className="rounded-lg overflow-hidden"
                                   style={{
@@ -4645,6 +4978,7 @@ export function TreatmentPlanningSupplementalSection({
                                     </tbody>
                                   </table>
                                 </div>
+                                )
                               ) : (
                                 <div
                                   className="flex flex-col items-center justify-center py-6 rounded-lg"
@@ -5412,6 +5746,36 @@ export function TreatmentPlanningSupplementalSection({
 
                               {/* Reasons grid */}
                               {ssp_reasons.length > 0 ? (
+                                isMobile ? (
+                                  <MobileCardList label="Reasons">
+                                    {ssp_reasons.map((item) => (
+                                      <MobileRecordCard
+                                        key={item.id}
+                                        title={
+                                          <span className="whitespace-pre-wrap">
+                                            {item.reason}
+                                          </span>
+                                        }
+                                        fields={[]}
+                                        menu={[
+                                          {
+                                            label: "Edit Reason",
+                                            icon: <Pencil aria-hidden="true" />,
+                                            onSelect: () => openEdit(item),
+                                          },
+                                          {
+                                            label: "Remove Reason",
+                                            icon: <Trash2 aria-hidden="true" />,
+                                            onSelect: () =>
+                                              requestDelete(item.id),
+                                            destructive: true,
+                                          },
+                                        ]}
+                                        menuLabel={item.reason}
+                                      />
+                                    ))}
+                                  </MobileCardList>
+                                ) : (
                                 <div
                                   className="rounded-lg overflow-hidden"
                                   style={{
@@ -5501,6 +5865,7 @@ export function TreatmentPlanningSupplementalSection({
                                     </tbody>
                                   </table>
                                 </div>
+                                )
                               ) : (
                                 <div
                                   className="flex flex-col items-center justify-center py-6 rounded-lg"
@@ -5652,6 +6017,49 @@ export function TreatmentPlanningSupplementalSection({
                                     No documents uploaded.
                                   </p>
                                 </div>
+                              ) : isMobile ? (
+                                <MobileCardList label="Documents">
+                                  {ssp_documents.map((doc) => (
+                                    <MobileRecordCard
+                                      key={doc.id}
+                                      title={doc.name}
+                                      fields={[
+                                        ["Upload Date", doc.uploadDate],
+                                        ["Uploaded By", doc.uploadedBy],
+                                        ["Size", doc.size],
+                                      ]}
+                                      menu={[
+                                        {
+                                          label: "View",
+                                          icon: <Eye aria-hidden="true" />,
+                                          onSelect: () => {},
+                                        },
+                                        {
+                                          label: "Download",
+                                          icon: <Download aria-hidden="true" />,
+                                          onSelect: () => {},
+                                        },
+                                        {
+                                          label: "Remove",
+                                          icon: <Trash2 aria-hidden="true" />,
+                                          onSelect: () =>
+                                            setPlanForm((f: any) => ({
+                                              ...f,
+                                              ssp_documents: (
+                                                (f as any)
+                                                  .ssp_documents ?? []
+                                              ).filter(
+                                                (d: { id: number }) =>
+                                                  d.id !== doc.id,
+                                              ),
+                                            })),
+                                          destructive: true,
+                                        },
+                                      ]}
+                                      menuLabel={doc.name}
+                                    />
+                                  ))}
+                                </MobileCardList>
                               ) : (
                                 <div
                                   className="rounded-lg overflow-hidden"
@@ -6306,6 +6714,36 @@ export function TreatmentPlanningSupplementalSection({
 
                             {/* Service Grid */}
                             {planForm.asp_services.length > 0 ? (
+                              isMobile ? (
+                                <MobileCardList label="Services">
+                                  {planForm.asp_services.map((s: any) => (
+                                    <MobileRecordCard
+                                      key={s.id}
+                                      title={s.serviceName}
+                                      fields={[
+                                        [
+                                          "Breakdown of Minutes",
+                                          (s as any).breakdownOfMinutes || "—",
+                                        ],
+                                      ]}
+                                      menu={[
+                                        {
+                                          label: "Modify",
+                                          icon: <Pencil aria-hidden="true" />,
+                                          onSelect: () => openModifyService(s),
+                                        },
+                                        {
+                                          label: "Remove",
+                                          icon: <Trash2 aria-hidden="true" />,
+                                          onSelect: () => removeService(s.id),
+                                          destructive: true,
+                                        },
+                                      ]}
+                                      menuLabel={s.serviceName}
+                                    />
+                                  ))}
+                                </MobileCardList>
+                              ) : (
                               <div
                                 className="rounded-lg overflow-hidden"
                                 style={{
@@ -6400,6 +6838,7 @@ export function TreatmentPlanningSupplementalSection({
                                   </tbody>
                                 </table>
                               </div>
+                              )
                             ) : (
                               <div
                                 className="flex flex-col items-center justify-center py-6 rounded-lg"
@@ -6674,29 +7113,20 @@ export function TreatmentPlanningSupplementalSection({
                           ],
                           ["End Date", isoToMdy(plan.endDate) || plan.endDate || "\u2014"],
                         ]}
-                        actions={
-                          <div className="flex justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon-xl"
-                              aria-label={`Edit ${plan.planType}`}
-                              title="Edit Plan"
-                              onClick={() => openEditPlan(plan)}
-                            >
-                              <Pencil aria-hidden="true" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon-xl"
-                              aria-label={`Delete ${plan.planType}`}
-                              title="Delete Plan"
-                              className="text-[#c23934] hover:text-[#c23934]"
-                              onClick={() => handleDeletePlan(plan.id)}
-                            >
-                              <Trash2 aria-hidden="true" />
-                            </Button>
-                          </div>
-                        }
+                        menu={[
+                          {
+                            label: "Edit Plan",
+                            icon: <Pencil aria-hidden="true" />,
+                            onSelect: () => openEditPlan(plan),
+                          },
+                          {
+                            label: "Delete Plan",
+                            icon: <Trash2 aria-hidden="true" />,
+                            onSelect: () => handleDeletePlan(plan.id),
+                            destructive: true,
+                          },
+                        ]}
+                        menuLabel={plan.planType}
                       />
                     ))}
                   </MobileCardList>
@@ -6844,6 +7274,59 @@ export function TreatmentPlanningSupplementalSection({
             {!plainPlansLabel && (
               <>
                 {/* Supplemental Plans Table */}
+                {isMobile ? (
+                  <MobileCardList label="Supplemental Plans">
+                    {supplementalPlans.map((plan: any) => (
+                      <MobileRecordCard
+                        key={plan.id}
+                        title={plan.planType}
+                        fields={[
+                          ["Start Date", plan.startDate],
+                          ...(showMemberColumn
+                            ? ([["Member", plan.member || "—"]] as [string, string][])
+                            : []),
+                          ["Description", plan.description],
+                        ]}
+                        moreFields={[
+                          ["Re-Evaluation Date", plan.reEvaluationDate],
+                          ["End Date", plan.endDate],
+                        ]}
+                        menu={[
+                          {
+                            label: "Edit Plan",
+                            icon: <Pencil aria-hidden="true" />,
+                            onSelect: () => {
+                              // Pre-fill 3-tab modal with existing plan data
+                              setPlanForm((f: any) => ({
+                                ...f,
+                                planType: plan.planType || "",
+                                startDate: plan.startDate || "",
+                                endDate: (plan as any).endDate || "",
+                                reEvalDates: [
+                                  plan.reEvaluationDate || "",
+                                  (plan as any).reEvalDate2 || "",
+                                  (plan as any).reEvalDate3 || "",
+                                ],
+                                description: plan.description || "",
+                                ...((plan as any).studyTime ?? {}),
+                              }))
+                              setEditingPlanId(plan.id)
+                              setAddPlanTab("overview")
+                              setIsAddPlanModalOpen(true)
+                            },
+                          },
+                          {
+                            label: "Delete",
+                            icon: <Trash2 aria-hidden="true" />,
+                            onSelect: () => handleDeletePlan(plan.id),
+                            destructive: true,
+                          },
+                        ]}
+                        menuLabel={plan.planType}
+                      />
+                    ))}
+                  </MobileCardList>
+                ) : (
                 <div
                   className="rounded overflow-hidden"
                   style={{
@@ -7000,6 +7483,7 @@ export function TreatmentPlanningSupplementalSection({
                     </table>
                   </div>
                 </div>
+                )}
               </>
             )}
 

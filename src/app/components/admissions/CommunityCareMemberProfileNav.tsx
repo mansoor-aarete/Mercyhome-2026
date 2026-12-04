@@ -25,25 +25,7 @@ type Group = {
   items?: Item[];
 };
 
-export function CommunityCareMemberProfileNav({
-  activeTab,
-  setActiveTab,
-  activeOverviewSection,
-  setActiveOverviewSection,
-  activeHealthSection,
-  setActiveHealthSection,
-  activeMedicationSection,
-  setActiveMedicationSection,
-  activeIncidentSection,
-  setActiveIncidentSection,
-  activeClinicalSection,
-  setActiveClinicalSection,
-  hasPass,
-  ariaLabel = "Community Care Member sections",
-  showReferrals = false,
-  showReadmissions = false,
-}: {
-  ariaLabel?: string;
+type NavArgs = {
   /** General > Readmissions (US 20445): Community Care Members and any
    *  youth with at least one Re-Admittance Request. */
   showReadmissions?: boolean;
@@ -62,15 +44,34 @@ export function CommunityCareMemberProfileNav({
   activeClinicalSection: string;
   setActiveClinicalSection: (s: string) => void;
   hasPass: boolean;
-}) {
-  const [manual, setManual] = useState<Record<string, boolean>>({
-    general: true,
-  });
+  /** Called after an item is chosen (phones: closes the Sections sheet). */
+  onNavigate?: () => void;
+};
 
+/** The navigation's groups and items, with their selected state. */
+function memberNavGroups({
+  activeTab,
+  setActiveTab,
+  activeOverviewSection,
+  setActiveOverviewSection,
+  activeHealthSection,
+  setActiveHealthSection,
+  activeMedicationSection,
+  setActiveMedicationSection,
+  activeIncidentSection,
+  setActiveIncidentSection,
+  activeClinicalSection,
+  setActiveClinicalSection,
+  hasPass,
+  showReferrals = false,
+  showReadmissions = false,
+  onNavigate,
+}: NavArgs): Group[] {
   const tab = (id: string) => activeTab === id;
   const go = (id: string, after?: () => void) => () => {
     setActiveTab(id);
     after?.();
+    onNavigate?.();
   };
 
   const EDU_TABS = [
@@ -108,7 +109,7 @@ export function CommunityCareMemberProfileNav({
     }),
   });
 
-  const groups: Group[] = [
+  return [
     {
       key: "general",
       label: "General",
@@ -316,15 +317,46 @@ export function CommunityCareMemberProfileNav({
       ],
     },
   ];
+}
 
+/**
+ * Where the profile is, as the phone Sections button shows it — e.g.
+ * "General › Constituent Details" or "Incidents".
+ */
+export function memberNavCurrentLabel(args: NavArgs): string {
+  for (const g of memberNavGroups(args)) {
+    if (g.direct) {
+      if (g.direct.active) return g.label;
+      continue;
+    }
+    for (const it of g.items ?? []) {
+      const child = it.children?.find((c) => c.selected);
+      if (child) return `${g.label} › ${it.label} › ${child.label}`;
+      if (it.selected) return `${g.label} › ${it.label}`;
+    }
+  }
+  return "Sections";
+}
+
+export function CommunityCareMemberProfileNav({
+  ariaLabel = "Community Care Member sections",
+  ...args
+}: NavArgs & { ariaLabel?: string }) {
+  const [manual, setManual] = useState<Record<string, boolean>>({
+    general: true,
+  });
+  const groups = memberNavGroups(args);
+
+  // max-md:min-h-11: on phones (in the Sections sheet) every row is a 44px
+  // tap target; the sidebar on tablet/desktop is unchanged.
   const topClass = (active: boolean) =>
-    `w-full text-left px-3 py-2 text-[13px] font-medium rounded transition-colors mt-2 flex items-center justify-between outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 ${
+    `w-full text-left px-3 py-2 text-[13px] font-medium rounded transition-colors mt-2 flex items-center justify-between outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 max-md:min-h-11 ${
       active
         ? "bg-[#145F33] text-white"
         : "text-[#080707] hover:bg-[#f3f3f3]"
     }`;
   const childClass = (selected: boolean, nested = false) =>
-    `w-full text-left ${nested ? "pl-9" : "pl-6"} pr-3 py-1.5 text-[12px] rounded border-l-[3px] transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 ${
+    `w-full text-left ${nested ? "pl-9" : "pl-6"} pr-3 py-1.5 text-[12px] rounded border-l-[3px] transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 max-md:min-h-11 ${
       selected
         ? "border-[#145F33] bg-[#f3f3f3] text-[#145F33] font-semibold"
         : "border-transparent font-medium text-[#706e6b] hover:bg-[#f3f3f3]"

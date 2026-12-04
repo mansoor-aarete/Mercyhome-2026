@@ -24,6 +24,8 @@ import {
 import { formatMdy, toLocalIso, parseIsoLocal } from "../../lib/dateFormat";
 import { getDemoUserName } from "../../lib/demoIdentity";
 import { toast } from "sonner@2.0.3";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 
 // Standard OTC Medications List (AC2)
 const STANDARD_OTC_MEDICATIONS = [
@@ -257,6 +259,9 @@ export function StandardOTCView() {
   } | null>(null);
 
   const [selectedConsentToEndRevoke, setSelectedConsentToEndRevoke] = useState<ConsentRecord | null>(null);
+
+  // Phones (< md): the two tables render as the phase-1 card list instead.
+  const isMobile = useIsMobile();
 
   // AC15, AC16: Calculate active consent based on status and dates
   const calculateConsentStatus = (consent: ConsentRecord): ConsentStatus => {
@@ -512,7 +517,7 @@ export function StandardOTCView() {
     <div className="space-y-6">
       {/* Top Section: OTC Authorizations */}
       <div>
-        <div className="mb-4 flex items-start justify-between gap-4">
+        <div className="mb-4 flex items-start justify-between gap-4 max-md:flex-wrap">
           <div>
             <h2 className="text-[16px] font-semibold" style={{ color: "var(--slds-g-color-text-default)" }}>
               OTC Authorizations
@@ -561,6 +566,42 @@ export function StandardOTCView() {
           )}
 
           {/* Medications Table */}
+          {isMobile ? (
+            <MobileCardList label="OTC Authorizations">
+              {STANDARD_OTC_MEDICATIONS.map((medication) => {
+                const status = getApprovalStatus(medication.id);
+                return (
+                  <MobileRecordCard
+                    key={medication.id}
+                    title={medication.name}
+                    badges={
+                      <>
+                        {status === "approved" && (
+                          <Badge
+                            className="inline-flex items-center gap-1.5 bg-green-100 text-green-800 border-green-300"
+                            style={{ borderRadius: "12px", padding: "4px 12px" }}
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            Approved
+                          </Badge>
+                        )}
+                        {status === "not-approved" && (
+                          <Badge
+                            className="inline-flex items-center gap-1.5 bg-red-100 text-red-800 border-red-300"
+                            style={{ borderRadius: "12px", padding: "4px 12px" }}
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                            Not Approved
+                          </Badge>
+                        )}
+                      </>
+                    }
+                    fields={[["Category", medication.category]]}
+                  />
+                );
+              })}
+            </MobileCardList>
+          ) : (
           <div className="overflow-x-auto">
             <table className="w-full" style={{ borderCollapse: "collapse" }}>
               <thead>
@@ -636,6 +677,7 @@ export function StandardOTCView() {
               </tbody>
             </table>
           </div>
+          )}
         </div>
       </div>
 
@@ -658,6 +700,76 @@ export function StandardOTCView() {
             backgroundColor: "var(--slds-g-color-background-base)",
           }}
         >
+          {isMobile ? (
+            consentsWithStatus.length === 0 ? (
+              <div className="px-5 py-8 text-center">
+                <div style={{ color: "var(--slds-g-color-text-weak)" }}>
+                  <FileText className="h-12 w-12 mx-auto mb-2 opacity-30" />
+                  <p className="text-[13px]">No consent records found</p>
+                </div>
+              </div>
+            ) : (
+              <MobileCardList label="Standard OTC Consent History">
+                {consentsWithStatus.map((consent) => (
+                  <MobileRecordCard
+                    key={consent.id}
+                    title={
+                      // Same handler as the table's row click.
+                      <button
+                        type="button"
+                        className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                        style={{ color: "var(--color-link-blue)", fontSize: "inherit" }}
+                        onClick={() => handleConsentRecordClick(consent)}
+                      >
+                        {formatDate(consent.startDate)}
+                      </button>
+                    }
+                    badges={
+                      <Badge
+                        className={getStatusBadgeStyle(consent.status)}
+                        style={{ borderRadius: "12px", padding: "4px 12px" }}
+                      >
+                        {consent.status}
+                      </Badge>
+                    }
+                    fields={[
+                      ["Start Date", formatDate(consent.startDate)],
+                      ["End Date (Inclusive)", formatDate(consent.endDate)],
+                      ["Executed Date", formatDate(consent.executedDate)],
+                    ]}
+                    menuLabel={`consent starting ${formatDate(consent.startDate)}`}
+                    menu={[
+                      {
+                        label: "View Record Details",
+                        icon: <Eye aria-hidden="true" />,
+                        onSelect: () => handleViewConsent(consent),
+                      },
+                      {
+                        label: "Copy/Renew Consent",
+                        icon: <Copy aria-hidden="true" />,
+                        onSelect: () => handleRenewConsent(consent),
+                      },
+                      // Same condition as the table's End/Revoke icon.
+                      ...(consent.status === "Active" || consent.status === "Executed"
+                        ? [
+                            {
+                              label: "End/Revoke Consent",
+                              icon: <XCircle aria-hidden="true" />,
+                              onSelect: () => {
+                                setActionType("end");
+                                setSelectedConsentToEndRevoke(consent);
+                                setShowEndRevokeModal(true);
+                              },
+                              destructive: true,
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                ))}
+              </MobileCardList>
+            )
+          ) : (
           <div className="overflow-x-auto">
             <table className="w-full" style={{ borderCollapse: "collapse" }}>
               <thead>
@@ -811,6 +923,7 @@ export function StandardOTCView() {
               </tbody>
             </table>
           </div>
+          )}
         </div>
 
         {/* Info Note */}

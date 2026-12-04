@@ -20,7 +20,7 @@ import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
 import { useCommunityCareTableFilters } from "../pages/useCommunityCareConnectionFilters";
 import { useIsMobile } from "../ui/use-mobile";
-import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
+import { MobileCardList, MobileRecordCard, type MobileField } from "../pages/CommunityCareMobileList";
 
 interface Relationship {
     id: string;
@@ -235,10 +235,9 @@ export function RelationshipsSection({
      *  default keeps the existing Admissions sample name. */
     subjectName?: string;
 } = {}) {
-    // Community Care (memberOptions) on phones (< md): Card rows instead of
-    // the table. Admissions (no memberOptions) and desktop are unchanged.
+    // Phones (< md): Card rows instead of the Relationships and Emergency
+    // Contacts tables. Desktop and tablet are unchanged.
     const isMobile = useIsMobile();
-    const ccMobile = !!memberOptions && isMobile;
     // Community Care (memberOptions): white header, dark bold labels.
     const ccHead = memberOptions
         ? "!bg-white !text-[#080707] font-semibold !border-b border-[var(--slds-g-color-border-base-1)]"
@@ -887,7 +886,7 @@ export function RelationshipsSection({
                             className="py-6"
                         />
                     </div>
-                ) : ccMobile ? (
+                ) : isMobile ? (
                     <MobileCardList label="Relationships">
                         {shownRelationships.map((relationship) => {
                             const relatedConstituent = mockRelatedConstituents.find(c => c.id === relationship.relatedTo);
@@ -906,7 +905,9 @@ export function RelationshipsSection({
                                     title={<span style={{ color: "var(--color-link-blue)" }}>{name}</span>}
                                     fields={[
                                         [relationshipColumnLabel.charAt(0) + relationshipColumnLabel.slice(1).toLowerCase(), relText],
-                                        ["Members", String(relationship.members ?? "") || "\u2014"],
+                                        ...(memberOptions
+                                            ? ([["Members", String(relationship.members ?? "") || "\u2014"]] as [string, string][])
+                                            : []),
                                         ["Start Date", isoToMdy(relationship.startDate) || relationship.startDate || "\u2014"],
                                     ]}
                                     moreFields={[
@@ -914,14 +915,18 @@ export function RelationshipsSection({
                                         ["Involvement", relationship.involvementLevel || "\u2014"],
                                         ["Emergency Contact", flag(relationship.emergencyContact, "Emergency contact")],
                                         ["Legal Guardian", flag(relationship.legalGuardian, "Legal guardian")],
+                                        ...(!memberOptions
+                                            ? ([["Eligible For Pass", flag(relationship.eligibleForPass, "Eligible for pass")]] as MobileField[])
+                                            : []),
                                     ]}
-                                    actions={
-                                        <div className="flex justify-end">
-                                            <Button variant="ghost" size="icon-xl" aria-label={`Edit relationship with ${name}`} title="Edit" onClick={() => handleEditRelationship(relationship)}>
-                                                <Pencil aria-hidden="true" />
-                                            </Button>
-                                        </div>
-                                    }
+                                    menuLabel={`relationship with ${name}`}
+                                    menu={[
+                                        {
+                                            label: "Edit",
+                                            icon: <Pencil aria-hidden="true" />,
+                                            onSelect: () => handleEditRelationship(relationship),
+                                        },
+                                    ]}
                                 />
                             );
                         })}
@@ -1024,6 +1029,58 @@ export function RelationshipsSection({
                             className="py-6"
                         />
                     </div>
+                ) : isMobile ? (
+                    <MobileCardList label="Emergency Contacts">
+                        {[...emergencyContacts].sort((a, b) => {
+                            if (a.isPrimary) return -1;
+                            if (b.isPrimary) return 1;
+                            return a.sortOrder - b.sortOrder;
+                        }).map((contact) => (
+                            <MobileRecordCard
+                                key={contact.id}
+                                title={<span style={{ color: "var(--color-link-blue)" }}>{contact.name}</span>}
+                                badges={contact.isPrimary ? <Badge variant="success">Primary</Badge> : undefined}
+                                fields={[
+                                    [
+                                        "Sort Order",
+                                        <Select
+                                            value={String(contact.sortOrder)}
+                                            onValueChange={(value) => handleSortOrderChange(contact.id, parseInt(value))}
+                                            disabled={contact.isPrimary}
+                                        >
+                                            <SelectTrigger surface="base" size="sm" className="w-16" aria-label={`Sort order for ${contact.name}`}>
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {contact.isPrimary ? (
+                                                    <SelectItem value="1">1</SelectItem>
+                                                ) : (
+                                                    Array.from({ length: emergencyContacts.length }, (_, i) => i + 1)
+                                                        .filter(pos => pos !== 1)
+                                                        .map(pos => <SelectItem key={pos} value={String(pos)}>{pos}</SelectItem>)
+                                                )}
+                                            </SelectContent>
+                                        </Select>,
+                                    ],
+                                    ["Relationship", contact.relationship],
+                                    ["Phone", contact.phone],
+                                    ["Address", contact.address],
+                                ]}
+                                menuLabel={contact.name}
+                                menu={[
+                                    ...(!contact.isPrimary
+                                        ? [{ label: "Set Primary", onSelect: () => handleSetPrimaryContact(contact.id) }]
+                                        : []),
+                                    {
+                                        label: "Remove from emergency contacts",
+                                        icon: <XIcon aria-hidden="true" />,
+                                        onSelect: () => handleRemoveEmergencyContact(contact.id),
+                                        destructive: true,
+                                    },
+                                ]}
+                            />
+                        ))}
+                    </MobileCardList>
                 ) : (
                     <div className="overflow-x-auto">
                         <Table style={{ minWidth: "900px" }}>

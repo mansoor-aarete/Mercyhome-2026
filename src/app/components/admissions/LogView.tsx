@@ -34,6 +34,14 @@ import {
   useMedicationLogState,
 } from "../../data/medicationLogStore";
 import { formatMdy } from "../../lib/dateFormat";
+import { Checkbox } from "../ui/checkbox";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileFilterSheet,
+  MobileRecordCard,
+  MobileSortControl,
+} from "../pages/CommunityCareMobileList";
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
@@ -181,6 +189,25 @@ export function LogView({
 
   const activeFilterCount = Object.keys(columnFilters).length;
 
+  // Phones (< md): the grid and the Attestations table render as the
+  // phase-1 card list. The grid's value-select column filters go in the
+  // Filters sheet with the same filter shape the header dropdown applies.
+  const isMobile = useIsMobile();
+  function setValueSelectFilter(key: string, values: string[]) {
+    setColumnFilters((prev) => {
+      const n = { ...prev };
+      if (values.length > 0)
+        n[key] = {
+          mode: "value-select",
+          textOp: "contains",
+          textValue: "",
+          selectedValues: new Set(values),
+        };
+      else delete n[key];
+      return n;
+    });
+  }
+
   // ── Render ──────────────────────────────────────────────────────────────────
 
   if (!youthId) {
@@ -290,6 +317,121 @@ export function LogView({
       </div>
 
       {/* ── Grid ── */}
+      {isMobile ? (
+        <div
+          className="rounded-lg"
+          style={{
+            border: "1px solid var(--slds-g-color-border-base-1)",
+          }}
+        >
+          <div className="flex flex-col gap-2 px-4 pt-4">
+            <MobileSortControl
+              options={columns
+                .filter((c) => c.sortable)
+                .map((c) => ({ value: c.key, label: c.label }))}
+              value={sortField}
+              direction={sortDir}
+              onSort={handleSort}
+            />
+            <MobileFilterSheet
+              filters={columns
+                .filter(
+                  (c) =>
+                    c.filterable && c.filterType === "value-select",
+                )
+                .map((c) => ({
+                  key: c.key,
+                  label: c.label,
+                  options: columnValues[c.key] ?? [],
+                  value: Array.from(
+                    columnFilters[c.key]?.selectedValues ?? [],
+                  ),
+                  onValueChange: (v: string[]) =>
+                    setValueSelectFilter(c.key, v),
+                }))}
+            />
+          </div>
+          {sortedEntries.length === 0 ? (
+            <p
+              className="slds-text-4"
+              style={{
+                padding: "40px 16px",
+                textAlign: "center",
+                color: "var(--slds-g-color-text-weak)",
+              }}
+            >
+              No log entries match the current filters.
+            </p>
+          ) : (
+            <MobileCardList label="Medication Log">
+              {sortedEntries.map((entry) => {
+                const valueOf = (key: string) =>
+                  String(
+                    (entry as unknown as Record<string, unknown>)[
+                      key
+                    ] ?? "",
+                  );
+                const rest = columns.filter(
+                  (c) =>
+                    c.key !== "medicationDose" &&
+                    c.key !== "logType",
+                );
+                const field = (c: (typeof columns)[number]) =>
+                  [c.label, valueOf(c.key) || "—"] as [
+                    string,
+                    string,
+                  ];
+                return (
+                  <MobileRecordCard
+                    key={entry.id}
+                    title={
+                      <button
+                        type="button"
+                        className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                        style={{
+                          color: "var(--color-link-blue)",
+                          fontSize: "inherit",
+                        }}
+                        onClick={() => setViewModalEntry(entry)}
+                      >
+                        {entry.medicationDose || "—"}
+                      </button>
+                    }
+                    badges={
+                      columns.some((c) => c.key === "logType") && (
+                        <span
+                          className="inline-flex px-2 py-0.5 rounded-full slds-text-3 font-semibold whitespace-nowrap"
+                          style={{
+                            backgroundColor: logTypeBadge(
+                              entry.logType,
+                            ).bg,
+                            color: logTypeBadge(entry.logType).color,
+                            border: `1px solid ${logTypeBadge(entry.logType).border}`,
+                          }}
+                        >
+                          {entry.logType}
+                        </span>
+                      )
+                    }
+                    fields={[
+                      [
+                        "Select",
+                        <Checkbox
+                          checked={selectedIds.has(entry.id)}
+                          onCheckedChange={() => toggleRow(entry.id)}
+                          aria-label={`Select log entry ${entry.id}`}
+                        />,
+                      ],
+                      ...rest.slice(0, 3).map(field),
+                    ]}
+                    moreFields={rest.slice(3).map(field)}
+                  />
+                );
+              })}
+            </MobileCardList>
+          )}
+        </div>
+      ) : (
       <LogGridTable
         columns={columns}
         rows={sortedEntries}
@@ -313,6 +455,7 @@ export function LogView({
         onToggleRow={toggleRow}
         onOpen={setViewModalEntry}
       />
+      )}
 
       {/* ── Record count ── */}
       <div className="mt-2">
@@ -382,6 +525,34 @@ export function LogView({
               >
                 No attestations found for the selected records.
               </p>
+            ) : isMobile ? (
+              <MobileCardList label="Attestations">
+                {attestationsToShow.map((a) => (
+                  <MobileRecordCard
+                    key={a.id}
+                    title={a.date}
+                    badges={
+                      <span
+                        className="inline-flex px-2 py-0.5 rounded-full slds-text-3 font-semibold"
+                        style={{
+                          backgroundColor: logTypeBadge(
+                            a.logType,
+                          ).bg,
+                          color: logTypeBadge(a.logType)
+                            .color,
+                          border: `1px solid ${logTypeBadge(a.logType).border}`,
+                        }}
+                      >
+                        {a.logType}
+                      </span>
+                    }
+                    fields={[
+                      ["Time", a.time],
+                      ["Staff", a.staff],
+                    ]}
+                  />
+                ))}
+              </MobileCardList>
             ) : (
               <table
                 style={{

@@ -25,6 +25,8 @@ import {
 } from "../ui/select";
 import { Textarea } from "../ui/textarea";
 import { formatMdy } from "../../lib/dateFormat";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 
 interface CPIEligibility {
   id: number;
@@ -37,6 +39,8 @@ interface CPIEligibility {
 }
 
 export function CPIEligibilitySection() {
+  // Phones (< md): Card rows instead of the table. Desktop is unchanged.
+  const isMobile = useIsMobile();
   // CPI Eligibility Data
   const [cpiRecords, setCpiRecords] = useState<
     CPIEligibility[]
@@ -238,6 +242,54 @@ export function CPIEligibilitySection() {
               one.
             </p>
           </div>
+        ) : isMobile ? (
+          <MobileCardList label="CPI Eligibility">
+            {cpiRecords.map((record) => (
+              <MobileRecordCard
+                key={record.id}
+                title={record.startDate}
+                fields={[
+                  ["End Date", record.endDate || "-"],
+                  ["Type", record.type],
+                  ["Status", record.status],
+                ]}
+                moreFields={[
+                  ["Details", record.details],
+                  [
+                    "Approved By",
+                    <span
+                      style={{
+                        color: (record as any).approvedBy
+                          ? "#145F33"
+                          : "var(--slds-g-color-text-weak)",
+                      }}
+                    >
+                      {(record as any).approvedBy || "—"}
+                    </span>,
+                  ],
+                ]}
+                menuLabel={`${record.type} ${record.startDate}`}
+                menu={[
+                  {
+                    label: "Edit",
+                    icon: <Pencil aria-hidden="true" />,
+                    onSelect: () => handleEdit(record),
+                  },
+                  {
+                    label: "Delete",
+                    icon: <Trash2 aria-hidden="true" />,
+                    onSelect: () => handleDelete(record.id),
+                    destructive: true,
+                  },
+                  {
+                    label: "Reviewer Approval",
+                    icon: <ClipboardCheck aria-hidden="true" />,
+                    onSelect: () => handleReview(record),
+                  },
+                ]}
+              />
+            ))}
+          </MobileCardList>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">

@@ -79,6 +79,19 @@ interface LeadDetailEducationTabProps {
 }
 
 export function LeadDetailEducationTab({ activeEducationSection, activeTab, careerRecommendationComments, careerRecommendations, mockSchoolAccounts, newSchoolData, newSchoolRecommendation, schoolComments, schoolSearch, selectedSchoolAccount, setActiveEducationSection, setCareerRecommendationComments, setCareerRecommendations, setNewSchoolData, setNewSchoolRecommendation, setSchoolComments, setSchoolSearch, setSelectedSchoolAccount, setShowSchoolDropdown, setShowSchoolModal, showSchoolDropdown, showSchoolModal }: LeadDetailEducationTabProps) {
+  // Phones (< md): keep the active sub-tab in view in the sub-tab strip —
+  // the same logic as ui/tabs TabsList.
+  const subTabStripRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = subTabStripRef.current;
+    if (!strip || !window.matchMedia("(max-width: 767px)").matches) return;
+    const index = ["academic", "behavioural", "employment", "recommendations"].indexOf(activeEducationSection);
+    const active = strip.children[index] as HTMLElement | undefined;
+    if (!active || strip.scrollWidth <= strip.clientWidth) return;
+    const l = strip.getBoundingClientRect();
+    const a = active.getBoundingClientRect();
+    strip.scrollLeft += a.left - l.left - (l.width - a.width) / 2;
+  }, [activeEducationSection, activeTab]);
   return (
     <>
                         {activeTab === "education" && (
@@ -91,10 +104,10 @@ export function LeadDetailEducationTab({ activeEducationSection, activeTab, care
                                     backgroundColor: 'var(--slds-g-color-background-alt)'
                                   }}
                                 >
-                                    <div className="flex overflow-x-auto overflow-y-hidden">
+                                    <div ref={subTabStripRef} className="flex overflow-x-auto overflow-y-hidden max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden">
                                         <button
                                           onClick={() => setActiveEducationSection("academic")}
-                                          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+                                          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                                             activeEducationSection === "academic" 
                                               ? "text-[#145F33]" 
                                               : "text-[#706e6b] hover:text-[#080707]"
@@ -112,7 +125,7 @@ export function LeadDetailEducationTab({ activeEducationSection, activeTab, care
                                         </button>
                                         <button
                                           onClick={() => setActiveEducationSection("behavioural")}
-                                          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+                                          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                                             activeEducationSection === "behavioural" 
                                               ? "text-[#145F33]" 
                                               : "text-[#706e6b] hover:text-[#080707]"
@@ -130,7 +143,7 @@ export function LeadDetailEducationTab({ activeEducationSection, activeTab, care
                                         </button>
                                         <button
                                           onClick={() => setActiveEducationSection("employment")}
-                                          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+                                          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                                             activeEducationSection === "employment" 
                                               ? "text-[#145F33]" 
                                               : "text-[#706e6b] hover:text-[#080707]"
@@ -148,7 +161,7 @@ export function LeadDetailEducationTab({ activeEducationSection, activeTab, care
                                         </button>
                                         <button
                                           onClick={() => setActiveEducationSection("recommendations")}
-                                          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+                                          className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                                             activeEducationSection === "recommendations" 
                                               ? "text-[#145F33]" 
                                               : "text-[#706e6b] hover:text-[#080707]"

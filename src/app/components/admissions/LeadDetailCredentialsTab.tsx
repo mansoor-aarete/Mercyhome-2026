@@ -64,6 +64,12 @@ import {
   useOwnerEducationVocation,
   type OwnedCredential,
 } from "../../data/constituentEducationVocationStore";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileRecordCard,
+  type MobileAction,
+} from "../pages/CommunityCareMobileList";
 
 const CREDENTIAL_OPTIONS = [
   "OSHA Construction Certification (10 Hour)",
@@ -121,6 +127,8 @@ export function LeadDetailCredentialsTab({
    *  Edit mode for the saved record, alongside "Save & Close". */
   saveAndStay?: boolean;
 } = {}) {
+  // Phones (< md): Card rows instead of the table. Desktop is unchanged.
+  const isMobile = useIsMobile();
   const ownerRecords = useOwnerEducationVocation(
     owner?.id ?? "",
   );
@@ -308,6 +316,81 @@ export function LeadDetailCredentialsTab({
         </div>
 
         {/* Grid */}
+        {isMobile ? (
+          credentials.length === 0 ? (
+            <p
+              className="px-4 py-10 text-center text-[13px]"
+              style={{
+                color: "var(--slds-g-color-text-weak)",
+              }}
+            >
+              No credentials found. Click{" "}
+              <strong>Create New Credential</strong> to
+              add one.
+            </p>
+          ) : (
+            <MobileCardList label="Credentials">
+              {credentials.map((row) => {
+                const name = credentialDisplayName(row);
+                const menu: MobileAction[] = [
+                  ...(owner
+                    ? [
+                        {
+                          label: "View",
+                          icon: <Eye aria-hidden="true" />,
+                          onSelect: () => openRecord(row, "view"),
+                        },
+                      ]
+                    : []),
+                  {
+                    label: "Edit",
+                    icon: <Pencil aria-hidden="true" />,
+                    onSelect: () => openRecord(row, "edit"),
+                  },
+                  ...(owner && allowDelete
+                    ? [
+                        {
+                          label: "Delete",
+                          icon: <Trash2 aria-hidden="true" />,
+                          onSelect: () => setDeleteTarget(row),
+                          destructive: true,
+                        },
+                      ]
+                    : []),
+                  ...(!owner
+                    ? [
+                        {
+                          label: "Delete",
+                          icon: <Trash2 aria-hidden="true" />,
+                          onSelect: () => deleteLocalCredential(row.id),
+                          destructive: true,
+                        },
+                      ]
+                    : []),
+                ];
+                return (
+                  <MobileRecordCard
+                    key={row.id}
+                    title={name}
+                    fields={[
+                      [columns[1], row.credentialType],
+                      ["Issue Date", row.issueDate || "—"],
+                      ["Expiration Date", row.expirationDate || "—"],
+                    ]}
+                    moreFields={[
+                      [
+                        "Issuing Organization",
+                        row.issuingOrganization || "—",
+                      ],
+                    ]}
+                    menuLabel={name}
+                    menu={menu}
+                  />
+                );
+              })}
+            </MobileCardList>
+          )
+        ) : (
         <div className="overflow-x-auto">
           <Table>
             <TableHeader>
@@ -434,6 +517,7 @@ export function LeadDetailCredentialsTab({
             </TableBody>
           </Table>
         </div>
+        )}
       </div>
 
       {/* Create / Edit / View Credential — DLG-01 */}

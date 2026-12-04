@@ -634,7 +634,8 @@ export function Navbar({ activeTab, onTabChange }: NavbarProps) {
     <div className="relative">
       <nav
         className={cn(
-          "h-[40px] app-scroll-strip items-center px-4 relative max-md:h-12",
+          // Phones: the strip still scrolls; its scrollbar is hidden.
+          "h-[40px] app-scroll-strip items-center px-4 relative max-md:h-12 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden",
           !showTabsOnSecondRow && "shadow-sm",
         )}
         style={{
@@ -651,7 +652,7 @@ export function Navbar({ activeTab, onTabChange }: NavbarProps) {
 
       {showTabsOnSecondRow && (
         <nav
-          className="h-[40px] app-scroll-strip items-center px-4 shadow-sm relative max-md:h-12"
+          className="h-[40px] app-scroll-strip items-center px-4 shadow-sm relative max-md:h-12 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden"
           style={{
             backgroundColor: "var(--slds-g-color-background-base)",
             borderBottom: "1px solid var(--slds-g-color-border-base-1)",

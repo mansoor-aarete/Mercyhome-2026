@@ -30,6 +30,12 @@ import {
   updateOwnerDocuments,
   useOwnerDocuments,
 } from "../../data/constituentDocumentStore";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileRecordCard,
+  MobileSortControl,
+} from "../pages/CommunityCareMobileList";
 
 export interface DocRecord {
   id: number;
@@ -196,6 +202,8 @@ export function DocumentsSection({
    *  keeps its existing local sample data, even when ownerId is passed. */
   scoped?: boolean;
 } = {}) {
+  // Phones (< md): Card rows instead of the tables. Desktop is unchanged.
+  const isMobile = useIsMobile();
   const isScoped = scoped && !!ownerId;
   const ownerDocuments = useOwnerDocuments(
     isScoped ? (ownerId as string) : "",
@@ -891,6 +899,98 @@ export function DocumentsSection({
         </div>
 
         {/* Table */}
+        {isMobile ? (
+          <>
+            {/* The table's sortable headers, as a Sort control. */}
+            <div className="px-4 pt-4">
+              <MobileSortControl
+                options={[
+                  { value: "documentName", label: "Document Name" },
+                  { value: "documentType", label: "Document Type" },
+                  { value: "documentDate", label: "Date" },
+                  { value: "dateReceived", label: "Date Received" },
+                ]}
+                value={sortCol}
+                direction={sortDir}
+                onSort={handleSort}
+              />
+            </div>
+            <MobileCardList label="Documents">
+              {sortedDocuments.map((doc) => {
+                const status = getDocStatus(doc);
+                const primaryDate = getDocDate(doc);
+                const receivedDate = getDocDateReceived(doc);
+                return (
+                  <MobileRecordCard
+                    key={doc.id}
+                    title={
+                      <span className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setDetailsDocId(doc.id)}
+                          className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                          style={{ color: "#0176d3", fontSize: "inherit" }}
+                        >
+                          {doc.documentName}
+                        </button>
+                        {doc.restricted && (
+                          <Lock
+                            className="h-3 w-3 flex-shrink-0"
+                            style={{
+                              color:
+                                "var(--slds-g-color-text-weak)",
+                            }}
+                            title="Restricted document"
+                          />
+                        )}
+                      </span>
+                    }
+                    badges={<StatusBadge status={status} />}
+                    fields={[
+                      ["Document Type", doc.documentType],
+                      [
+                        "Date",
+                        primaryDate ? isoToMdy(primaryDate) : "—",
+                      ],
+                      [
+                        "Date Received",
+                        receivedDate ? isoToMdy(receivedDate) : "—",
+                      ],
+                    ]}
+                    menuLabel={doc.documentName}
+                    menu={
+                      doc.restricted && !isAuthorized
+                        ? [
+                            {
+                              label: "No Access",
+                              icon: <Lock aria-hidden="true" />,
+                              onSelect: () =>
+                                toast.error(
+                                  "You do not have permission to view this document.",
+                                ),
+                            },
+                          ]
+                        : [
+                            {
+                              label: "Edit",
+                              icon: <Pencil aria-hidden="true" />,
+                              onSelect: () => openEdit(doc),
+                            },
+                            {
+                              label: "Delete",
+                              icon: <Trash2 aria-hidden="true" />,
+                              onSelect: () =>
+                                setConfirmDeleteId(doc.id),
+                              destructive: true,
+                            },
+                          ]
+                    }
+                  />
+                );
+              })}
+            </MobileCardList>
+          </>
+        ) : (
         <div className="overflow-x-auto">
           <table
             className="w-full text-[13px]"
@@ -1086,6 +1186,7 @@ export function DocumentsSection({
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       {/* ── Upload / Edit Modal ──────────────────────────────────────────────── */}
@@ -1911,6 +2012,40 @@ export function DocumentsSection({
               documents and physical items.
             </DialogDescription>
           </DialogHeader>
+          {isMobile ? (
+            <MobileCardList label="Received Items">
+              {(isScoped ? [] : receivedItems).map((item) => (
+                <MobileRecordCard
+                  key={item.id}
+                  title={item.itemName}
+                  badges={
+                    <Badge
+                      variant="outline"
+                      className={
+                        item.status === "Received"
+                          ? "bg-green-50 text-green-700 border-green-200 rounded-sm"
+                          : item.status === "Pending"
+                            ? "bg-yellow-50 text-yellow-700 border-yellow-200 rounded-sm"
+                            : "bg-red-50 text-red-700 border-red-200 rounded-sm"
+                      }
+                    >
+                      {item.status}
+                    </Badge>
+                  }
+                  fields={[
+                    [
+                      "Received Date",
+                      item.receivedDate
+                        ? isoToMdy(item.receivedDate)
+                        : "—",
+                    ],
+                    ["Received By", item.receivedBy || "—"],
+                    ["Notes", item.notes || "—"],
+                  ]}
+                />
+              ))}
+            </MobileCardList>
+          ) : (
           <div className="overflow-x-auto">
             <table
               className="w-full text-[13px]"
@@ -2012,6 +2147,7 @@ export function DocumentsSection({
               </tbody>
             </table>
           </div>
+          )}
           <DialogFooter
             className="pt-4"
             style={{
@@ -2057,6 +2193,54 @@ export function DocumentsSection({
               Homebase workflow without creating a duplicate.
             </DialogDescription>
           </DialogHeader>
+          {isMobile ? (
+            <MobileCardList label="Document Availability for Reuse">
+              {(isScoped ? [] : reuseDocuments).map((doc) => (
+                <MobileRecordCard
+                  key={doc.id}
+                  title={doc.documentType}
+                  fields={[
+                    ["Last Used Date", isoToMdy(doc.lastUsedDate)],
+                    [
+                      "Available for Reuse",
+                      <Badge
+                        variant="outline"
+                        className={
+                          doc.availableForReuse
+                            ? "bg-green-50 text-green-700 border-green-200 rounded-sm"
+                            : "bg-red-50 text-red-700 border-red-200 rounded-sm"
+                        }
+                      >
+                        {doc.availableForReuse ? "Yes" : "No"}
+                      </Badge>,
+                    ],
+                    [
+                      "Expiration Date",
+                      doc.expirationDate
+                        ? isoToMdy(doc.expirationDate)
+                        : "—",
+                    ],
+                  ]}
+                  moreFields={[["Notes", doc.notes]]}
+                  menuLabel={doc.documentType}
+                  menu={
+                    doc.availableForReuse
+                      ? [
+                          {
+                            label: "Use / Reference",
+                            icon: <Link2 aria-hidden="true" />,
+                            onSelect: () =>
+                              toast.success(
+                                `"${doc.documentType}" referenced successfully.`,
+                              ),
+                          },
+                        ]
+                      : undefined
+                  }
+                />
+              ))}
+            </MobileCardList>
+          ) : (
           <div className="overflow-x-auto">
             <table
               className="w-full text-[13px]"
@@ -2186,6 +2370,7 @@ export function DocumentsSection({
               </tbody>
             </table>
           </div>
+          )}
           <DialogFooter
             className="pt-4"
             style={{

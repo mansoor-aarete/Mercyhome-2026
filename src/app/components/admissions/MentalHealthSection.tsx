@@ -7,6 +7,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
+import { Pencil, Trash2 } from "@/app/lib/lucide-icons";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 
 interface TreatmentHistory {
   id: string;
@@ -24,6 +27,7 @@ interface TreatmentHistory {
 }
 
 export function MentalHealthSection() {
+  const isMobile = useIsMobile();
   const initialFormData = {
     symptoms: "",
     previousDiagnosis: "",
@@ -204,6 +208,45 @@ export function MentalHealthSection() {
         </div>
 
         {/* Treatment History Table */}
+        {isMobile ? (
+          treatmentHistory.length === 0 ? (
+            <p
+              className="px-4 py-8 text-center text-[13px]"
+              style={{ color: 'var(--slds-g-color-text-weak)' }}
+            >
+              No treatment history recorded
+            </p>
+          ) : (
+            <MobileCardList label="Mental Health Treatment History">
+              {treatmentHistory.map((record) => (
+                <MobileRecordCard
+                  key={record.id}
+                  title={record.treatmentType}
+                  fields={[
+                    ["Location", record.location],
+                    ["Duration", `${record.durationAmount} ${record.durationUnit}`],
+                    ["Reason", record.reason],
+                  ]}
+                  moreFields={[["Outcome", record.outcome]]}
+                  menu={[
+                    {
+                      label: "Modify",
+                      icon: <Pencil aria-hidden="true" />,
+                      onSelect: () => handleModifyTreatment(record),
+                    },
+                    {
+                      label: "Delete",
+                      icon: <Trash2 aria-hidden="true" />,
+                      onSelect: () => handleDeleteTreatment(record.id),
+                      destructive: true,
+                    },
+                  ]}
+                  menuLabel={record.treatmentType}
+                />
+              ))}
+            </MobileCardList>
+          )
+        ) : (
         <div 
           className="rounded overflow-hidden"
           style={{ border: '1px solid var(--slds-g-color-border-base-1)' }}
@@ -315,6 +358,7 @@ export function MentalHealthSection() {
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       {/* Symptoms of Psychological Distress */}

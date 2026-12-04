@@ -84,6 +84,12 @@ import {
   type AttemptView,
 } from "./ReadmitFlag";
 import { inAttemptView } from "../../lib/readmissions";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileRecordCard,
+  MobileSortControl,
+} from "../pages/CommunityCareMobileList";
 
 type ConnectionStatus =
   | "Scheduled"
@@ -953,6 +959,8 @@ export function ConnectionsSection({
 } = {}) {
   const isGlobal = mode === "all";
   const isPhysicalHealth = mode === "physical-health";
+  // Phones (< md): the connections table as Card rows. Desktop unchanged.
+  const isMobile = useIsMobile();
   // The youth whose profile is open. Tasks, notifications and calendar sync
   // created from this section target this youth, not the sample youth.
   const sectionYouth = useMemo(() => {
@@ -1607,7 +1615,7 @@ export function ConnectionsSection({
       >
         {/* Card Header + Toolbar (matching Relationships layout) */}
         <div
-          className="px-4 py-3 flex items-center justify-between"
+          className="px-4 py-3 flex items-center justify-between max-md:flex-wrap max-md:gap-2"
           style={{
             borderBottom:
               "1px solid var(--slds-g-color-border-base-1)",
@@ -1615,7 +1623,7 @@ export function ConnectionsSection({
               "var(--slds-g-color-background-alt)",
           }}
         >
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 max-md:flex-wrap max-md:gap-2">
             <h3 className="text-[13px] font-semibold text-[#080707]">
               {isPhysicalHealth
                 ? "Physical Health Connections"
@@ -1638,7 +1646,7 @@ export function ConnectionsSection({
               </div>
             )}
           </div>
-          <div className="flex gap-2 items-center">
+          <div className="flex gap-2 items-center max-md:flex-wrap max-md:w-full">
             {readmitAttempt && (
               <AttemptSelect
                 value={attemptView}
@@ -1646,7 +1654,7 @@ export function ConnectionsSection({
               />
             )}
             {/* Search Input */}
-            <div className="relative">
+            <div className="relative max-md:w-full">
               <Search
                 className="absolute left-2.5 top-1/2 transform -translate-y-1/2 h-3.5 w-3.5"
                 style={{
@@ -1658,7 +1666,7 @@ export function ConnectionsSection({
                 placeholder="Search connections..."
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
-                className="h-8 pl-8 pr-3 text-[12px] w-[200px]"
+                className="h-8 pl-8 pr-3 text-[12px] w-[200px] max-md:w-full"
                 style={{
                   border:
                     "1px solid var(--slds-g-color-border-base-1)",
@@ -1740,7 +1748,7 @@ export function ConnectionsSection({
                   "var(--slds-g-color-background-alt)",
               }}
             >
-              <div className="grid grid-cols-3 gap-3 items-end">
+              <div className="grid grid-cols-3 gap-3 items-end max-md:grid-cols-1">
                 <div className="space-y-1.5">
                   <Label
                     className="text-[11px]"
@@ -1829,7 +1837,7 @@ export function ConnectionsSection({
                   </Select>
                 </div>
               </div>
-              <div className="grid grid-cols-3 gap-3 items-end mt-3">
+              <div className="grid grid-cols-3 gap-3 items-end mt-3 max-md:grid-cols-1">
                 <div className="space-y-1.5">
                   <Label
                     className="text-[11px]"
@@ -1936,8 +1944,8 @@ export function ConnectionsSection({
                   </Select>
                 </div>
               </div>
-              <div className="flex items-center justify-between mt-3">
-                <div className="flex items-center gap-4">
+              <div className="flex items-center justify-between mt-3 max-md:flex-wrap max-md:gap-3">
+                <div className="flex items-center gap-4 max-md:flex-wrap">
                   <div className="flex items-center gap-2">
                     <Checkbox
                       id="connAttendedOnly"
@@ -2007,6 +2015,125 @@ export function ConnectionsSection({
                 ? "No connections match your criteria."
                 : "No connections recorded yet."}
             </div>
+          ) : isMobile ? (
+            <>
+              {/* The table's sortable headers, as a Sort control. */}
+              <div className="px-4 pt-4">
+                <MobileSortControl
+                  options={[
+                    { value: "id", label: "ID" },
+                    { value: "startDate", label: "Start Date & Time" },
+                    { value: "endDate", label: "End Date & Time" },
+                    { value: "type", label: "Connection Type" },
+                    { value: "attended", label: "Attended" },
+                    { value: "participants", label: "Participants" },
+                    { value: "programs", label: "Program(s)" },
+                    { value: "homeVisit", label: "Home Visit" },
+                    { value: "status", label: "Status" },
+                  ]}
+                  value={sortDirection ? sortColumn : null}
+                  direction={sortDirection ?? "asc"}
+                  onSort={(v) => handleSort(v as SortColumn)}
+                />
+              </div>
+              <MobileCardList
+                label={
+                  isPhysicalHealth
+                    ? "Physical Health Connections"
+                    : "Connections"
+                }
+              >
+                {filteredConnections.map((conn) => {
+                  const badgeStyle = getStatusBadgeStyle(conn.status);
+                  return (
+                    <MobileRecordCard
+                      key={conn.id}
+                      title={
+                        <button
+                          type="button"
+                          onClick={() => handleViewConnection(conn)}
+                          className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none text-[#145F33]"
+                          style={{ fontSize: "inherit" }}
+                          title={`View connection ${conn.id}`}
+                        >
+                          {conn.id}
+                        </button>
+                      }
+                      badges={
+                        <span
+                          className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap"
+                          style={{
+                            backgroundColor: badgeStyle.backgroundColor,
+                            color: badgeStyle.color,
+                            border: badgeStyle.border,
+                          }}
+                        >
+                          {badgeStyle.label}
+                        </span>
+                      }
+                      fields={[
+                        ["Connection Type", conn.type],
+                        [
+                          "Start Date & Time",
+                          conn.startDate
+                            ? `${conn.startDate}${conn.startTime ? " " + conn.startTime : ""}`
+                            : "—",
+                        ],
+                        ["Participants", conn.participants || "—"],
+                      ]}
+                      moreFields={[
+                        [
+                          "End Date & Time",
+                          conn.endDate
+                            ? `${conn.endDate}${conn.endTime ? " " + conn.endTime : ""}`
+                            : "—",
+                        ],
+                        [
+                          "Attended",
+                          <input
+                            type="checkbox"
+                            checked={conn.attended}
+                            disabled
+                            className="cursor-default accent-[#145F33]"
+                            aria-label={`Attended: ${conn.attended ? "Yes" : "No"}`}
+                          />,
+                        ],
+                        ["Program(s)", conn.programs || "—"],
+                        [
+                          "Home Visit",
+                          <input
+                            type="checkbox"
+                            checked={conn.homeVisit}
+                            disabled
+                            className="cursor-default accent-[#145F33]"
+                            aria-label={`Home Visit: ${conn.homeVisit ? "Yes" : "No"}`}
+                          />,
+                        ],
+                      ]}
+                      menuLabel={`connection ${conn.id}`}
+                      menu={[
+                        {
+                          label: "View",
+                          icon: <Eye aria-hidden="true" />,
+                          onSelect: () => handleViewConnection(conn),
+                        },
+                        {
+                          label: "Edit",
+                          icon: <Pencil aria-hidden="true" />,
+                          onSelect: () => handleEditConnection(conn),
+                        },
+                        {
+                          label: "Remove",
+                          icon: <Trash2 aria-hidden="true" />,
+                          onSelect: () => handleDeleteConnection(conn.id),
+                          destructive: true,
+                        },
+                      ]}
+                    />
+                  );
+                })}
+              </MobileCardList>
+            </>
           ) : (
             <table className="w-full">
               <thead>

@@ -34,6 +34,9 @@ import { cn } from "../ui/utils";
 import { DateInput } from "../ui/date-input";
 import { TimeInput } from "../ui/time-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
+import { DIALOG_PHONE_FULL_SCREEN } from "../ui/dialog";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 import {
   approvedTutorOptions,
   closeTutorMatch,
@@ -578,6 +581,7 @@ export function LeadDetailTutorMatchesTab({
   youth,
   tutor: tutorContext,
 }: { youth?: PersonRef; tutor?: PersonRef } = {}) {
+  const isMobile = useIsMobile();
   const snapshot = useTutorMatchSnapshot();
   const records = useMemo<TutorMatchRecord[]>(
     () =>
@@ -1140,6 +1144,89 @@ export function LeadDetailTutorMatchesTab({
           <div className="py-4">
             <TableSkeleton />
           </div>
+        ) : records.length > 0 && isMobile ? (
+          <>
+            <MobileCardList label="Tutor Matches">
+              {records.map((row) => {
+                const badge = STATUS_BADGE[row.status];
+                return (
+                  <MobileRecordCard
+                    key={row.id}
+                    title={
+                      <button
+                        type="button"
+                        className="min-h-11 text-left font-medium break-words outline-none focus-visible:underline"
+                        style={{ color: "var(--slds-g-color-text-default)", fontSize: "inherit" }}
+                        aria-pressed={row.id === selectedId}
+                        onClick={() =>
+                          setSelectedId((p) =>
+                            p === row.id ? null : row.id,
+                          )
+                        }
+                      >
+                        {row.tutor}
+                      </button>
+                    }
+                    badges={
+                      <span
+                        className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
+                        style={{
+                          backgroundColor: badge.bg,
+                          color: badge.color,
+                          border: `1px solid ${badge.border}`,
+                        }}
+                      >
+                        {row.status}
+                      </span>
+                    }
+                    fields={[
+                      ["Youth", row.youth],
+                      ["Start Date", formatDisplayDate(row.startDate)],
+                      ["End Date", formatDisplayDate(row.endDate)],
+                      [
+                        "Session Time",
+                        formatSessionTime(
+                          row.sessionStartTime,
+                          row.sessionEndTime,
+                        ),
+                      ],
+                    ]}
+                    moreFields={[
+                      ["Campus", row.campus],
+                      ["Location", row.location],
+                      ["Last Modified By", row.lastModifiedBy],
+                      ["Last Modified Date", formatDisplayDate(row.lastModifiedDate)],
+                    ]}
+                    menuLabel={row.tutor}
+                    menu={[
+                      { label: "View", icon: <Eye aria-hidden="true" />, onSelect: () => openView(row) },
+                      { label: "Edit", icon: <Pencil aria-hidden="true" />, onSelect: () => openEdit(row) },
+                      {
+                        label: "Delete",
+                        icon: <Trash2 aria-hidden="true" />,
+                        destructive: true,
+                        onSelect: () => {
+                          setSelectedId(row.id);
+                          setDeleteConfirmOpen(true);
+                        },
+                      },
+                    ]}
+                  />
+                );
+              })}
+            </MobileCardList>
+            <div
+              className="px-4 py-2 text-[12px]"
+              style={{
+                borderTop:
+                  "1px solid var(--slds-g-color-border-base-1)",
+                color: "var(--slds-g-color-text-weak)",
+              }}
+            >
+              {records.length} record
+              {records.length !== 1 ? "s" : ""}
+            </div>
+          </>
         ) : records.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
@@ -1407,7 +1494,7 @@ export function LeadDetailTutorMatchesTab({
       {/* ── Modal ─────────────────────────────────────────────────────────────── */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center px-4"
+          className="fixed inset-0 z-40 flex items-center justify-center px-4 max-md:p-0 max-md:z-[60]"
           style={{ backgroundColor: "rgba(0,0,0,0.45)" }}
           onClick={(e) => {
             if (e.target === e.currentTarget)
@@ -1415,7 +1502,7 @@ export function LeadDetailTutorMatchesTab({
           }}
         >
           <div
-            className="w-full flex flex-col shadow-2xl rounded-xl overflow-hidden"
+            className={`w-full flex flex-col shadow-2xl rounded-xl overflow-hidden ${DIALOG_PHONE_FULL_SCREEN} max-md:max-w-none! max-md:w-full! max-md:max-h-none! max-md:border-0!`}
             style={{
               maxWidth: 900,
               maxHeight: "90vh",
@@ -1476,7 +1563,7 @@ export function LeadDetailTutorMatchesTab({
             </div>
 
             {/* Modal Body */}
-            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 max-md:px-4">
               {/* ── Tutor Assignment ── */}
               <div>
                 <h3
@@ -2011,7 +2098,7 @@ export function LeadDetailTutorMatchesTab({
 
             {/* Modal Footer */}
             <div
-              className="px-6 py-4 flex items-center justify-end gap-2 flex-shrink-0"
+              className="px-6 py-4 flex items-center justify-end gap-2 flex-shrink-0 max-md:flex-col-reverse max-md:items-stretch max-md:px-4"
               style={{
                 borderTop:
                   "1px solid var(--slds-g-color-border-base-1)",
@@ -2087,7 +2174,7 @@ export function LeadDetailTutorMatchesTab({
       {/* ── End Match Modal ───────────────────────────────────────────────── */}
       {endModalOpen && selectedRecord && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center px-4"
+          className="fixed inset-0 z-40 flex items-center justify-center px-4 max-md:p-0 max-md:z-[60]"
           style={{ backgroundColor: "rgba(0,0,0,0.45)" }}
           onClick={(e) => {
             if (e.target === e.currentTarget)
@@ -2095,7 +2182,7 @@ export function LeadDetailTutorMatchesTab({
           }}
         >
           <div
-            className="w-full flex flex-col shadow-2xl rounded-xl overflow-hidden"
+            className={`w-full flex flex-col shadow-2xl rounded-xl overflow-hidden ${DIALOG_PHONE_FULL_SCREEN} max-md:max-w-none! max-md:w-full! max-md:max-h-none! max-md:border-0!`}
             style={{
               maxWidth: 900,
               maxHeight: "90vh",
@@ -2147,7 +2234,7 @@ export function LeadDetailTutorMatchesTab({
             </div>
 
             {/* Body */}
-            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 max-md:px-4">
               {/* Section 1 — End Tutor Match Information */}
               <div
                 className="rounded-lg overflow-hidden"
@@ -2370,7 +2457,47 @@ export function LeadDetailTutorMatchesTab({
                     })()}
 
                   {/* Grid */}
-                  {futureConnections.length > 0 ? (
+                  {futureConnections.length > 0 && isMobile ? (
+                    <MobileCardList label="Future tutoring sessions">
+                      {futureConnections.map((session) => {
+                        const isAffected =
+                          endForm.endDate &&
+                          toInputDate(session.startDate) >=
+                            toInputDate(endForm.endDate);
+                        return (
+                          <MobileRecordCard
+                            key={session.id}
+                            title={
+                              <span
+                                className="flex items-center gap-1.5"
+                                style={{
+                                  color: isAffected
+                                    ? "#c2410c"
+                                    : "var(--slds-g-color-text-default)",
+                                }}
+                              >
+                                {isAffected && (
+                                  <AlertCircle
+                                    className="h-3 w-3 flex-shrink-0"
+                                    style={{
+                                      color: "#f97316",
+                                    }}
+                                  />
+                                )}
+                                {formatDisplayDate(
+                                  session.startDate,
+                                )}
+                              </span>
+                            }
+                            fields={[
+                              ["End Date", formatDisplayDate(session.endDate)],
+                              ["Participants", session.participants],
+                            ]}
+                          />
+                        );
+                      })}
+                    </MobileCardList>
+                  ) : futureConnections.length > 0 ? (
                     <div
                       className="overflow-x-auto rounded-lg"
                       style={{
@@ -2498,7 +2625,7 @@ export function LeadDetailTutorMatchesTab({
 
             {/* Footer */}
             <div
-              className="px-6 py-4 flex items-center justify-end gap-2 flex-shrink-0"
+              className="px-6 py-4 flex items-center justify-end gap-2 flex-shrink-0 max-md:flex-col-reverse max-md:items-stretch max-md:px-4"
               style={{
                 borderTop:
                   "1px solid var(--slds-g-color-border-base-1)",
@@ -2554,11 +2681,11 @@ export function LeadDetailTutorMatchesTab({
       {/* ── Delete Confirmation ────────────────────────────────────────────── */}
       {deleteConfirmOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center px-4"
+          className="fixed inset-0 z-50 flex items-center justify-center px-4 max-md:z-[70]"
           style={{ backgroundColor: "rgba(0,0,0,0.45)" }}
         >
           <div
-            className="w-full max-w-sm rounded-xl shadow-2xl overflow-hidden"
+            className="w-full max-w-sm rounded-xl shadow-2xl overflow-hidden max-md:max-w-[calc(100vw-2rem)]"
             style={{
               backgroundColor:
                 "var(--slds-g-color-background-base)",
@@ -2595,7 +2722,7 @@ export function LeadDetailTutorMatchesTab({
               </p>
             </div>
             <div
-              className="px-6 py-4 flex items-center justify-end gap-2"
+              className="px-6 py-4 flex items-center justify-end gap-2 max-md:flex-col-reverse max-md:items-stretch"
               style={{
                 borderTop:
                   "1px solid var(--slds-g-color-border-base-1)",

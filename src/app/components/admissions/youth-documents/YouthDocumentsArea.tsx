@@ -28,6 +28,14 @@ import {
   TableRow,
 } from "../../ui/table";
 import { TablePaginationBar } from "../../ui/table-toolbar";
+import { useIsMobile } from "../../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileFilterSheet,
+  MobilePager,
+  MobileRecordCard,
+  MobileSortControl,
+} from "../../pages/CommunityCareMobileList";
 import { isoToMdy } from "../../../lib/dateFormat";
 import { uploadAvailability } from "../../../lib/youthDocumentsAvailability";
 import {
@@ -129,6 +137,15 @@ function TableShell({
   id?: string;
   children: React.ReactNode;
 }) {
+  const isMobile = useIsMobile();
+  // Phones: the same message without the empty six-column table around it.
+  if (isMobile) {
+    return (
+      <div id={id} tabIndex={-1} className="px-4 py-2">
+        {children}
+      </div>
+    );
+  }
   return (
     <Table id={id} tabIndex={-1}>
       <ShellHeader />
@@ -288,6 +305,7 @@ function VerifiedYouthDocuments({
   initialViewDocumentId: string | null;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const isMobile = useIsMobile();
   const ownerKey = scopeKey(scope);
   const youthId =
     scope.primary.kind === "youth" ? scope.primary.id : null;
@@ -616,7 +634,135 @@ function VerifiedYouthDocuments({
           </TableShell>
         )}
 
-      {canView && load === "ready" && documents.length > 0 && (
+      {canView && load === "ready" && documents.length > 0 && (isMobile ? (
+        <div id={tableId} tabIndex={-1}>
+          {/* The table's sortable, filterable headers as Sort + Filters. */}
+          <div className="flex flex-col gap-2 px-4 pt-4">
+            <MobileSortControl
+              options={DOC_COLUMNS.map((c) => ({
+                value: c.key,
+                label: c.label,
+              }))}
+              value={sortCol}
+              direction={sortDir}
+              onSort={(v) => handleSort(v as DocColumn)}
+            />
+            <MobileFilterSheet
+              filters={DOC_COLUMNS.map((c) => {
+                // Same filter state as the header ColumnFilter; options
+                // show the same labels (M/D/YYYY dates, "Blank").
+                const raw = filterOptions(documents, c.key);
+                const toLabel = optionLabel(c.key);
+                return {
+                  key: c.key,
+                  label: c.label,
+                  options: raw.map(toLabel),
+                  value: (filters[c.key] ?? []).map(toLabel),
+                  onValueChange: (v: string[]) => {
+                    setFilters((f) => ({
+                      ...f,
+                      [c.key]: raw.filter((o) =>
+                        v.includes(toLabel(o)),
+                      ),
+                    }));
+                    setPage(1);
+                  },
+                };
+              })}
+            />
+          </div>
+          {result.totalRows === 0 ? (
+            <div className="flex flex-col items-center gap-2 px-4 py-8">
+              <p>
+                No documents match the selected
+                filters.
+              </p>
+              {activeFilters && (
+                <Button
+                  variant="link-info"
+                  onClick={clearFilters}
+                >
+                  Clear filters
+                </Button>
+              )}
+            </div>
+          ) : (
+            <MobileCardList label="Documents">
+              {result.groups.map((g) => (
+                <Fragment key={g.folder}>
+                  <li className="font-semibold [overflow-wrap:anywhere]">
+                    {g.folder}{" "}
+                    <span className="font-normal text-[var(--slds-g-color-text-weak)]">
+                      ({g.total})
+                      {g.continued ? " — continued" : ""}
+                    </span>
+                  </li>
+                  {g.rows.map((d) => (
+                    <MobileRecordCard
+                      key={d.id}
+                      title={
+                        <button
+                          type="button"
+                          ref={(el) => {
+                            if (el)
+                              linkRefs.current.set(d.id, el);
+                            else linkRefs.current.delete(d.id);
+                          }}
+                          onClick={() => setViewId(d.id)}
+                          className="min-h-11 text-left font-medium break-words [overflow-wrap:anywhere] text-primary hover:underline focus-visible:underline outline-none"
+                          style={{ fontSize: "inherit" }}
+                        >
+                          {d.documentName}
+                        </button>
+                      }
+                      fields={[
+                        ["Document Type", d.documentType],
+                        [
+                          "Folder",
+                          <span className="inline-flex items-center gap-1">
+                            {d.restricted && (
+                              <Lock
+                                className="h-3 w-3"
+                                aria-label="Restricted"
+                              />
+                            )}
+                            {d.effectiveFolder}
+                          </span>,
+                        ],
+                        ["Date Filed", isoToMdy(d.dateFiled)],
+                      ]}
+                      moreFields={[
+                        ["Date Executed", isoToMdy(d.dateExecuted)],
+                        [
+                          "Expiration Date",
+                          isoToMdy(d.expirationDate),
+                        ],
+                      ]}
+                    />
+                  ))}
+                </Fragment>
+              ))}
+            </MobileCardList>
+          )}
+          {result.totalPages > 1 ? (
+            <MobilePager
+              page={result.page}
+              totalPages={result.totalPages}
+              onPrevious={() => setPage(result.page - 1)}
+              onNext={() => setPage(result.page + 1)}
+            />
+          ) : (
+            <div className="px-4 py-2.5 border-t border-border">
+              <PaginationInfo
+                start={result.start}
+                end={result.end}
+                total={result.totalRows}
+                label="Documents"
+              />
+            </div>
+          )}
+        </div>
+      ) : (
         <>
           <div>
             <Table id={tableId} tabIndex={-1}>
@@ -738,7 +884,7 @@ function VerifiedYouthDocuments({
             )}
           </div>
         </>
-      )}
+      ))}
 
       {canView && youthId && (
         <LegacyDocuments youthId={youthId} />

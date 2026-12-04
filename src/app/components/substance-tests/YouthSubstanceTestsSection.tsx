@@ -25,6 +25,11 @@ import {
   SelectValue,
 } from "../ui/select";
 import { EmptyState } from "../ui/empty-state";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileRecordCard,
+} from "../pages/CommunityCareMobileList";
 import {
   Table,
   TableBody,
@@ -194,6 +199,8 @@ export function YouthSubstanceTestsSection({
   // The row icon that opened View / Edit; focus returns to it on close.
   const lastTrigger = useRef<HTMLElement | null>(null);
   const tableId = `youth-substance-tests-${constituentId}`;
+  // Phones (< md): the table renders as the phase-1 card list instead.
+  const isMobile = useIsMobile();
 
   // ── Create (20065 AC3): owned by the youth's active Program ───────────
   const programs = getActiveProgramsForYouth(constituentId);
@@ -244,6 +251,109 @@ export function YouthSubstanceTestsSection({
               : "This youth is active in more than one Program; you will choose the Program when adding a Substance Test."}
         </p>
       </CardHeader>
+      {isMobile ? (
+        tests.length === 0 ? (
+          <div id={tableId} tabIndex={-1} className="p-4 outline-none">
+            <EmptyState
+              icon={ShieldAlert}
+              title="No Substance Tests for this youth"
+              description="Tests recorded for this youth in a Program, individually or through a Bulk Substance Test, appear here."
+            />
+          </div>
+        ) : (
+          // id + tabIndex -1: the same focus fallback the table provides.
+          <div id={tableId} tabIndex={-1} className="outline-none">
+            <MobileCardList label="Substance Tests for this youth">
+              {tests.map((t) => {
+                const when = formatSampleDateTime(
+                  t.sampleDateTime,
+                );
+                const lines = t.testDetails.map((d) => {
+                  const label = d.testPanel || d.testType;
+                  return d.testResults.length
+                    ? `${label}: ${d.testResults
+                        .map((r) =>
+                          [
+                            r.substance,
+                            r.result,
+                            r.level,
+                            r.units,
+                          ]
+                            .filter(Boolean)
+                            .join(" "),
+                        )
+                        .join(", ")}`
+                    : `${label}: Not entered`;
+                });
+                return (
+                  <MobileRecordCard
+                    key={t.id}
+                    title={
+                      <button
+                        type="button"
+                        className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                        style={{ color: "var(--color-link-blue)", fontSize: "inherit" }}
+                        onClick={(e) => {
+                          lastTrigger.current = e.currentTarget;
+                          setViewId(t.id);
+                        }}
+                        aria-label={`View Substance Test on ${when || "unknown date"}`}
+                      >
+                        {when || "—"}
+                      </button>
+                    }
+                    badges={
+                      t.bulkTestId !== null && (
+                        <Badge variant="neutral">Bulk</Badge>
+                      )
+                    }
+                    fields={[
+                      ["Program", programName(t.programId) || "—"],
+                      ["Reason", t.reason || "—"],
+                      ["New Use", t.newUse || "—"],
+                      [
+                        "Results",
+                        lines.length ? (
+                          <ul>
+                            {lines.map((l, i) => (
+                              <li key={i}>{l}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          "—"
+                        ),
+                      ],
+                    ]}
+                    menuLabel={`Substance Test on ${when || "unknown date"}`}
+                    menu={[
+                      {
+                        label: "View",
+                        icon: <Eye aria-hidden="true" />,
+                        onSelect: () => {
+                          // Focus falls back to the list on close.
+                          lastTrigger.current = null;
+                          setViewId(t.id);
+                        },
+                      },
+                      {
+                        label: "Edit",
+                        icon: <Pencil aria-hidden="true" />,
+                        onSelect: () => {
+                          lastTrigger.current = null;
+                          setEdit((prev) => ({
+                            id: t.id,
+                            session: (prev?.session ?? 0) + 1,
+                          }));
+                        },
+                      },
+                    ]}
+                  />
+                );
+              })}
+            </MobileCardList>
+          </div>
+        )
+      ) : (
       <div className="overflow-x-auto">
         {/* tabIndex -1: a focus fallback for closed dialogs, not a tab stop. */}
         <Table
@@ -365,6 +475,7 @@ export function YouthSubstanceTestsSection({
           </TableBody>
         </Table>
       </div>
+      )}
 
       <SubstanceTestViewDialog
         test={viewTest}

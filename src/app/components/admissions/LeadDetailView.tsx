@@ -134,7 +134,13 @@ import {
 } from "../../data/readmissionRequestStore";
 import { TransitionPlanningPage } from "./TransitionPlanningPage";
 import { IndividualTreatmentPlanSection } from "../youth/IndividualTreatmentPlanSection";
-import { CommunityCareMemberProfileNav } from "./CommunityCareMemberProfileNav";
+import {
+  CommunityCareMemberProfileNav,
+  memberNavCurrentLabel,
+} from "./CommunityCareMemberProfileNav";
+import { useIsMobile } from "../ui/use-mobile";
+import { PHONE_ONE_COLUMN, PHONE_TAP_TARGETS } from "../ui/utils";
+import { MobileSectionsSheet } from "../pages/CommunityCareMobileList";
 import { addIncidentReportRecord } from "../../data/incidentReportStore";
 import type { SubmittedIncident } from "./ConstituentCreateIncidentDialog";
 import {
@@ -735,6 +741,14 @@ export function LeadDetailView({
             hasRole(profileConstituent, "Community Care Member")))));
   const showMemberExtras =
     useMemberProfileNav && (profileExtras ?? backLabel === "Constituents");
+  // Phones (< md), member / youth profiles only: the page scrolls as one,
+  // the header re-stacks and the left navigation moves into a Sections
+  // sheet. `phone(...)` adds a max-md: class only on those profiles, so
+  // Admissions records and every desktop / tablet view are unchanged.
+  const isMobile = useIsMobile();
+  const [sectionsOpen, setSectionsOpen] = useState(false);
+  const phoneLayout = useMemberProfileNav && !contentOnly;
+  const phone = (cls: string) => (phoneLayout ? ` ${cls}` : "");
   // US 20445: General > Readmissions — Community Care Members, and any youth
   // with at least one Re-Admittance Request.
   const readmissionRead = useReadmissionRequests();
@@ -11220,9 +11234,33 @@ Contact Information:
     toast.success("Entry removed successfully");
   };
 
+  // Member / youth navigation state: the sidebar (tablet / desktop) and the
+  // phone Sections sheet render the same component from it.
+  const memberNavArgs = {
+    showReferrals: showMemberExtras,
+    activeTab,
+    setActiveTab,
+    activeOverviewSection,
+    setActiveOverviewSection,
+    activeHealthSection,
+    setActiveHealthSection,
+    activeMedicationSection,
+    setActiveMedicationSection,
+    activeIncidentSection,
+    setActiveIncidentSection,
+    activeClinicalSection,
+    setActiveClinicalSection,
+    hasPass: constituentPassId !== undefined,
+    showReadmissions,
+  };
+  const memberNavLabel = isCommunityCareMemberNav
+    ? "Community Care Member sections"
+    : "Youth sections";
+  const phoneNav = phoneLayout && isMobile;
+
   return (
     <div
-      className="h-full flex flex-col overflow-hidden animate-in fade-in slide-in-from-right-4"
+      className={`h-full flex flex-col overflow-hidden animate-in fade-in slide-in-from-right-4${phone(`max-md:overflow-y-auto ${PHONE_TAP_TARGETS}`)}`}
       style={{
         backgroundColor: "var(--slds-g-color-background-alt-2)",
       }}
@@ -11230,7 +11268,7 @@ Contact Information:
       {!contentOnly && (<>
       {/* Header - SLDS v2 */}
       <div
-        className="px-6 py-4 shadow-sm shrink-0"
+        className={`px-6 py-4 shadow-sm shrink-0${phone("max-md:px-4")}`}
         style={{
           backgroundColor:
             "var(--slds-g-color-background-base)",
@@ -11239,21 +11277,24 @@ Contact Information:
         }}
       >
         <div
-          className="flex items-center gap-2 text-[11px] mb-3"
+          className={`flex items-center gap-2 text-[11px] mb-3${phone("max-md:min-w-0")}`}
           style={{ color: "var(--slds-g-color-text-weak)" }}
         >
           {/* Back: a real button for keyboard users; focus ring matches the
-              Design System Select's focus-visible ring */}
+              Design System Select's focus-visible ring. Phones: invisible
+              44px tap area. */}
           <button
             type="button"
-            className={`hover:text-[#014486] hover:underline cursor-pointer transition-colors rounded-sm outline-none focus-visible:underline focus-visible:ring-[3px] focus-visible:ring-[color:rgba(20,95,51,0.5)] text-[14px]`}
+            className={`hover:text-[#014486] hover:underline cursor-pointer transition-colors rounded-sm outline-none focus-visible:underline focus-visible:ring-[3px] focus-visible:ring-[color:rgba(20,95,51,0.5)] text-[14px]${phone("max-md:relative max-md:shrink-0 max-md:before:absolute max-md:before:-inset-3 max-md:before:content-['']")}`}
             onClick={onBack}
           >
             {backLabel}
           </button>
-          <ChevronRight className="h-3 w-3" />
+          <ChevronRight className={`h-3 w-3${phone("max-md:shrink-0")}`} />
+          {/* Phones: a long name ends with an ellipsis here; the full name is
+              the page title right below. */}
           <span
-            className="font-medium"
+            className={`font-medium${phone("max-md:min-w-0 max-md:truncate")}`}
             style={{
               color: "var(--slds-g-color-text-default)",
             }}
@@ -11262,18 +11303,19 @@ Contact Information:
           </span>
         </div>
         <div className="flex items-start justify-between max-desktop:flex-wrap max-desktop:gap-y-3">
-          <div className="flex items-center gap-4 min-w-0">
+          <div className={`flex items-center gap-4 min-w-0${phone("max-md:items-start max-md:gap-3")}`}>
             <div
-              className="h-12 w-12 rounded-full flex items-center justify-center text-white shadow-sm"
+              className={`h-12 w-12 rounded-full flex items-center justify-center text-white shadow-sm${phone("max-md:shrink-0")}`}
               style={{
                 backgroundColor: "var(--color-brand-primary)",
               }}
             >
               <User className="h-6 w-6" />
             </div>
-            <div>
-              <div className="flex items-center gap-3 mb-1">
-                <h1 className="text-[20px] font-bold text-[#080707]">
+            <div className={phoneLayout ? "max-md:min-w-0" : undefined}>
+              {/* Phones: name, alert icons and status badge wrap cleanly. */}
+              <div className={`flex items-center gap-3 mb-1${phone("max-md:flex-wrap max-md:gap-x-2 max-md:gap-y-1")}`}>
+                <h1 className={`text-[20px] font-bold text-[#080707]${phone("max-md:break-words")}`}>
                   {lead.name}
                 </h1>
                 {isAdmissionsModule && (
@@ -11407,7 +11449,9 @@ Contact Information:
                           {icon}
                           {t}
                         </span>
-                        <span className="text-[#c9c7c5]">
+                        {/* Phones: items wrap onto their own lines, so
+                            the separators are hidden. */}
+                        <span className={`text-[#c9c7c5]${phone("max-md:hidden")}`}>
                           •
                         </span>
                       </>
@@ -11426,18 +11470,19 @@ Contact Information:
                     {lead.role}
                   </Badge>
                 </span>
-                <span className="text-[#c9c7c5]">•</span>
+                <span className={`text-[#c9c7c5]${phone("max-md:hidden")}`}>•</span>
                 <span className="flex items-center gap-1.5 whitespace-nowrap">
                   <Phone className="h-3.5 w-3.5" /> {lead.phone}
                 </span>
-                <span className="text-[#c9c7c5]">•</span>
-                <span className="flex items-center gap-1.5 whitespace-nowrap">
-                  <Mail className="h-3.5 w-3.5" /> {lead.email}
+                <span className={`text-[#c9c7c5]${phone("max-md:hidden")}`}>•</span>
+                <span className={`flex items-center gap-1.5 whitespace-nowrap${phone("max-md:min-w-0 max-md:whitespace-normal max-md:break-all")}`}>
+                  <Mail className={`h-3.5 w-3.5${phone("max-md:shrink-0")}`} /> {lead.email}
                 </span>
               </div>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
+          {/* Phones: the actions sit full width under the name. */}
+          <div className={`flex flex-wrap gap-2${phone("max-md:w-full max-md:flex-col")}`}>
             {!hideStatusSelect && (
               <>
                 {/* Feature A: Pipeline Stage dropdown — controls Pipeline Progress */}
@@ -11571,6 +11616,7 @@ Contact Information:
             )}
             <Button
               variant="outline"
+              className={phoneLayout ? "max-md:w-full" : undefined}
               onMouseEnter={(e) => {
                 e.currentTarget.style.backgroundColor =
                   "var(--slds-g-color-background-row-hover)";
@@ -11659,10 +11705,13 @@ Contact Information:
       </div>
       </>)}
 
-      {/* Content with Left Navigation */}
-      <div className="flex-1 overflow-y-auto">
-        <div className="flex h-full">
-          {!contentOnly && (<>
+      {/* Content with Left Navigation. Phones (member / youth profiles):
+          no inner scroll areas — the whole page scrolls as one. */}
+      <div className={`flex-1 overflow-y-auto${phone("max-md:flex-none max-md:overflow-visible")}`}>
+        <div className={`flex h-full${phone("max-md:h-auto")}`}>
+          {/* Phones: this column is replaced by the Sections sheet above
+              the content. */}
+          {!contentOnly && !phoneNav && (<>
           {/* LEFT NAVIGATION — data-leave-guard: an editor with unsaved
               changes (Transition Summary) can confirm before a section
               change unmounts it. */}
@@ -11678,26 +11727,8 @@ Contact Information:
             <div className="p-4 pb-12">
               {useMemberProfileNav && (
                 <CommunityCareMemberProfileNav
-                  showReferrals={showMemberExtras}
-                  ariaLabel={
-                    isCommunityCareMemberNav
-                      ? "Community Care Member sections"
-                      : "Youth sections"
-                  }
-                  activeTab={activeTab}
-                  setActiveTab={setActiveTab}
-                  activeOverviewSection={activeOverviewSection}
-                  setActiveOverviewSection={setActiveOverviewSection}
-                  activeHealthSection={activeHealthSection}
-                  setActiveHealthSection={setActiveHealthSection}
-                  activeMedicationSection={activeMedicationSection}
-                  setActiveMedicationSection={setActiveMedicationSection}
-                  activeIncidentSection={activeIncidentSection}
-                  setActiveIncidentSection={setActiveIncidentSection}
-                  activeClinicalSection={activeClinicalSection}
-                  setActiveClinicalSection={setActiveClinicalSection}
-                  hasPass={constituentPassId !== undefined}
-                  showReadmissions={showReadmissions}
+                  ariaLabel={memberNavLabel}
+                  {...memberNavArgs}
                 />
               )}
               {!useMemberProfileNav && (<>
@@ -12367,8 +12398,35 @@ Contact Information:
           </div>
           </>)}
 
-          {/* RIGHT CONTENT */}
-          <div className={contentOnly ? "flex-1 min-w-0" : "flex-1 overflow-y-auto p-3 sm:p-6 mb-8"}>
+          {/* RIGHT CONTENT. Phones (member / youth profiles): part of the
+              page scroll, forms one column, bottom padding clears the
+              fixed Utility Bar. */}
+          <div
+            className={
+              contentOnly
+                ? "flex-1 min-w-0"
+                : `flex-1 overflow-y-auto p-3 sm:p-6 mb-8${phone(`max-md:min-w-0 max-md:overflow-visible max-md:mb-0 max-md:pb-16 ${PHONE_ONE_COLUMN}`)}`
+            }
+          >
+            {phoneNav && (
+              <div className="mb-3">
+                <MobileSectionsSheet
+                  title={memberNavLabel}
+                  current={memberNavCurrentLabel(memberNavArgs)}
+                  open={sectionsOpen}
+                  onOpenChange={setSectionsOpen}
+                >
+                  {/* The same navigation as the sidebar. */}
+                  <div data-leave-guard className="px-4 pb-12">
+                    <CommunityCareMemberProfileNav
+                      ariaLabel={memberNavLabel}
+                      {...memberNavArgs}
+                      onNavigate={() => setSectionsOpen(false)}
+                    />
+                  </div>
+                </MobileSectionsSheet>
+              </div>
+            )}
             {/* OVERVIEW TAB */}
             {activeTab === "overview" && (
               <div

@@ -13,6 +13,11 @@ import {
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { getDemoUserName } from "../../lib/demoIdentity";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileRecordCard,
+} from "../pages/CommunityCareMobileList";
 
 interface HouseholdHistoryEntry {
   id: number;
@@ -30,6 +35,7 @@ interface HouseholdDetail {
 }
 
 export function HouseholdDetailsSection() {
+  const isMobile = useIsMobile();
   // Current household details
   const [householdId] = useState("HH-2024-001");
   const [householdSize, setHouseholdSize] = useState("4");
@@ -372,6 +378,22 @@ export function HouseholdDetailsSection() {
           </h4>
         </div>
         <div className="overflow-x-auto">
+          {isMobile ? (
+            <MobileCardList label="Income and Size History">
+              {historyEntries.map((entry) => (
+                <MobileRecordCard
+                  key={entry.id}
+                  title={entry.modifyDateTime}
+                  fields={[
+                    ["Modifier", entry.modifier],
+                    ["Field", entry.field],
+                    ["Previous Value", entry.previousValue],
+                    ["New Value", entry.newValue],
+                  ]}
+                />
+              ))}
+            </MobileCardList>
+          ) : (
           <table className="w-full text-[13px]">
             <thead>
               <tr
@@ -485,6 +507,7 @@ export function HouseholdDetailsSection() {
               ))}
             </tbody>
           </table>
+          )}
         </div>
       </div>
 

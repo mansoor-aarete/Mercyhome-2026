@@ -37,6 +37,14 @@ import {
   type PersonRef,
 } from "../../data/tutorMatchStore";
 import { getDemoUserName } from "../../lib/demoIdentity";
+import { useIsMobile } from "../ui/use-mobile";
+import { DIALOG_PHONE_FULL_SCREEN } from "../ui/dialog";
+import {
+  MobileCardList,
+  MobilePager,
+  MobileRecordCard,
+  MobileSortControl,
+} from "../pages/CommunityCareMobileList";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -629,6 +637,8 @@ export function LeadDetailTutorScheduledSessionsTab({
   youth,
   tutor: tutorContext,
 }: { youth?: PersonRef; tutor?: PersonRef } = {}) {
+  // Phones (< md): Card rows instead of the table. Desktop is unchanged.
+  const isMobile = useIsMobile();
   const [localRecords, setRecords] =
     useState<SessionRecord[]>(SEED_SESSIONS);
   // Sessions auto-created from this profile's Tutor Matches (US 20093),
@@ -1152,6 +1162,137 @@ export function LeadDetailTutorScheduledSessionsTab({
           <div className="py-4">
             <TableSkeleton />
           </div>
+        ) : pageRows.length > 0 && isMobile ? (
+          <>
+            {/* The table's sortable headers, as a Sort control. */}
+            <div className="px-4 pt-4">
+              <MobileSortControl
+                options={[
+                  { value: "sessionDate", label: "Session Date" },
+                  { value: "status", label: "Session Status" },
+                ]}
+                value={sortCol}
+                direction={sortDir}
+                onSort={(v) => toggleSort(v as typeof sortCol)}
+              />
+            </div>
+            <MobileCardList label="Tutor Scheduled Sessions">
+              {pageRows.map((row) => {
+                const badge = STATUS_BADGE[row.status];
+                return (
+                  <MobileRecordCard
+                    key={row.id}
+                    title={formatDisplayDate(row.sessionDate)}
+                    badges={
+                      <span
+                        className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap"
+                        style={{
+                          backgroundColor: badge.bg,
+                          color: badge.color,
+                          border: `1px solid ${badge.border}`,
+                        }}
+                      >
+                        {row.status}
+                      </span>
+                    }
+                    fields={[
+                      ["Start Time", to12Hour(row.startTime)],
+                      ["End Time", to12Hour(row.endTime)],
+                      ["Youth", row.youth],
+                      ["Tutor", row.tutor],
+                    ]}
+                    moreFields={[
+                      ["Campus", row.campus],
+                      ["Location", row.location],
+                      ["Created By", row.createdBy],
+                      [
+                        "Last Modified Date",
+                        formatDisplayDate(row.lastModifiedDate),
+                      ],
+                    ]}
+                    menuLabel={`session on ${formatDisplayDate(row.sessionDate)}`}
+                    menu={[
+                      {
+                        label: "Edit",
+                        icon: <Pencil aria-hidden="true" />,
+                        // Same steps as openEdit(), for this card's row
+                        // (cards have no row selection to read from).
+                        onSelect: () => {
+                          setSelectedId(row.id);
+                          if (isGenerated(row.id)) {
+                            toast.info("This session comes from a Tutor Match", {
+                              description:
+                                "Open the Tutor Session connection or edit its Tutor Match instead.",
+                            });
+                            return;
+                          }
+                          setConnMode("edit");
+                          setConnEditId(row.id);
+                          setForm({
+                            sessionDate: row.sessionDate,
+                            startTime: row.startTime,
+                            endTime: row.endTime,
+                            tutor: row.tutor,
+                            campus: row.campus,
+                            location: row.location,
+                            status: row.status,
+                            comment: row.comment,
+                          });
+                          setFormErrors({});
+                          setConnModalOpen(true);
+                        },
+                      },
+                      {
+                        label: "Copy",
+                        icon: <Copy aria-hidden="true" />,
+                        onSelect: () => {
+                          setSelectedId(row.id);
+                          setTimeout(() => {
+                            setConnMode("copy");
+                            setConnEditId(null);
+                            setForm({
+                              sessionDate: row.sessionDate,
+                              startTime: row.startTime,
+                              endTime: row.endTime,
+                              tutor: row.tutor,
+                              campus: row.campus,
+                              location: row.location,
+                              status: row.status,
+                              comment: row.comment,
+                            });
+                            setFormErrors({});
+                            setConnModalOpen(true);
+                          }, 0);
+                        },
+                      },
+                    ]}
+                  />
+                );
+              })}
+            </MobileCardList>
+            <p
+              className="px-4 pb-3 slds-text-3"
+              style={{
+                color: "var(--slds-g-color-text-weak)",
+              }}
+            >
+              {filtered.length} record
+              {filtered.length !== 1 ? "s" : ""}
+              {activeStart || activeEnd ? " (filtered)" : ""}
+            </p>
+            {totalPages > 1 && (
+              <MobilePager
+                page={safePage}
+                totalPages={totalPages}
+                onPrevious={() =>
+                  setPage((p) => Math.max(1, p - 1))
+                }
+                onNext={() =>
+                  setPage((p) => Math.min(totalPages, p + 1))
+                }
+              />
+            )}
+          </>
         ) : pageRows.length > 0 ? (
           <>
             <div className="overflow-x-auto">
@@ -1546,7 +1687,7 @@ export function LeadDetailTutorScheduledSessionsTab({
       {/* ── Connection Modal ──────────────────────────────────────────────── */}
       {connModalOpen && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center px-4"
+          className="fixed inset-0 z-40 flex items-center justify-center px-4 max-md:p-0 max-md:z-[60]"
           style={{ backgroundColor: "rgba(0,0,0,0.45)" }}
           onClick={(e) => {
             if (e.target === e.currentTarget)
@@ -1554,7 +1695,7 @@ export function LeadDetailTutorScheduledSessionsTab({
           }}
         >
           <div
-            className="w-full flex flex-col shadow-2xl rounded-xl overflow-hidden"
+            className={`w-full flex flex-col shadow-2xl rounded-xl overflow-hidden ${DIALOG_PHONE_FULL_SCREEN} max-md:max-w-none! max-md:max-h-none! max-md:border-0!`}
             style={{
               maxWidth: 760,
               maxHeight: "90vh",
@@ -1613,7 +1754,7 @@ export function LeadDetailTutorScheduledSessionsTab({
             </div>
 
             {/* Body */}
-            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6 max-md:px-4">
               {/* Connection Information */}
               <div>
                 <h3
@@ -1851,7 +1992,7 @@ export function LeadDetailTutorScheduledSessionsTab({
 
             {/* Footer */}
             <div
-              className="px-6 py-4 flex items-center justify-end gap-2 flex-shrink-0"
+              className="px-6 py-4 flex items-center justify-end gap-2 flex-shrink-0 max-md:flex-col-reverse max-md:items-stretch"
               style={{
                 borderTop:
                   "1px solid var(--slds-g-color-border-base-1)",

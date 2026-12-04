@@ -24,6 +24,11 @@ import {
 } from "../../data/riskFactorStore";
 import { deriveFullLifetimeRequirement } from "../../lib/cssrsRequirement";
 import { CssrsRequirementNotice } from "./CssrsRequirementNotice";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileRecordCard,
+} from "../pages/CommunityCareMobileList";
 
 type RiskFactor = RiskFactorRecord;
 
@@ -46,6 +51,7 @@ export function RiskFactorsSection({
   /** The existing restriction that prevents adding a test, when one applies. */
   fullLifetimeUnavailableReason?: string | null;
 }) {
+  const isMobile = useIsMobile();
   const read = useRiskFactors();
   const recordId = owner?.admissionsRecordId ?? null;
   const riskFactors = riskFactorsForAdmissionsRecord(
@@ -199,6 +205,57 @@ export function RiskFactorsSection({
       />
 
       {/* Desktop/Tablet: Table View (hidden on mobile) */}
+      {isMobile ? (
+        riskFactors.length === 0 ? (
+          <div
+            className="rounded p-6 text-center"
+            style={{
+              border:
+                "1px solid var(--slds-g-color-border-base-1)",
+              backgroundColor:
+                "var(--slds-g-color-background-base)",
+            }}
+          >
+            <p
+              className="text-[13px]"
+              style={{ color: "var(--slds-g-color-text-weak)" }}
+            >
+              No risk factors recorded. Tap "Add Risk Factor" to
+              add one.
+            </p>
+          </div>
+        ) : (
+          <MobileCardList label="Risk Factors">
+            {riskFactors.map((risk) => (
+              <MobileRecordCard
+                key={risk.id}
+                title={risk.riskFactor}
+                fields={[
+                  ["Last Occurred", risk.lastOccurred || "—"],
+                  ["Duration", risk.duration || "—"],
+                  ["Frequency", risk.frequency || "—"],
+                ]}
+                moreFields={[["Details", risk.details || "—"]]}
+                menu={[
+                  {
+                    label: "Edit",
+                    icon: <Pencil aria-hidden="true" />,
+                    onSelect: () => handleOpenEditDialog(risk),
+                  },
+                  {
+                    label: "Delete",
+                    icon: <Trash2 aria-hidden="true" />,
+                    onSelect: () => handleDelete(risk.id),
+                    destructive: true,
+                  },
+                ]}
+                menuLabel={risk.riskFactor}
+              />
+            ))}
+          </MobileCardList>
+        )
+      ) : (
+      <>
       <div
         className="overflow-hidden hidden md:block"
         style={{
@@ -539,6 +596,8 @@ export function RiskFactorsSection({
           ))
         )}
       </div>
+      </>
+      )}
 
       {/* Add/Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>

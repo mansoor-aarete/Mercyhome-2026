@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Label } from "../ui/label";
@@ -40,6 +40,11 @@ import { PhysicalHealthSection } from "./PhysicalHealthSection";
 import { MentalHealthSection } from "./MentalHealthSection";
 import { MentalStatusExamSection } from "./MentalStatusExamSection";
 import { MedicationsHistorySection } from "./MedicationsHistorySection";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileRecordCard,
+} from "../pages/CommunityCareMobileList";
 
 type MainSection =
   | "health-medical"
@@ -50,6 +55,17 @@ type HealthSubSection =
   "biological" | "physical" | "mental" | "mse" | "medications";
 type SocialSubSection = "social" | "family" | "aces";
 type RiskSubSection = "risk" | "legal";
+
+// Sub-tab order in each strip below (used on phones to find the active tab).
+const HEALTH_SUB_TABS: HealthSubSection[] = [
+  "biological",
+  "physical",
+  "mental",
+  "mse",
+  "medications",
+];
+const SOCIAL_SUB_TABS: SocialSubSection[] = ["social", "family", "aces"];
+const RISK_SUB_TABS: RiskSubSection[] = ["risk", "legal"];
 
 interface ClinicalAssessmentsViewProps {
   initialMainSection?: MainSection;
@@ -65,6 +81,7 @@ export function ClinicalAssessmentsView({
   initialSubSection = "biological",
   onSectionChange,
 }: ClinicalAssessmentsViewProps = {}) {
+  const isMobile = useIsMobile();
   const [activeMainSection, setActiveMainSection] =
     useState<MainSection>(initialMainSection);
   const [activeHealthSubSection, setActiveHealthSubSection] =
@@ -394,6 +411,30 @@ export function ClinicalAssessmentsView({
     }
   }, [initialSubSection, initialMainSection]);
 
+  // Phones (< md): keep the active sub-tab in view in its strip — the same
+  // logic as ui/tabs TabsList. Only one strip is mounted at a time.
+  const subTabStripRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = subTabStripRef.current;
+    if (!strip || !window.matchMedia("(max-width: 767px)").matches) return;
+    const index =
+      activeMainSection === "health-medical"
+        ? HEALTH_SUB_TABS.indexOf(activeHealthSubSection)
+        : activeMainSection === "social-family"
+          ? SOCIAL_SUB_TABS.indexOf(activeSocialSubSection)
+          : RISK_SUB_TABS.indexOf(activeRiskSubSection);
+    const active = strip.children[index] as HTMLElement | undefined;
+    if (!active || strip.scrollWidth <= strip.clientWidth) return;
+    const l = strip.getBoundingClientRect();
+    const a = active.getBoundingClientRect();
+    strip.scrollLeft += a.left - l.left - (l.width - a.width) / 2;
+  }, [
+    activeMainSection,
+    activeHealthSubSection,
+    activeSocialSubSection,
+    activeRiskSubSection,
+  ]);
+
   const handleMainSectionChange = (
     section: MainSection,
     subSection?: string,
@@ -449,7 +490,8 @@ export function ClinicalAssessmentsView({
         >
           {/* Nested Sub-Tabs for Health & Medical */}
           <div
-            className="flex overflow-x-auto overflow-y-hidden border-b"
+            ref={subTabStripRef}
+            className="flex overflow-x-auto overflow-y-hidden border-b max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden"
             style={{
               borderColor: "var(--slds-g-color-border-base-1)",
               backgroundColor:
@@ -460,7 +502,7 @@ export function ClinicalAssessmentsView({
               onClick={() =>
                 handleHealthSubSectionChange("biological")
               }
-              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                 activeHealthSubSection === "biological"
                   ? "text-[#145F33]"
                   : "text-[#706e6b] hover:text-[#080707]"
@@ -480,7 +522,7 @@ export function ClinicalAssessmentsView({
               onClick={() =>
                 handleHealthSubSectionChange("physical")
               }
-              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                 activeHealthSubSection === "physical"
                   ? "text-[#145F33]"
                   : "text-[#706e6b] hover:text-[#080707]"
@@ -500,7 +542,7 @@ export function ClinicalAssessmentsView({
               onClick={() =>
                 handleHealthSubSectionChange("mental")
               }
-              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                 activeHealthSubSection === "mental"
                   ? "text-[#145F33]"
                   : "text-[#706e6b] hover:text-[#080707]"
@@ -520,7 +562,7 @@ export function ClinicalAssessmentsView({
               onClick={() =>
                 handleHealthSubSectionChange("mse")
               }
-              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                 activeHealthSubSection === "mse"
                   ? "text-[#145F33]"
                   : "text-[#706e6b] hover:text-[#080707]"
@@ -540,7 +582,7 @@ export function ClinicalAssessmentsView({
               onClick={() =>
                 handleHealthSubSectionChange("medications")
               }
-              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                 activeHealthSubSection === "medications"
                   ? "text-[#145F33]"
                   : "text-[#706e6b] hover:text-[#080707]"
@@ -591,7 +633,8 @@ export function ClinicalAssessmentsView({
         >
           {/* Nested Sub-Tabs */}
           <div
-            className="flex overflow-x-auto overflow-y-hidden border-b"
+            ref={subTabStripRef}
+            className="flex overflow-x-auto overflow-y-hidden border-b max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden"
             style={{
               borderColor: "var(--slds-g-color-border-base-1)",
               backgroundColor:
@@ -602,7 +645,7 @@ export function ClinicalAssessmentsView({
               onClick={() =>
                 handleSocialSubSectionChange("social")
               }
-              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                 activeSocialSubSection === "social"
                   ? "text-[#145F33]"
                   : "text-[#706e6b] hover:text-[#080707]"
@@ -622,7 +665,7 @@ export function ClinicalAssessmentsView({
               onClick={() =>
                 handleSocialSubSectionChange("family")
               }
-              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                 activeSocialSubSection === "family"
                   ? "text-[#145F33]"
                   : "text-[#706e6b] hover:text-[#080707]"
@@ -642,7 +685,7 @@ export function ClinicalAssessmentsView({
               onClick={() =>
                 handleSocialSubSectionChange("aces")
               }
-              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                 activeSocialSubSection === "aces"
                   ? "text-[#145F33]"
                   : "text-[#706e6b] hover:text-[#080707]"
@@ -713,7 +756,8 @@ export function ClinicalAssessmentsView({
         >
           {/* Nested Sub-Tabs */}
           <div
-            className="flex overflow-x-auto overflow-y-hidden border-b"
+            ref={subTabStripRef}
+            className="flex overflow-x-auto overflow-y-hidden border-b max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden"
             style={{
               borderColor: "var(--slds-g-color-border-base-1)",
               backgroundColor:
@@ -722,7 +766,7 @@ export function ClinicalAssessmentsView({
           >
             <button
               onClick={() => handleRiskSubSectionChange("risk")}
-              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                 activeRiskSubSection === "risk"
                   ? "text-[#145F33]"
                   : "text-[#706e6b] hover:text-[#080707]"
@@ -742,7 +786,7 @@ export function ClinicalAssessmentsView({
               onClick={() =>
                 handleRiskSubSectionChange("legal")
               }
-              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+              className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                 activeRiskSubSection === "legal"
                   ? "text-[#145F33]"
                   : "text-[#706e6b] hover:text-[#080707]"
@@ -1286,6 +1330,60 @@ export function ClinicalAssessmentsView({
                   </div>
 
                   {/* DSM Code Table */}
+                  {isMobile ? (
+                    <MobileCardList label="Diagnoses">
+                      {addedDiagnoses.map((diagnosis) => (
+                        <MobileRecordCard
+                          key={diagnosis.id}
+                          title={
+                            <div>
+                              <span className="font-medium">
+                                {diagnosis.code}
+                              </span>
+                              <span className="mx-2">—</span>
+                              <span>{diagnosis.name}</span>
+                            </div>
+                          }
+                          fields={[
+                            ["Source", diagnosis.source || "—"],
+                            [
+                              "Preliminary",
+                              diagnosis.preliminary ? (
+                                <Badge className="bg-[#145F33] bg-opacity-10 text-[#145F33] border border-[#145F33] border-opacity-30 rounded-sm">
+                                  Preliminary
+                                </Badge>
+                              ) : (
+                                <span
+                                  style={{
+                                    color:
+                                      "var(--slds-g-color-text-weak)",
+                                  }}
+                                >
+                                  —
+                                </span>
+                              ),
+                            ],
+                          ]}
+                          menu={[
+                            {
+                              label: "Edit",
+                              icon: <Pencil aria-hidden="true" />,
+                              onSelect: () =>
+                                handleEditDiagnosis(diagnosis.id),
+                            },
+                            {
+                              label: "Delete",
+                              icon: <Trash2 aria-hidden="true" />,
+                              onSelect: () =>
+                                handleDeleteDiagnosis(diagnosis.id),
+                              destructive: true,
+                            },
+                          ]}
+                          menuLabel={`${diagnosis.code} — ${diagnosis.name}`}
+                        />
+                      ))}
+                    </MobileCardList>
+                  ) : (
                   <div
                     className="rounded overflow-hidden"
                     style={{
@@ -1444,6 +1542,7 @@ export function ClinicalAssessmentsView({
                       </tbody>
                     </table>
                   </div>
+                  )}
                 </div>
 
                 {/* Details textarea */}
@@ -1757,6 +1856,48 @@ export function ClinicalAssessmentsView({
             </div>
 
             {/* Scrollable Diagnosis Table */}
+            {isMobile ? (
+              filteredDiagnoses.length === 0 ? (
+                <p className="px-3 py-8 text-center text-[13px] text-[#706e6b]">
+                  No diagnoses found matching your search
+                </p>
+              ) : (
+                <MobileCardList label="DSM diagnoses">
+                  {filteredDiagnoses.map((diagnosis) => (
+                    <MobileRecordCard
+                      key={diagnosis.code}
+                      title={
+                        <div>
+                          <span className="font-medium text-[#080707]">
+                            {diagnosis.code}
+                          </span>
+                          <span className="mx-2 text-[#706e6b]">
+                            —
+                          </span>
+                          <span className="text-[#3e3e3c]">
+                            {diagnosis.name}
+                          </span>
+                        </div>
+                      }
+                      fields={[
+                        [
+                          "Select",
+                          <Checkbox
+                            aria-label={`Select ${diagnosis.code} — ${diagnosis.name}`}
+                            checked={selectedDiagnoses.includes(
+                              diagnosis.code,
+                            )}
+                            onCheckedChange={() =>
+                              handleToggleDiagnosis(diagnosis.code)
+                            }
+                          />,
+                        ],
+                      ]}
+                    />
+                  ))}
+                </MobileCardList>
+              )
+            ) : (
             <div className="flex-1 overflow-auto rounded border border-[#dddbda]">
               <table className="w-full text-[13px]">
                 <thead className="sticky top-0 bg-[#fafaf9]">
@@ -1823,6 +1964,7 @@ export function ClinicalAssessmentsView({
                 </tbody>
               </table>
             </div>
+            )}
           </DialogBody>
 
           <DialogFooter className="gap-2 flex items-center justify-between">

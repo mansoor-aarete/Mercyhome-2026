@@ -1,4 +1,9 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileRecordCard,
+} from "../pages/CommunityCareMobileList";
 import {
   Plus,
   Eye,
@@ -255,6 +260,23 @@ export function MedicationsView() {
   const [expandedRows, setExpandedRows] = useState<Set<number>>(
     new Set(),
   );
+
+  // Phones (< md): tables render as the phase-1 card list instead.
+  const isMobile = useIsMobile();
+  // Phones (< md) only: keep the active tab in view in the Current /
+  // Pending / Archived strip (centered), like ui/tabs TabsList.
+  const medicationTabStripRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = medicationTabStripRef.current;
+    if (!strip || !window.matchMedia("(max-width: 767px)").matches) return;
+    const active = strip.children[
+      ["current", "pending", "archived"].indexOf(activeTab)
+    ] as HTMLElement | undefined;
+    if (!active || strip.scrollWidth <= strip.clientWidth) return;
+    const l = strip.getBoundingClientRect();
+    const a = active.getBoundingClientRect();
+    strip.scrollLeft += a.left - l.left - (l.width - a.width) / 2;
+  }, [activeTab]);
   const [selectedMedications, setSelectedMedications] =
     useState<number[]>([]);
 
@@ -2353,14 +2375,15 @@ export function MedicationsView() {
       >
         {/* Tabs on Left */}
         <div
-          className="flex border-b overflow-x-auto overflow-y-hidden lg:self-end"
+          ref={medicationTabStripRef}
+          className="flex border-b overflow-x-auto overflow-y-hidden lg:self-end max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden"
           style={{
             borderColor: "var(--slds-g-color-border-base-1)",
           }}
         >
           <button
             onClick={() => setActiveTab("current")}
-            className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+            className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
               activeTab === "current"
                 ? "text-[#145F33]"
                 : "text-[#706e6b] hover:text-[#080707]"
@@ -2378,7 +2401,7 @@ export function MedicationsView() {
           </button>
           <button
             onClick={() => setActiveTab("pending")}
-            className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+            className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
               activeTab === "pending"
                 ? "text-[#145F33]"
                 : "text-[#706e6b] hover:text-[#080707]"
@@ -2396,7 +2419,7 @@ export function MedicationsView() {
           </button>
           <button
             onClick={() => setActiveTab("archived")}
-            className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+            className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
               activeTab === "archived"
                 ? "text-[#145F33]"
                 : "text-[#706e6b] hover:text-[#080707]"
@@ -2511,6 +2534,95 @@ export function MedicationsView() {
             "var(--slds-g-color-background-base)",
         }}
       >
+        {isMobile ? (
+          filteredMedicationRecords.length === 0 ? (
+            <p className="px-4 py-8 text-center text-[13px] text-[#706e6b]">
+              No medication records found
+            </p>
+          ) : (
+            <MobileCardList label="Medications">
+              {filteredMedicationRecords.map((medication) => {
+                const badge = getConsentStatusBadge(medication);
+                return (
+                  <MobileRecordCard
+                    key={medication.id}
+                    title={
+                      <button
+                        type="button"
+                        className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                        style={{ color: "var(--color-link-blue)", fontSize: "inherit" }}
+                        onClick={() => handleViewClick(medication)}
+                      >
+                        {formatMedicationName(medication)}
+                      </button>
+                    }
+                    badges={
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${badge.color}`}
+                      >
+                        <span>{badge.text}</span>
+                      </span>
+                    }
+                    fields={[
+                      ["Dose Period", medication.dosingPeriod],
+                      ["Dose", medication.dose],
+                      ["Start Date", medication.startDate],
+                      ...((activeTab === "pending" ||
+                      activeTab === "archived"
+                        ? [["End Date", medication.endDate || "-"]]
+                        : []) as [string, string][]),
+                    ]}
+                    moreFields={[["Packaging", medication.packaging]]}
+                    menuLabel={formatMedicationName(medication)}
+                    menu={[
+                      {
+                        label: "View Medication",
+                        icon: <Eye aria-hidden="true" />,
+                        onSelect: () => handleViewClick(medication),
+                      },
+                      ...(medication.consentId
+                        ? [
+                            {
+                              label: "View Consent",
+                              icon: <FileText aria-hidden="true" />,
+                              onSelect: () => {
+                                setSelectedMedication(medication);
+                                setViewConsentDocumentOpen(true);
+                              },
+                            },
+                          ]
+                        : []),
+                      ...(activeTab !== "archived"
+                        ? [
+                            {
+                              label: "Edit",
+                              icon: <Pencil aria-hidden="true" />,
+                              onSelect: () => handleEditClick(medication),
+                            },
+                          ]
+                        : []),
+                      {
+                        label: "Copy",
+                        icon: <Copy aria-hidden="true" />,
+                        onSelect: () => handleCopyClick(medication),
+                      },
+                      ...(activeTab === "pending" && userCanDelete
+                        ? [
+                            {
+                              label: `Delete (${currentUserRole})`,
+                              icon: <Trash2 aria-hidden="true" />,
+                              onSelect: () => handleDeleteClick(medication),
+                              destructive: true,
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                );
+              })}
+            </MobileCardList>
+          )
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
@@ -2746,6 +2858,7 @@ export function MedicationsView() {
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       {/* Create/Edit Dialog */}
@@ -5800,6 +5913,97 @@ export function MedicationsView() {
                           "1px solid var(--slds-g-color-border-base-1)",
                       }}
                     >
+                      {isMobile ? (
+                        <MobileCardList label="Initial Count per Dose Period">
+                          {allRecords.map((rec) => {
+                            const val =
+                              perDosePeriodCounts[rec.id] ?? "";
+                            const existingLogEntry =
+                              countLog.find(
+                                (l) =>
+                                  l.medicationRecordId ===
+                                    rec.id &&
+                                  l.consentId != null,
+                              );
+                            const readOnly =
+                              isExecuted && !!existingLogEntry;
+                            return (
+                              <MobileRecordCard
+                                key={rec.id}
+                                title={rec.dosingPeriod}
+                                badges={
+                                  rec.id ===
+                                    selectedMedication.id && (
+                                    <span
+                                      className="slds-text-3 px-1.5 py-0.5 rounded"
+                                      style={{
+                                        backgroundColor:
+                                          "#e6f2eb",
+                                        color: "#145F33",
+                                      }}
+                                    >
+                                      Primary
+                                    </span>
+                                  )
+                                }
+                                fields={[
+                                  ["Medication", rec.dose],
+                                  [
+                                    "Count *",
+                                    readOnly ? (
+                                      <div className="flex items-center gap-1.5">
+                                        <span
+                                          className="slds-text-4 font-medium"
+                                          style={{
+                                            color:
+                                              "var(--slds-g-color-text-default)",
+                                          }}
+                                        >
+                                          {existingLogEntry?.count ??
+                                            val}
+                                        </span>
+                                        <span
+                                          className="slds-text-3"
+                                          style={{
+                                            color: "#16a34a",
+                                          }}
+                                        >
+                                          ✓ Logged
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <Input
+                                        type="number"
+                                        min="0"
+                                        step="0.01"
+                                        value={val}
+                                        onChange={(e) =>
+                                          setPerDosePeriodCounts(
+                                            (prev) => ({
+                                              ...prev,
+                                              [rec.id]:
+                                                e.target.value,
+                                            }),
+                                          )
+                                        }
+                                        aria-label={`Count for ${rec.dosingPeriod}`}
+                                        placeholder="0.00"
+                                        className="h-8 slds-text-4"
+                                        style={{
+                                          borderColor: val
+                                            ? "var(--slds-g-color-border-base-1)"
+                                            : "#fca5a5",
+                                          width: "100px",
+                                        }}
+                                      />
+                                    ),
+                                  ],
+                                ]}
+                              />
+                            );
+                          })}
+                        </MobileCardList>
+                      ) : (
                       <table
                         className="w-full"
                         style={{ borderCollapse: "collapse" }}
@@ -5956,6 +6160,7 @@ export function MedicationsView() {
                           })}
                         </tbody>
                       </table>
+                      )}
                     </div>
                     {isExecuted && (
                       <p

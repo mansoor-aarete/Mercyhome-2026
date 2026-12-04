@@ -1,4 +1,10 @@
 import { useState, useMemo, useEffect, useRef } from "react";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileRecordCard,
+  MobileSortControl,
+} from "../pages/CommunityCareMobileList";
 import { YouthAlertIcons } from "../youth/YouthAlertIcons";
 import { YouthSubstanceTestsSection } from "../substance-tests/YouthSubstanceTestsSection";
 import {
@@ -325,6 +331,32 @@ export function LeadDetailHealthOverviewTab({
   const [insUploadName, setInsUploadName] = useState("");
   const insFileRef = useRef<HTMLInputElement>(null);
 
+  // Phones (< md): tables below render as the phase-1 card list instead.
+  const isMobile = useIsMobile();
+
+  // Phones (< md) only: keep the active sub-tab in view in the Physical
+  // Health / Substance Use strips (centered), like ui/tabs TabsList. Each
+  // strip's buttons, in render order, map to the listed section keys.
+  const physicalTabStripRef = useRef<HTMLDivElement>(null);
+  const substanceTabStripRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!window.matchMedia("(max-width: 767px)").matches) return;
+    (
+      [
+        [physicalTabStripRef.current, ["general", "current-needs"], activePhysicalSection],
+        [substanceTabStripRef.current, ["testing", "disclosures"], activeSubstanceUseSection],
+      ] as [HTMLDivElement | null, string[], string][]
+    ).forEach(([strip, keys, activeKey]) => {
+      const active = strip?.children[keys.indexOf(activeKey)] as
+        | HTMLElement
+        | undefined;
+      if (!strip || !active || strip.scrollWidth <= strip.clientWidth) return;
+      const l = strip.getBoundingClientRect();
+      const a = active.getBoundingClientRect();
+      strip.scrollLeft += a.left - l.left - (l.width - a.width) / 2;
+    });
+  }, [activeTab, activeHealthSection, activePhysicalSection, activeSubstanceUseSection]);
+
   function handleInsSort(col: string) {
     if (insSortCol === col) {
       setInsSortDir((d) => (d === "asc" ? "desc" : "asc"));
@@ -410,7 +442,8 @@ export function LeadDetailHealthOverviewTab({
               >
                 {/* Horizontal Sub-tabs for Physical Health */}
                 <div
-                  className="flex overflow-x-auto overflow-y-hidden border-b"
+                  ref={physicalTabStripRef}
+                  className="flex overflow-x-auto overflow-y-hidden border-b max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden"
                   style={{
                     borderColor:
                       "var(--slds-g-color-border-base-1)",
@@ -422,7 +455,7 @@ export function LeadDetailHealthOverviewTab({
                     onClick={() =>
                       setActivePhysicalSection("general")
                     }
-                    className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+                    className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                       activePhysicalSection === "general"
                         ? "text-[#145F33]"
                         : "text-[#706e6b] hover:text-[#080707]"
@@ -442,7 +475,7 @@ export function LeadDetailHealthOverviewTab({
                     onClick={() =>
                       setActivePhysicalSection("current-needs")
                     }
-                    className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+                    className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                       activePhysicalSection === "current-needs"
                         ? "text-[#145F33]"
                         : "text-[#706e6b] hover:text-[#080707]"
@@ -492,6 +525,50 @@ export function LeadDetailHealthOverviewTab({
                             </h3>
                           </div>
                         </div>
+                        {isMobile ? (
+                          emergencyContacts.length === 0 ? (
+                            <p className="px-4 py-8 text-center text-[#706e6b] text-[13px]">
+                              No emergency contacts found.
+                              Please add contacts on the
+                              Relationships page.
+                            </p>
+                          ) : (
+                            <MobileCardList label="Emergency Contacts">
+                              {emergencyContacts.map(
+                                (contact: any) => (
+                                  <MobileRecordCard
+                                    key={contact.id}
+                                    title={
+                                      <button
+                                        type="button"
+                                        className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none text-[#145F33]"
+                                        style={{ fontSize: "inherit" }}
+                                        onClick={() => {
+                                          /* Navigate to Relationships page */
+                                        }}
+                                        title="View in Relationships"
+                                      >
+                                        {contact.name}
+                                      </button>
+                                    }
+                                    badges={
+                                      contact.isPrimary && (
+                                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-[#e6f2eb] text-[#145F33]">
+                                          Primary
+                                        </span>
+                                      )
+                                    }
+                                    fields={[
+                                      ["Relationship", contact.relationship],
+                                      ["Phone", contact.phone],
+                                      ["Address", contact.address],
+                                    ]}
+                                  />
+                                ),
+                              )}
+                            </MobileCardList>
+                          )
+                        ) : (
                         <div className="overflow-x-auto">
                           <table className="w-full text-[13px]">
                             <thead>
@@ -616,6 +693,7 @@ export function LeadDetailHealthOverviewTab({
                             </tbody>
                           </table>
                         </div>
+                        )}
                       </div>
 
                       {/* Key Medical Dates */}
@@ -648,6 +726,49 @@ export function LeadDetailHealthOverviewTab({
                             </span>
                           </div>
                         </div>
+                        {isMobile ? (
+                          <MobileCardList label="Key Medical Dates">
+                            {(
+                              [
+                                ["Annual Physical", keyMedicalDates.annualPhysical, keyMedicalDates.annualPhysicalConnectionId, "View record"],
+                                ["Biannual Dental", keyMedicalDates.biannualDental, keyMedicalDates.biannualDentalConnectionId, "View record"],
+                                ["Hearing", keyMedicalDates.hearing, keyMedicalDates.hearingConnectionId, "View record"],
+                                ["Vision", keyMedicalDates.vision, keyMedicalDates.visionConnectionId, "View record"],
+                                ["TB Tests", keyMedicalDates.tbTest, keyMedicalDates.tbTestConnectionId, "View TB Test record"],
+                                ["Immunizations Records Received", keyMedicalDates.immunizations, keyMedicalDates.immunizationsConnectionId, "View Immunization Record"],
+                              ] as [string, any, any, string][]
+                            ).map(
+                              ([medicalType, date, connectionId, linkTitle]) => (
+                                <MobileRecordCard
+                                  key={medicalType}
+                                  title={medicalType}
+                                  fields={[
+                                    [
+                                      "Most Recent Date",
+                                      date !== "N/A" ? (
+                                        <button
+                                          className="text-[#145F33] hover:underline font-medium"
+                                          onClick={() =>
+                                            handleViewMedicalConnection(
+                                              connectionId,
+                                            )
+                                          }
+                                          title={linkTitle}
+                                        >
+                                          {date}
+                                        </button>
+                                      ) : (
+                                        <span className="text-[#706e6b]">
+                                          N/A
+                                        </span>
+                                      ),
+                                    ],
+                                  ]}
+                                />
+                              ),
+                            )}
+                          </MobileCardList>
+                        ) : (
                         <div className="overflow-x-auto">
                           <table
                             className="w-full text-[13px]"
@@ -912,6 +1033,7 @@ export function LeadDetailHealthOverviewTab({
                             </tbody>
                           </table>
                         </div>
+                        )}
                       </div>
 
                       {/* Insurance */}
@@ -966,6 +1088,194 @@ export function LeadDetailHealthOverviewTab({
                         </div>
 
                         {/* Table */}
+                        {isMobile ? (
+                          sortedInsurance.length === 0 ? (
+                            <div
+                              className="px-4 py-10 text-center"
+                              style={{
+                                color:
+                                  "var(--slds-g-color-text-weak)",
+                              }}
+                            >
+                              <FileText className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                              <p className="text-[13px]">
+                                No insurance records
+                                found.
+                              </p>
+                              <p className="text-[12px] mt-0.5">
+                                Use{" "}
+                                <strong>
+                                  Create New
+                                </strong>{" "}
+                                to add an insurance
+                                policy.
+                              </p>
+                            </div>
+                          ) : (
+                            <>
+                              {/* The table's sortable headers, as a Sort control. */}
+                              <div className="px-4 pt-4">
+                                <MobileSortControl
+                                  options={[
+                                    { value: "active", label: "Active" },
+                                    { value: "type", label: "Insurance Type" },
+                                    { value: "startDate", label: "Start Date" },
+                                    { value: "endDate", label: "End Date" },
+                                    { value: "subscriber", label: "Subscriber" },
+                                    { value: "provider", label: "Provider" },
+                                    { value: "policyNumber", label: "Policy Number" },
+                                    { value: "documents", label: "Docs" },
+                                  ]}
+                                  value={insSortCol}
+                                  direction={insSortDir}
+                                  onSort={handleInsSort}
+                                />
+                              </div>
+                              <MobileCardList label="Insurance">
+                                {sortedInsurance.map(
+                                  (policy: any) => {
+                                    const isActive =
+                                      policy.active !== false;
+                                    const emptyValue = (
+                                      <span
+                                        style={{
+                                          color:
+                                            "var(--slds-g-color-text-weak)",
+                                        }}
+                                      >
+                                        —
+                                      </span>
+                                    );
+                                    return (
+                                      <MobileRecordCard
+                                        key={policy.id}
+                                        title={policy.type}
+                                        badges={
+                                          isActive ? (
+                                            <span
+                                              className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                                              style={{
+                                                backgroundColor:
+                                                  "#e6f2eb",
+                                                color:
+                                                  "#145F33",
+                                              }}
+                                            >
+                                              Active
+                                            </span>
+                                          ) : (
+                                            <span
+                                              className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                                              style={{
+                                                backgroundColor:
+                                                  "var(--slds-g-color-background-alt)",
+                                                color:
+                                                  "var(--slds-g-color-text-weak)",
+                                                border:
+                                                  "1px solid var(--slds-g-color-border-base-1)",
+                                              }}
+                                            >
+                                              Inactive
+                                            </span>
+                                          )
+                                        }
+                                        fields={[
+                                          ["Provider", policy.provider || emptyValue],
+                                          [
+                                            "Policy Number",
+                                            policy.policyNumber ? (
+                                              <span className="font-mono">
+                                                {policy.policyNumber}
+                                              </span>
+                                            ) : (
+                                              emptyValue
+                                            ),
+                                          ],
+                                          ["Start Date", policy.startDate || emptyValue],
+                                          ["End Date", policy.endDate || emptyValue],
+                                        ]}
+                                        moreFields={[
+                                          ["Subscriber", policy.subscriber || emptyValue],
+                                          [
+                                            "Docs",
+                                            policyDocs[
+                                              policy.id
+                                            ] ? (
+                                              <button
+                                                title={`View: ${policyDocs[policy.id]}`}
+                                                onClick={() =>
+                                                  toast.success(
+                                                    `Opening "${policyDocs[policy.id]}"…`,
+                                                  )
+                                                }
+                                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] transition-colors hover:bg-blue-50 max-w-[80px]"
+                                                style={{
+                                                  color:
+                                                    "#0176d3",
+                                                }}
+                                              >
+                                                <Paperclip className="h-3 w-3 flex-shrink-0" />
+                                                <span className="truncate">
+                                                  {
+                                                    policyDocs[
+                                                      policy.id
+                                                    ]
+                                                  }
+                                                </span>
+                                              </button>
+                                            ) : (
+                                              <button
+                                                title="Upload document"
+                                                onClick={() => {
+                                                  setInsUploadPolicyId(
+                                                    policy.id,
+                                                  );
+                                                  setInsUploadName(
+                                                    "",
+                                                  );
+                                                }}
+                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] transition-colors hover:bg-gray-50"
+                                                style={{
+                                                  color:
+                                                    "var(--slds-g-color-text-weak)",
+                                                  border:
+                                                    "1px solid var(--slds-g-color-border-base-1)",
+                                                }}
+                                              >
+                                                <Upload className="h-3 w-3" />
+                                                Upload
+                                              </button>
+                                            ),
+                                          ],
+                                        ]}
+                                        menuLabel={policy.type}
+                                        menu={[
+                                          {
+                                            label: "View",
+                                            icon: <Eye aria-hidden="true" />,
+                                            onSelect: () =>
+                                              setInsViewPolicy(
+                                                policy,
+                                              ),
+                                          },
+                                          {
+                                            label: "Edit",
+                                            icon: <Pencil aria-hidden="true" />,
+                                            // Opens the same Edit Insurance dialog (it reads only
+                                            // insEditPolicy). The table icon's other setters don't
+                                            // exist in this file, so they are left out here.
+                                            onSelect: () =>
+                                              setInsEditPolicy(policy),
+                                          },
+                                        ]}
+                                      />
+                                    );
+                                  },
+                                )}
+                              </MobileCardList>
+                            </>
+                          )
+                        ) : (
                         <div className="overflow-x-auto">
                           <table
                             className="w-full text-[13px]"
@@ -1435,6 +1745,7 @@ export function LeadDetailHealthOverviewTab({
                             </tbody>
                           </table>
                         </div>
+                        )}
 
                         {/* Row count footer */}
                         {sortedInsurance.length > 0 && (
@@ -1707,6 +2018,70 @@ export function LeadDetailHealthOverviewTab({
                             Add
                           </Button>
                         </div>
+                        {isMobile ? (
+                          medicalNeeds.length === 0 ? (
+                            <p className="px-4 py-8 text-center text-[#706e6b] text-[13px]">
+                              No medical needs documented.
+                              Click Add to create a new
+                              record.
+                            </p>
+                          ) : (
+                            <MobileCardList label="Medical & Physical Needs">
+                              {medicalNeeds.map((need: any) => {
+                                const needName =
+                                  need.type === "Other"
+                                    ? need.other
+                                    : need.type;
+                                return (
+                                  <MobileRecordCard
+                                    key={need.id}
+                                    title={
+                                      <button
+                                        type="button"
+                                        className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none text-[#145F33]"
+                                        style={{ fontSize: "inherit" }}
+                                        onClick={() =>
+                                          handleEditMedicalNeed(
+                                            need,
+                                          )
+                                        }
+                                        title="View record"
+                                      >
+                                        {needName}
+                                      </button>
+                                    }
+                                    fields={[
+                                      ["Allergy Type", need.allergyType || "—"],
+                                      ["Start Date", need.startDate],
+                                      ["End Date", need.endDate || "—"],
+                                      ["Details", need.details],
+                                    ]}
+                                    menuLabel={needName}
+                                    menu={[
+                                      {
+                                        label: "Edit",
+                                        icon: <Pencil aria-hidden="true" />,
+                                        onSelect: () =>
+                                          handleEditMedicalNeed(
+                                            need,
+                                          ),
+                                      },
+                                      {
+                                        label: "Delete",
+                                        icon: <Trash2 aria-hidden="true" />,
+                                        onSelect: () =>
+                                          handleDeleteMedicalNeed(
+                                            need.id,
+                                          ),
+                                        destructive: true,
+                                      },
+                                    ]}
+                                  />
+                                );
+                              })}
+                            </MobileCardList>
+                          )
+                        ) : (
                         <div className="overflow-x-auto">
                           <table
                             className="w-full text-[13px]"
@@ -1904,6 +2279,7 @@ export function LeadDetailHealthOverviewTab({
                             </tbody>
                           </table>
                         </div>
+                        )}
                       </div>
 
                       {/* Dietary Needs */}
@@ -1940,6 +2316,81 @@ export function LeadDetailHealthOverviewTab({
                             Add
                           </Button>
                         </div>
+                        {isMobile ? (
+                          medicalNeeds.filter(
+                            (need: any) => need.dietary,
+                          ).length === 0 ? (
+                            <p className="px-4 py-8 text-center text-[#706e6b] text-[13px]">
+                              No dietary needs documented.
+                              Click Add to create a new
+                              record.
+                            </p>
+                          ) : (
+                            <MobileCardList label="Dietary Needs">
+                              {medicalNeeds
+                                .filter((need: any) => need.dietary)
+                                .map((need: any) => {
+                                  const needName =
+                                    need.dietaryNeedType ===
+                                    "Other"
+                                      ? need.dietaryNeedOther
+                                      : need.dietaryNeedType;
+                                  return (
+                                    <MobileRecordCard
+                                      key={need.id}
+                                      title={
+                                        <button
+                                          type="button"
+                                          className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none text-[#145F33]"
+                                          style={{ fontSize: "inherit" }}
+                                          onClick={() =>
+                                            handleEditDietaryNeed(
+                                              need,
+                                            )
+                                          }
+                                          title="View record"
+                                        >
+                                          {needName}
+                                        </button>
+                                      }
+                                      fields={[
+                                        [
+                                          "Allergy",
+                                          need.isFoodAllergy ===
+                                          "Yes"
+                                            ? "Yes"
+                                            : "No",
+                                        ],
+                                        ["Start Date", need.startDate],
+                                        ["End Date", need.endDate || "—"],
+                                        ["Details", need.details],
+                                      ]}
+                                      menuLabel={needName}
+                                      menu={[
+                                        {
+                                          label: "Edit",
+                                          icon: <Pencil aria-hidden="true" />,
+                                          onSelect: () =>
+                                            handleEditDietaryNeed(
+                                              need,
+                                            ),
+                                        },
+                                        {
+                                          label: "Delete",
+                                          icon: <Trash2 aria-hidden="true" />,
+                                          onSelect: () =>
+                                            handleDeleteDietaryNeed(
+                                              need.id,
+                                            ),
+                                          destructive: true,
+                                        },
+                                      ]}
+                                    />
+                                  );
+                                })}
+                            </MobileCardList>
+                          )
+                        ) : (
                         <div className="overflow-x-auto">
                           <table
                             className="w-full text-[13px]"
@@ -2146,6 +2597,7 @@ export function LeadDetailHealthOverviewTab({
                             </tbody>
                           </table>
                         </div>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -3166,6 +3618,102 @@ export function LeadDetailHealthOverviewTab({
                         </Button>
                       </div>
                     </div>
+                    {isMobile ? (
+                      <>
+                        {/* The table's sortable headers, as a Sort control. */}
+                        <div className="px-4 pt-4">
+                          <MobileSortControl
+                            options={[
+                              { value: "startDate", label: "Start Date" },
+                              { value: "dsmVersion", label: "DSM Version" },
+                              { value: "code", label: "DSM Code" },
+                              { value: "details", label: "Details" },
+                              { value: "endDate", label: "End Date" },
+                              { value: "preliminary", label: "Preliminary" },
+                            ]}
+                            value={diagnosisSortColumn}
+                            direction={diagnosisSortDirection}
+                            onSort={handleDiagnosisSort}
+                          />
+                        </div>
+                        <MobileCardList label="Diagnoses">
+                          {sortedDiagnoses.map((diagnosis: any) => (
+                            <MobileRecordCard
+                              key={diagnosis.id}
+                              title={diagnosis.code}
+                              badges={
+                                diagnosis.preliminary && (
+                                  <span
+                                    className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium"
+                                    style={{
+                                      backgroundColor:
+                                        "#FEF3C7",
+                                      color: "#92400E",
+                                    }}
+                                  >
+                                    Preliminary
+                                  </span>
+                                )
+                              }
+                              fields={[
+                                ["Details", diagnosis.details],
+                                ["Start Date", diagnosis.startDate],
+                                ["End Date", diagnosis.endDate || "—"],
+                              ]}
+                              moreFields={[
+                                ["DSM Version", diagnosis.dsmVersion],
+                              ]}
+                              menuLabel={diagnosis.code}
+                              menu={[
+                                {
+                                  label: "Modify",
+                                  icon: <Pencil aria-hidden="true" />,
+                                  // Same handler as the table's Modify icon.
+                                  onSelect: () => {
+                                    const startParts =
+                                      diagnosis.startDate.split(
+                                        "/",
+                                      );
+                                    const formattedStartDate = `${startParts[2]}-${startParts[0].padStart(2, "0")}-${startParts[1].padStart(2, "0")}`;
+                                    let formattedEndDate =
+                                      "";
+                                    if (diagnosis.endDate) {
+                                      const endParts =
+                                        diagnosis.endDate.split(
+                                          "/",
+                                        );
+                                      formattedEndDate = `${endParts[2]}-${endParts[0].padStart(2, "0")}-${endParts[1].padStart(2, "0")}`;
+                                    }
+                                    setDiagnosisFormData({
+                                      startDate:
+                                        formattedStartDate,
+                                      dsmVersion:
+                                        diagnosis.dsmVersion,
+                                      code: diagnosis.code,
+                                      details:
+                                        diagnosis.details,
+                                      endDate:
+                                        formattedEndDate,
+                                      preliminary:
+                                        diagnosis.preliminary,
+                                    });
+                                    setEditingDiagnosisId(
+                                      diagnosis.id,
+                                    );
+                                    setDiagnosisActiveTab(
+                                      "details",
+                                    );
+                                    setDiagnosisDialogOpen(
+                                      true,
+                                    );
+                                  },
+                                },
+                              ]}
+                            />
+                          ))}
+                        </MobileCardList>
+                      </>
+                    ) : (
                     <div className="overflow-x-auto">
                       <table
                         className="w-full text-[13px]"
@@ -3481,6 +4029,7 @@ export function LeadDetailHealthOverviewTab({
                         </tbody>
                       </table>
                     </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -3501,7 +4050,8 @@ export function LeadDetailHealthOverviewTab({
               >
                 {/* Horizontal Sub-tabs for Substance Use */}
                 <div
-                  className="flex overflow-x-auto overflow-y-hidden border-b"
+                  ref={substanceTabStripRef}
+                  className="flex overflow-x-auto overflow-y-hidden border-b max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden"
                   style={{
                     borderColor:
                       "var(--slds-g-color-border-base-1)",
@@ -3513,7 +4063,7 @@ export function LeadDetailHealthOverviewTab({
                     onClick={() =>
                       setActiveSubstanceUseSection("testing")
                     }
-                    className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+                    className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                       activeSubstanceUseSection === "testing"
                         ? "text-[#145F33]"
                         : "text-[#706e6b] hover:text-[#080707]"
@@ -3535,7 +4085,7 @@ export function LeadDetailHealthOverviewTab({
                         "disclosures",
                       )
                     }
-                    className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap ${
+                    className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
                       activeSubstanceUseSection ===
                       "disclosures"
                         ? "text-[#145F33]"
@@ -3639,6 +4189,258 @@ export function LeadDetailHealthOverviewTab({
                             </Button>
                           )}
                         </div>
+                        {isMobile ? (
+                          <>
+                            {/* The table's sortable headers, as a Sort control. */}
+                            <div className="px-4 pt-4">
+                              <MobileSortControl
+                                options={[
+                                  { value: "dateTime", label: "Date/Time" },
+                                  { value: "reason", label: "Reason" },
+                                  { value: "newUse", label: "New Use" },
+                                  { value: "results", label: "Results" },
+                                ]}
+                                value={testSortField}
+                                direction={testSortDirection}
+                                onSort={handleTestSort}
+                              />
+                            </div>
+                            <MobileCardList label="Substance Use Screening & Testing">
+                              {getSortedTests().map((test: any) => {
+                                // Same results summary as the table row.
+                                let resultsSummary = "";
+
+                                if (
+                                  test.testDetails &&
+                                  test.testDetails.length > 0
+                                ) {
+                                  const allResults: any[] = [];
+                                  test.testDetails.forEach(
+                                    (td: any) => {
+                                      if (
+                                        td.testResults &&
+                                        td.testResults.length > 0
+                                      ) {
+                                        allResults.push(
+                                          ...td.testResults,
+                                        );
+                                      }
+                                    },
+                                  );
+
+                                  if (allResults.length > 0) {
+                                    const positiveResults =
+                                      allResults.filter(
+                                        (r) =>
+                                          r.result === "Positive",
+                                      );
+
+                                    if (positiveResults.length > 0) {
+                                      resultsSummary = positiveResults
+                                        .map((r) => {
+                                          const levelUnit =
+                                            r.level && r.units
+                                              ? ` - ${r.level} ${r.units}`
+                                              : "";
+                                          return `${r.substance} (${r.result})${levelUnit}`;
+                                        })
+                                        .join("; ");
+                                    } else {
+                                      resultsSummary =
+                                        "[All Negative]";
+                                    }
+                                  }
+                                } else if (
+                                  test.substanceResults &&
+                                  test.substanceResults.length > 0
+                                ) {
+                                  const positiveResults =
+                                    test.substanceResults.filter(
+                                      (sr: any) =>
+                                        sr.result === "Positive",
+                                    );
+
+                                  if (positiveResults.length > 0) {
+                                    resultsSummary = positiveResults
+                                      .map((sr: any) => {
+                                        const levelUnit =
+                                          sr.level && sr.units
+                                            ? ` - ${sr.level} ${sr.units}`
+                                            : "";
+                                        return `${sr.substance} (${sr.result})${levelUnit}`;
+                                      })
+                                      .join("; ");
+                                  } else {
+                                    resultsSummary =
+                                      "[All Negative]";
+                                  }
+                                }
+
+                                return (
+                                  <MobileRecordCard
+                                    key={test.id}
+                                    title={
+                                      <button
+                                        type="button"
+                                        className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none text-[#145F33] cursor-pointer"
+                                        style={{ fontSize: "inherit" }}
+                                        // Same handler as the table's Date/Time link.
+                                        onClick={() => {
+                                          const [datePart, timePart] =
+                                            test.dateTime.split(", ");
+                                          const dateParts =
+                                            datePart.split("/");
+                                          const formattedDate = `${dateParts[2]}-${dateParts[0].padStart(2, "0")}-${dateParts[1].padStart(2, "0")}`;
+
+                                          const timeMatch =
+                                            timePart.match(
+                                              /(\d+):(\d+)\s*(AM|PM)/,
+                                            );
+                                          if (timeMatch) {
+                                            let hours = parseInt(
+                                              timeMatch[1],
+                                            );
+                                            const minutes =
+                                              timeMatch[2];
+                                            const ampm = timeMatch[3];
+                                            if (
+                                              ampm === "PM" &&
+                                              hours !== 12
+                                            )
+                                              hours += 12;
+                                            if (
+                                              ampm === "AM" &&
+                                              hours === 12
+                                            )
+                                              hours = 0;
+                                            const formattedTime = `${hours.toString().padStart(2, "0")}:${minutes}`;
+
+                                            setSubstanceUseTestFormData({
+                                              date: formattedDate,
+                                              time: formattedTime,
+                                              reason: test.reason,
+                                              otherReason: "",
+                                            });
+                                          }
+
+                                          setTestDetails(
+                                            test.testDetails || [],
+                                          );
+                                          setSubstanceResults(
+                                            test.substanceResults ||
+                                              [],
+                                          );
+                                          setTestAdditionalDetails({
+                                            newUse:
+                                              test.newUse ||
+                                              "Pending",
+                                            suspectTampering:
+                                              test.suspectTampering ||
+                                              false,
+                                            tamperingComments:
+                                              test.tamperingComments ||
+                                              "",
+                                            labConsultation:
+                                              test.labConsultation ||
+                                              "",
+                                            action:
+                                              test.action || "",
+                                            refrigeratorDate:
+                                              test.refrigeratorDate ||
+                                              "",
+                                            pickupDate:
+                                              test.pickupDate || "",
+                                            discardDate:
+                                              test.discardDate ||
+                                              "",
+                                            discardReason:
+                                              test.discardReason ||
+                                              "",
+                                          });
+
+                                          setEditingSubstanceUseTestId(
+                                            test.id,
+                                          );
+                                          setViewingTestId(test.id);
+                                          setTestDetailsDialogOpen(
+                                            true,
+                                          );
+                                        }}
+                                      >
+                                        {test.dateTime}
+                                      </button>
+                                    }
+                                    fields={[
+                                      ["Reason", test.reason],
+                                      ["New Use", test.newUse],
+                                      [
+                                        "Results",
+                                        resultsSummary
+                                          ? resultsSummary.length >
+                                            100
+                                            ? `${resultsSummary.substring(0, 100)}...`
+                                            : resultsSummary
+                                          : "—",
+                                      ],
+                                    ]}
+                                    menuLabel={test.dateTime}
+                                    menu={[
+                                      {
+                                        label: "Edit",
+                                        icon: <Pencil aria-hidden="true" />,
+                                        // Same handler as the table's Edit icon.
+                                        onSelect: () => {
+                                          const [datePart, timePart] =
+                                            test.dateTime.split(", ");
+                                          const dateParts =
+                                            datePart.split("/");
+                                          const formattedDate = `${dateParts[2]}-${dateParts[0].padStart(2, "0")}-${dateParts[1].padStart(2, "0")}`;
+
+                                          const timeMatch =
+                                            timePart.match(
+                                              /(\d+):(\d+)\s*(AM|PM)/,
+                                            );
+                                          if (timeMatch) {
+                                            let hours = parseInt(
+                                              timeMatch[1],
+                                            );
+                                            const minutes =
+                                              timeMatch[2];
+                                            const ampm = timeMatch[3];
+                                            if (
+                                              ampm === "PM" &&
+                                              hours !== 12
+                                            )
+                                              hours += 12;
+                                            if (
+                                              ampm === "AM" &&
+                                              hours === 12
+                                            )
+                                              hours = 0;
+                                            const formattedTime = `${hours.toString().padStart(2, "0")}:${minutes}`;
+
+                                            setSubstanceUseTestFormData({
+                                              date: formattedDate,
+                                              time: formattedTime,
+                                              reason: test.reason,
+                                              otherReason: "",
+                                            });
+                                          }
+                                          setEditingSubstanceUseTestId(
+                                            test.id,
+                                          );
+                                          setSubstanceUseTestDialogOpen(
+                                            true,
+                                          );
+                                        },
+                                      },
+                                    ]}
+                                  />
+                                );
+                              })}
+                            </MobileCardList>
+                          </>
+                        ) : (
                         <div className="overflow-x-auto">
                           <table
                             className="w-full text-[13px]"
@@ -4084,6 +4886,7 @@ export function LeadDetailHealthOverviewTab({
                             </tbody>
                           </table>
                         </div>
+                        )}
                       </div>
                     </div>
                   )}
@@ -4146,6 +4949,137 @@ export function LeadDetailHealthOverviewTab({
                             Create New Disclosure
                           </Button>
                         </div>
+                        {isMobile ? (
+                          <>
+                            {/* The table's sortable headers, as a Sort control. */}
+                            <div className="px-4 pt-4">
+                              <MobileSortControl
+                                options={[
+                                  { value: "dateTime", label: "Disclosure Date & Time" },
+                                  { value: "relatedToTest", label: "Related to Test" },
+                                  { value: "substances", label: "Substance(s)" },
+                                  { value: "comments", label: "Comments" },
+                                ]}
+                                value={disclosureSortField}
+                                direction={disclosureSortDirection}
+                                onSort={handleDisclosureSort}
+                              />
+                            </div>
+                            <MobileCardList label="Substance Use Disclosures">
+                              {getSortedDisclosures().map((disclosure: any) => {
+                                // Same handler as the table's date link and Edit icon.
+                                const openDisclosure = () => {
+                                  // Parse date back to YYYY-MM-DD format
+                                  const dateParts =
+                                    disclosure.date.split("/");
+                                  const formattedDate = `${dateParts[2]}-${dateParts[0].padStart(2, "0")}-${dateParts[1].padStart(2, "0")}`;
+
+                                  // Parse time from 12hr to 24hr format
+                                  const timeMatch =
+                                    disclosure.time.match(
+                                      /(\d+):(\d+)\s*(AM|PM)/,
+                                    );
+                                  if (timeMatch) {
+                                    let hours = parseInt(
+                                      timeMatch[1],
+                                    );
+                                    const minutes = timeMatch[2];
+                                    const ampm = timeMatch[3];
+                                    if (
+                                      ampm === "PM" &&
+                                      hours !== 12
+                                    )
+                                      hours += 12;
+                                    if (
+                                      ampm === "AM" &&
+                                      hours === 12
+                                    )
+                                      hours = 0;
+                                    const formattedTime = `${hours.toString().padStart(2, "0")}:${minutes}`;
+
+                                    // Convert substances string back to array
+                                    const substancesArray =
+                                      disclosure.substances
+                                        .split(", ")
+                                        .map((s: string) => s.trim());
+
+                                    setDisclosureFormData({
+                                      date: formattedDate,
+                                      time: formattedTime,
+                                      relatedToTest:
+                                        disclosure.relatedToTest,
+                                      beforeAfterTest:
+                                        disclosure.beforeAfterTest,
+                                      relatedTestSet:
+                                        disclosure.relatedTestSet,
+                                      reporter: disclosure.reporter,
+                                      substances: substancesArray,
+                                      comments: disclosure.comments,
+                                    });
+                                  }
+                                  setEditingDisclosureId(
+                                    disclosure.id,
+                                  );
+                                  setDisclosureDialogOpen(true);
+                                };
+                                return (
+                                  <MobileRecordCard
+                                    key={disclosure.id}
+                                    title={
+                                      <button
+                                        type="button"
+                                        className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none text-[#145F33] cursor-pointer"
+                                        style={{ fontSize: "inherit" }}
+                                        onClick={openDisclosure}
+                                      >
+                                        {disclosure.date} at{" "}
+                                        {disclosure.time}
+                                      </button>
+                                    }
+                                    fields={[
+                                      [
+                                        "Related to Test",
+                                        disclosure.relatedToTest ===
+                                          "Yes" &&
+                                        disclosure.relatedTestSet ? (
+                                          <button
+                                            onClick={() =>
+                                              toast.info(
+                                                `Opening test record: ${disclosure.relatedTestSet}`,
+                                              )
+                                            }
+                                            className="text-[#145F33] hover:underline cursor-pointer"
+                                          >
+                                            {
+                                              disclosure.relatedTestSet
+                                            }
+                                          </button>
+                                        ) : (
+                                          <span>No</span>
+                                        ),
+                                      ],
+                                      ["Substance(s)", disclosure.substances],
+                                      [
+                                        "Comments",
+                                        disclosure.comments.length > 80
+                                          ? `${disclosure.comments.substring(0, 80)}...`
+                                          : disclosure.comments,
+                                      ],
+                                    ]}
+                                    menuLabel={`${disclosure.date} at ${disclosure.time}`}
+                                    menu={[
+                                      {
+                                        label: "Edit",
+                                        icon: <Pencil aria-hidden="true" />,
+                                        onSelect: openDisclosure,
+                                      },
+                                    ]}
+                                  />
+                                );
+                              })}
+                            </MobileCardList>
+                          </>
+                        ) : (
                         <div className="overflow-x-auto">
                           <table
                             className="w-full text-[13px]"
@@ -4505,6 +5439,7 @@ export function LeadDetailHealthOverviewTab({
                             </tbody>
                           </table>
                         </div>
+                        )}
                       </div>
                     </div>
                   )}

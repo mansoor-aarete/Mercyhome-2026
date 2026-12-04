@@ -105,6 +105,12 @@ import {
   getParentGuardianRelationships,
 } from "../../data/mockYouthProgramData";
 import { ConnectionFormDialogModals } from "./ConnectionFormDialogModals";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileRecordCard,
+  type MobileField,
+} from "../pages/CommunityCareMobileList";
 import {
   FRIENDS_FIRST_INFO_SESSION_TYPE,
   FRIENDS_FIRST_MENTEE_ROLE,
@@ -1130,6 +1136,7 @@ export function ConnectionFormDialog({
   offerTransitionPlanningMeeting = false,
   menteeForIntake,
 }: ConnectionFormDialogProps) {
+  const isMobile = useIsMobile();
   const formYouth = youth ?? CONNECTION_FORM_YOUTH;
   // Care Planning Meeting → "Add Transitioning Role" (Transitioning, Step
   // 01): editable until the meeting is finalized or cancelled. Only a
@@ -5926,663 +5933,1133 @@ export function ConnectionFormDialog({
                             {connectionParticipants.length >
                               0 || isAddingInlineParticipant ? (
                               <div className="border rounded-lg overflow-hidden border-[#dddbda]">
-                                <div className="overflow-x-auto">
-                                  <table className="w-full min-w-[900px]">
-                                    <thead
-                                      style={{
-                                        backgroundColor:
-                                          "var(--slds-g-color-background-alt)",
-                                      }}
-                                    >
-                                      <tr>
-                                        <th
-                                          className="px-3 py-2.5 text-center"
-                                          style={{
-                                            width: "44px",
-                                          }}
-                                        >
-                                          <Checkbox
-                                            checked={
-                                              selectedParticipantIds.length >
-                                                0 &&
-                                              selectedParticipantIds.length ===
-                                                connectionParticipants.filter(
-                                                  (p) =>
-                                                    !p.isOrganizer,
-                                                ).length
-                                            }
-                                            onCheckedChange={
-                                              handleToggleAllParticipants
-                                            }
-                                            aria-label="Select all participants"
-                                          />
-                                        </th>
-                                        <th
-                                          className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
-                                          style={{
-                                            color:
-                                              "var(--slds-g-color-text-weak)",
-                                            width: "120px",
-                                          }}
-                                        >
-                                          Type
-                                        </th>
-                                        <th
-                                          className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
-                                          style={{
-                                            color:
-                                              "var(--slds-g-color-text-weak)",
-                                            width: "180px",
-                                          }}
-                                        >
-                                          Participant
-                                        </th>
-                                        <th
-                                          className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
-                                          style={{
-                                            color:
-                                              "var(--slds-g-color-text-weak)",
-                                            width: "140px",
-                                          }}
-                                        >
-                                          Role
-                                        </th>
-                                        <th
-                                          className="px-3 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
-                                          style={{
-                                            color:
-                                              "var(--slds-g-color-text-weak)",
-                                            width: "90px",
-                                          }}
-                                        >
-                                          Organizer
-                                        </th>
-                                        {showRsvp && (
-                                          <th
-                                            className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
-                                            style={{ color: "var(--slds-g-color-text-weak)", width: "150px" }}
-                                          >
-                                            RSVP
-                                          </th>
-                                        )}
-                                        <th
-                                          className="px-3 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
-                                          style={{
-                                            color:
-                                              "var(--slds-g-color-text-weak)",
-                                            width: "90px",
-                                          }}
-                                        >
-                                          Attended
-                                        </th>
-                                        <th
-                                          className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
-                                          style={{
-                                            color:
-                                              "var(--slds-g-color-text-weak)",
-                                          }}
-                                        >
-                                          Reason Missed
-                                        </th>
-                                        <th
-                                          className="px-3 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
-                                          style={{
-                                            color:
-                                              "var(--slds-g-color-text-weak)",
-                                            width: "100px",
-                                          }}
-                                        >
-                                          Other Reason
-                                        </th>
-                                        <th
-                                          className="px-3 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
-                                          style={{
-                                            color:
-                                              "var(--slds-g-color-text-weak)",
-                                            width: "80px",
-                                          }}
-                                        >
-                                          Actions
-                                        </th>
-                                      </tr>
-                                    </thead>
-                                    <tbody
-                                      className="divide-y"
-                                      style={{
-                                        borderColor:
-                                          "var(--slds-g-color-border-base-1)",
-                                      }}
-                                    >
+                                {isMobile ? (
+                                  <>
+                                    {/* Phones: the header's select-all checkbox. */}
+                                    <div className="flex items-center gap-3 px-4 pt-4">
+                                      <Checkbox
+                                        id="connection-participants-select-all"
+                                        checked={
+                                          selectedParticipantIds.length > 0 &&
+                                          selectedParticipantIds.length ===
+                                            connectionParticipants.filter((p) => !p.isOrganizer).length
+                                        }
+                                        onCheckedChange={handleToggleAllParticipants}
+                                        aria-label="Select all participants"
+                                      />
+                                      <Label
+                                        htmlFor="connection-participants-select-all"
+                                        className="min-h-11 font-normal cursor-pointer"
+                                      >
+                                        Select all participants
+                                      </Label>
+                                    </div>
+                                    <MobileCardList label="Participants">
                                       {/* Add New Participant Row */}
                                       {isAddingInlineParticipant && (
-                                        <tr className="bg-[#f0faf4]">
-                                          <td className="px-3 py-3 text-center"></td>
-                                          <td className="px-3 py-2">
-                                            <Select
-                                              value={
-                                                inlineAddData.constituentType
-                                              }
-                                              onValueChange={(
-                                                val:
-                                                  | "Constituent"
-                                                  | "Non-Constituent",
-                                              ) =>
-                                                setInlineAddData(
-                                                  {
-                                                    ...inlineAddData,
-                                                    constituentType:
-                                                      val,
-                                                    ...(usesVerifiedConstituents && {
-                                                      participant:
-                                                        "",
-                                                      entityId:
-                                                        undefined,
-                                                    }),
-                                                  },
-                                                )
-                                              }
-                                            >
-                                              <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
-                                                <SelectValue placeholder="Type" />
-                                              </SelectTrigger>
-                                              <SelectContent>
-                                                <SelectItem value="Constituent">
-                                                  Constituent
-                                                </SelectItem>
-                                                <SelectItem value="Non-Constituent">
-                                                  Non-Constituent
-                                                </SelectItem>
-                                              </SelectContent>
-                                            </Select>
-                                          </td>
-                                          <td className="px-3 py-2">
-                                            {inlineAddData.constituentType ===
-                                            "Constituent" ? (
+                                        <MobileRecordCard
+                                          title="Add Participant"
+                                          fields={[
+                                            [
+                                              "Type",
                                               <Select
-                                                value={
-                                                  usesVerifiedConstituents
-                                                    ? (inlineAddData.entityId ??
-                                                      "")
-                                                    : inlineAddData.participant
-                                                }
-                                                onValueChange={(
-                                                  val,
-                                                ) =>
-                                                  setInlineAddData(
-                                                    {
-                                                      ...inlineAddData,
-                                                      ...pickParticipant(
-                                                        val,
-                                                      ),
-                                                    },
-                                                  )
+                                                value={inlineAddData.constituentType}
+                                                onValueChange={(val: "Constituent" | "Non-Constituent") =>
+                                                  setInlineAddData({
+                                                    ...inlineAddData,
+                                                    constituentType: val,
+                                                    ...(usesVerifiedConstituents && {
+                                                      participant: "",
+                                                      entityId: undefined,
+                                                    }),
+                                                  })
                                                 }
                                               >
                                                 <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
-                                                  <SelectValue placeholder="Select constituent..." />
+                                                  <SelectValue placeholder="Type" />
                                                 </SelectTrigger>
-                                                <SelectContent className="max-h-[200px] overflow-y-auto">
-                                                  {participantPickerOptions.map(
-                                                    (p) => (
-                                                      <SelectItem
-                                                        key={
-                                                          p.value
-                                                        }
-                                                        value={
-                                                          p.value
-                                                        }
-                                                        className="text-[13px]"
-                                                      >
-                                                        {
-                                                          p.label
-                                                        }
-                                                      </SelectItem>
-                                                    ),
-                                                  )}
+                                                <SelectContent>
+                                                  <SelectItem value="Constituent">Constituent</SelectItem>
+                                                  <SelectItem value="Non-Constituent">Non-Constituent</SelectItem>
                                                 </SelectContent>
-                                              </Select>
-                                            ) : (
-                                              <Input
-                                                value={
-                                                  inlineAddData.participant
-                                                }
-                                                onChange={(e) =>
-                                                  setInlineAddData(
-                                                    {
+                                              </Select>,
+                                            ],
+                                            [
+                                              "Participant",
+                                              inlineAddData.constituentType === "Constituent" ? (
+                                                <Select
+                                                  value={
+                                                    usesVerifiedConstituents
+                                                      ? (inlineAddData.entityId ?? "")
+                                                      : inlineAddData.participant
+                                                  }
+                                                  onValueChange={(val) =>
+                                                    setInlineAddData({
                                                       ...inlineAddData,
-                                                      participant:
-                                                        e.target
-                                                          .value,
-                                                    },
-                                                  )
+                                                      ...pickParticipant(val),
+                                                    })
+                                                  }
+                                                >
+                                                  <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
+                                                    <SelectValue placeholder="Select constituent..." />
+                                                  </SelectTrigger>
+                                                  <SelectContent className="max-h-[200px] overflow-y-auto">
+                                                    {participantPickerOptions.map((p) => (
+                                                      <SelectItem key={p.value} value={p.value} className="text-[13px]">
+                                                        {p.label}
+                                                      </SelectItem>
+                                                    ))}
+                                                  </SelectContent>
+                                                </Select>
+                                              ) : (
+                                                <Input
+                                                  value={inlineAddData.participant}
+                                                  onChange={(e) =>
+                                                    setInlineAddData({
+                                                      ...inlineAddData,
+                                                      participant: e.target.value,
+                                                    })
+                                                  }
+                                                  className="h-8 text-[13px] border-[#dddbda]"
+                                                  placeholder="Enter name..."
+                                                />
+                                              ),
+                                            ],
+                                            [
+                                              "Role",
+                                              <Select
+                                                value={inlineAddData.role}
+                                                onValueChange={(val) =>
+                                                  setInlineAddData({ ...inlineAddData, role: val })
                                                 }
-                                                className="h-8 text-[13px] border-[#dddbda]"
-                                                placeholder="Enter name..."
-                                              />
-                                            )}
-                                          </td>
-                                          <td className="px-3 py-2">
-                                            <Select
-                                              value={
-                                                inlineAddData.role
-                                              }
-                                              onValueChange={(
-                                                val,
-                                              ) =>
-                                                setInlineAddData(
-                                                  {
-                                                    ...inlineAddData,
-                                                    role: val,
-                                                  },
-                                                )
-                                              }
-                                            >
-                                              <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
-                                                <SelectValue placeholder="Role" />
-                                              </SelectTrigger>
-                                              <SelectContent>
-                                                {(inlineAddData.constituentType ===
-                                                "Constituent"
-                                                  ? constituentRoles
-                                                  : nonConstituentRoleOptions
-                                                ).map(
-                                                  (role) => (
-                                                    <SelectItem
-                                                      key={role}
-                                                      value={
-                                                        role
-                                                      }
-                                                      className="text-[13px]"
-                                                    >
+                                              >
+                                                <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
+                                                  <SelectValue placeholder="Role" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                  {(inlineAddData.constituentType === "Constituent"
+                                                    ? constituentRoles
+                                                    : nonConstituentRoleOptions
+                                                  ).map((role) => (
+                                                    <SelectItem key={role} value={role} className="text-[13px]">
                                                       {role}
                                                     </SelectItem>
-                                                  ),
-                                                )}
-                                              </SelectContent>
-                                            </Select>
-                                          </td>
-                                          <td className="px-3 py-2 text-center">
-                                            <div className="flex justify-center">
-                                              <Checkbox
-                                                checked={false}
-                                                disabled
-                                                aria-label="Organizer (cannot set on new participant)"
-                                              />
-                                            </div>
-                                          </td>
-                                          {showRsvp && <td className="px-3 py-2" />}
-                                          <td className="px-3 py-2 text-center">
-                                            <div className="flex justify-center">
+                                                  ))}
+                                                </SelectContent>
+                                              </Select>,
+                                            ],
+                                            [
+                                              "Attended",
                                               <Select
                                                 value={
-                                                  inlineAddData.attended ===
-                                                  null
+                                                  inlineAddData.attended === null
                                                     ? "null"
                                                     : inlineAddData.attended
                                                       ? "yes"
                                                       : "no"
                                                 }
-                                                onValueChange={(
-                                                  val,
-                                                ) =>
-                                                  setInlineAddData(
-                                                    {
-                                                      ...inlineAddData,
-                                                      attended:
-                                                        val ===
-                                                        "null"
-                                                          ? null
-                                                          : val ===
-                                                            "yes",
-                                                    },
-                                                  )
+                                                onValueChange={(val) =>
+                                                  setInlineAddData({
+                                                    ...inlineAddData,
+                                                    attended: val === "null" ? null : val === "yes",
+                                                  })
                                                 }
                                               >
                                                 <SelectTrigger className="h-8 w-24 text-[13px] border-[#dddbda]">
                                                   <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
-                                                  <SelectItem
-                                                    value="null"
-                                                    className="text-[13px]"
-                                                  >
-                                                    —
-                                                  </SelectItem>
-                                                  <SelectItem
-                                                    value="yes"
-                                                    className="text-[13px]"
-                                                  >
-                                                    Yes
-                                                  </SelectItem>
-                                                  <SelectItem
-                                                    value="no"
-                                                    className="text-[13px]"
-                                                  >
-                                                    No
-                                                  </SelectItem>
+                                                  <SelectItem value="null" className="text-[13px]">—</SelectItem>
+                                                  <SelectItem value="yes" className="text-[13px]">Yes</SelectItem>
+                                                  <SelectItem value="no" className="text-[13px]">No</SelectItem>
                                                 </SelectContent>
-                                              </Select>
-                                            </div>
-                                          </td>
-                                          <td className="px-3 py-2">
-                                            {inlineAddData.attended ===
-                                            false ? (
-                                              <>
-                                                {inlineAddData.reasonMissed ===
-                                                "Other" ? (
-                                                  <span className="text-[13px] text-gray-400">
-                                                    —
-                                                  </span>
-                                                ) : (
-                                                  <Select
-                                                    value={
-                                                      inlineAddData.reasonMissed
+                                              </Select>,
+                                            ],
+                                          ]}
+                                          moreFields={[
+                                            [
+                                              "Organizer",
+                                              <Checkbox
+                                                checked={false}
+                                                disabled
+                                                aria-label="Organizer (cannot set on new participant)"
+                                              />,
+                                            ],
+                                            [
+                                              "Reason Missed",
+                                              inlineAddData.attended === false &&
+                                              inlineAddData.reasonMissed !== "Other" ? (
+                                                <Select
+                                                  value={inlineAddData.reasonMissed}
+                                                  onValueChange={(value) => {
+                                                    if (value === "Other") {
+                                                      handleOpenOtherReasonDialog("add");
+                                                    } else {
+                                                      setInlineAddData({
+                                                        ...inlineAddData,
+                                                        reasonMissed: value,
+                                                        otherReasonDetails: "",
+                                                      });
                                                     }
-                                                    onValueChange={(
-                                                      value,
-                                                    ) => {
-                                                      if (
-                                                        value ===
-                                                        "Other"
-                                                      ) {
-                                                        handleOpenOtherReasonDialog(
-                                                          "add",
-                                                        );
-                                                      } else {
-                                                        setInlineAddData(
-                                                          {
-                                                            ...inlineAddData,
-                                                            reasonMissed:
-                                                              value,
-                                                            otherReasonDetails:
-                                                              "",
-                                                          },
-                                                        );
-                                                      }
-                                                    }}
-                                                  >
-                                                    <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
-                                                      <SelectValue placeholder="Select reason" />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                      {(inlineAddData.constituentType ===
-                                                      "Non-Constituent"
-                                                        ? nonConstituentRoleOptions
-                                                        : reasonMissedOptions
-                                                      ).map(
-                                                        (
-                                                          opt,
-                                                        ) => (
-                                                          <SelectItem
-                                                            key={
-                                                              opt
-                                                            }
-                                                            value={
-                                                              opt
-                                                            }
-                                                            className="text-[13px]"
-                                                          >
-                                                            {
-                                                              opt
-                                                            }
-                                                          </SelectItem>
-                                                        ),
-                                                      )}
-                                                    </SelectContent>
-                                                  </Select>
-                                                )}
-                                              </>
-                                            ) : (
-                                              <span className="text-[13px] text-gray-400">
-                                                —
-                                              </span>
-                                            )}
-                                          </td>
-                                          <td className="px-3 py-2 text-center">
-                                            {inlineAddData.reasonMissed ===
-                                              "Other" &&
-                                            inlineAddData.otherReasonDetails ? (
-                                              <button
-                                                onClick={() =>
-                                                  handleOpenOtherReasonDialog(
-                                                    "add",
-                                                  )
-                                                }
-                                                className="p-1.5 rounded hover:bg-gray-100 transition-colors inline-flex items-center justify-center"
-                                                title="Edit Other Reason"
-                                              >
-                                                <Eye className="h-4 w-4 text-[#0176d3]" />
-                                              </button>
-                                            ) : (
-                                              <span className="text-[13px] text-gray-400">
-                                                —
-                                              </span>
-                                            )}
-                                          </td>
-                                          <td className="px-3 py-2">
-                                            <div className="flex items-center justify-end gap-1">
-                                              <button
-                                                onClick={
-                                                  handleSaveInlineAdd
-                                                }
-                                                className="p-1.5 rounded transition-colors"
-                                                style={{
-                                                  backgroundColor:
-                                                    "#e8f5e9",
-                                                  color:
-                                                    "#145F33",
-                                                }}
-                                                title="Save"
-                                              >
-                                                <Save className="h-4 w-4" />
-                                              </button>
-                                              <button
-                                                onClick={
-                                                  handleCancelInlineAdd
-                                                }
-                                                className="p-1.5 rounded hover:bg-red-100 transition-colors"
-                                                title="Cancel"
-                                              >
-                                                <XIcon className="h-4 w-4 text-red-600" />
-                                              </button>
-                                            </div>
-                                          </td>
-                                        </tr>
+                                                  }}
+                                                >
+                                                  <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
+                                                    <SelectValue placeholder="Select reason" />
+                                                  </SelectTrigger>
+                                                  <SelectContent>
+                                                    {(inlineAddData.constituentType === "Non-Constituent"
+                                                      ? nonConstituentRoleOptions
+                                                      : reasonMissedOptions
+                                                    ).map((opt) => (
+                                                      <SelectItem key={opt} value={opt} className="text-[13px]">
+                                                        {opt}
+                                                      </SelectItem>
+                                                    ))}
+                                                  </SelectContent>
+                                                </Select>
+                                              ) : (
+                                                <span className="text-[13px] text-gray-400">—</span>
+                                              ),
+                                            ],
+                                            [
+                                              "Other Reason",
+                                              inlineAddData.reasonMissed === "Other" &&
+                                              inlineAddData.otherReasonDetails ? (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => handleOpenOtherReasonDialog("add")}
+                                                  className="p-1.5 rounded hover:bg-gray-100 transition-colors inline-flex items-center justify-center min-h-11 min-w-11"
+                                                  title="Edit Other Reason"
+                                                  aria-label="Edit Other Reason"
+                                                >
+                                                  <Eye className="h-4 w-4 text-[#0176d3]" />
+                                                </button>
+                                              ) : (
+                                                <span className="text-[13px] text-gray-400">—</span>
+                                              ),
+                                            ],
+                                          ]}
+                                          menuLabel="new participant"
+                                          menu={[
+                                            { label: "Save", icon: <Save aria-hidden="true" />, onSelect: handleSaveInlineAdd },
+                                            { label: "Cancel", icon: <XIcon aria-hidden="true" />, onSelect: handleCancelInlineAdd, destructive: true },
+                                          ]}
+                                        />
                                       )}
                                       {/* Existing Participants */}
-                                      {connectionParticipants.map(
-                                        (participant) => (
-                                          <tr
+                                      {connectionParticipants.map((participant) =>
+                                        inlineEditingId === participant.id ? (
+                                          <MobileRecordCard
                                             key={participant.id}
-                                            className={`${inlineEditingId === participant.id ? "bg-[#e8f5e9]" : ""}`}
-                                          >
-                                            {inlineEditingId ===
-                                            participant.id ? (
-                                              <>
-                                                <td className="px-3 py-3 text-center"></td>
-                                                <td className="px-3 py-2">
+                                            title={participant.participant}
+                                            fields={[
+                                              [
+                                                "Type",
+                                                <Select
+                                                  value={inlineEditData.constituentType}
+                                                  onValueChange={(val: "Constituent" | "Non-Constituent") =>
+                                                    setInlineEditData({
+                                                      ...inlineEditData,
+                                                      constituentType: val,
+                                                      ...(usesVerifiedConstituents && {
+                                                        participant: "",
+                                                        entityId: undefined,
+                                                      }),
+                                                    })
+                                                  }
+                                                >
+                                                  <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
+                                                    <SelectValue />
+                                                  </SelectTrigger>
+                                                  <SelectContent>
+                                                    <SelectItem value="Constituent">Constituent</SelectItem>
+                                                    <SelectItem value="Non-Constituent">Non-Constituent</SelectItem>
+                                                  </SelectContent>
+                                                </Select>,
+                                              ],
+                                              [
+                                                "Participant",
+                                                inlineEditData.constituentType === "Constituent" ? (
                                                   <Select
                                                     value={
-                                                      inlineEditData.constituentType
+                                                      usesVerifiedConstituents
+                                                        ? (inlineEditData.entityId ?? "")
+                                                        : inlineEditData.participant
                                                     }
-                                                    onValueChange={(
-                                                      val:
-                                                        | "Constituent"
-                                                        | "Non-Constituent",
-                                                    ) =>
-                                                      setInlineEditData(
-                                                        {
+                                                    onValueChange={(val) =>
+                                                      setInlineEditData({
+                                                        ...inlineEditData,
+                                                        ...pickParticipant(val),
+                                                      })
+                                                    }
+                                                  >
+                                                    <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
+                                                      <SelectValue placeholder="Select constituent..." />
+                                                    </SelectTrigger>
+                                                    <SelectContent className="max-h-[200px] overflow-y-auto">
+                                                      {participantPickerOptions.map((p) => (
+                                                        <SelectItem key={p.value} value={p.value} className="text-[13px]">
+                                                          {p.label}
+                                                        </SelectItem>
+                                                      ))}
+                                                    </SelectContent>
+                                                  </Select>
+                                                ) : (
+                                                  <Input
+                                                    value={inlineEditData.participant}
+                                                    onChange={(e) =>
+                                                      setInlineEditData({
+                                                        ...inlineEditData,
+                                                        participant: e.target.value,
+                                                      })
+                                                    }
+                                                    className="h-8 text-[13px] border-[#dddbda]"
+                                                    placeholder="Enter name..."
+                                                  />
+                                                ),
+                                              ],
+                                              [
+                                                "Role",
+                                                <Select
+                                                  value={inlineEditData.role}
+                                                  onValueChange={(val) =>
+                                                    setInlineEditData({ ...inlineEditData, role: val })
+                                                  }
+                                                >
+                                                  <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
+                                                    <SelectValue />
+                                                  </SelectTrigger>
+                                                  <SelectContent>
+                                                    {(inlineEditData.constituentType === "Constituent"
+                                                      ? constituentRoles
+                                                      : nonConstituentRoleOptions
+                                                    ).map((role) => (
+                                                      <SelectItem key={role} value={role} className="text-[13px]">
+                                                        {role}
+                                                      </SelectItem>
+                                                    ))}
+                                                  </SelectContent>
+                                                </Select>,
+                                              ],
+                                              [
+                                                "Attended",
+                                                <Select
+                                                  value={
+                                                    inlineEditData.attended === null
+                                                      ? "null"
+                                                      : inlineEditData.attended
+                                                        ? "yes"
+                                                        : "no"
+                                                  }
+                                                  onValueChange={(val) =>
+                                                    setInlineEditData({
+                                                      ...inlineEditData,
+                                                      attended: val === "null" ? null : val === "yes",
+                                                    })
+                                                  }
+                                                >
+                                                  <SelectTrigger className="h-8 w-24 text-[13px] border-[#dddbda]">
+                                                    <SelectValue />
+                                                  </SelectTrigger>
+                                                  <SelectContent>
+                                                    <SelectItem value="null" className="text-[13px]">—</SelectItem>
+                                                    <SelectItem value="yes" className="text-[13px]">Yes</SelectItem>
+                                                    <SelectItem value="no" className="text-[13px]">No</SelectItem>
+                                                  </SelectContent>
+                                                </Select>,
+                                              ],
+                                            ]}
+                                            moreFields={[
+                                              [
+                                                "Organizer",
+                                                <Checkbox
+                                                  checked={
+                                                    connectionParticipants.find((p) => p.id === inlineEditingId)
+                                                      ?.isOrganizer || false
+                                                  }
+                                                  disabled
+                                                  aria-label="Organizer (not editable inline)"
+                                                />,
+                                              ],
+                                              [
+                                                "Reason Missed",
+                                                inlineEditData.attended === false &&
+                                                inlineEditData.reasonMissed !== "Other" ? (
+                                                  <Select
+                                                    value={inlineEditData.reasonMissed}
+                                                    onValueChange={(value) => {
+                                                      if (value === "Other") {
+                                                        handleOpenOtherReasonDialog("edit");
+                                                      } else {
+                                                        setInlineEditData({
                                                           ...inlineEditData,
-                                                          constituentType:
-                                                            val,
-                                                          ...(usesVerifiedConstituents && {
-                                                            participant:
-                                                              "",
-                                                            entityId:
-                                                              undefined,
-                                                          }),
-                                                        },
-                                                      )
-                                                    }
+                                                          reasonMissed: value,
+                                                          otherReasonDetails: "",
+                                                        });
+                                                      }
+                                                    }}
                                                   >
                                                     <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
                                                       <SelectValue />
                                                     </SelectTrigger>
                                                     <SelectContent>
-                                                      <SelectItem value="Constituent">
-                                                        Constituent
-                                                      </SelectItem>
-                                                      <SelectItem value="Non-Constituent">
-                                                        Non-Constituent
-                                                      </SelectItem>
+                                                      {(inlineEditData.constituentType === "Non-Constituent"
+                                                        ? nonConstituentRoleOptions
+                                                        : reasonMissedOptions
+                                                      ).map((opt) => (
+                                                        <SelectItem key={opt} value={opt} className="text-[13px]">
+                                                          {opt}
+                                                        </SelectItem>
+                                                      ))}
                                                     </SelectContent>
                                                   </Select>
-                                                </td>
-                                                <td className="px-3 py-2">
-                                                  {inlineEditData.constituentType ===
-                                                  "Constituent" ? (
+                                                ) : (
+                                                  <span className="text-[13px] text-gray-400">—</span>
+                                                ),
+                                              ],
+                                              [
+                                                "Other Reason",
+                                                inlineEditData.reasonMissed === "Other" &&
+                                                inlineEditData.otherReasonDetails ? (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => handleOpenOtherReasonDialog("edit")}
+                                                    className="p-1.5 rounded hover:bg-gray-100 transition-colors inline-flex items-center justify-center min-h-11 min-w-11"
+                                                    title="Edit Other Reason"
+                                                    aria-label="Edit Other Reason"
+                                                  >
+                                                    <Eye className="h-4 w-4 text-[#0176d3]" />
+                                                  </button>
+                                                ) : (
+                                                  <span className="text-[13px] text-gray-400">—</span>
+                                                ),
+                                              ],
+                                            ]}
+                                            menuLabel={participant.participant}
+                                            menu={[
+                                              { label: "Save", icon: <Check aria-hidden="true" />, onSelect: handleSaveInlineEdit },
+                                              { label: "Cancel", icon: <XIcon aria-hidden="true" />, onSelect: handleCancelInlineEdit, destructive: true },
+                                            ]}
+                                          />
+                                        ) : (
+                                          <MobileRecordCard
+                                            key={participant.id}
+                                            title={
+                                              <span className="flex items-center gap-2">
+                                                {participant.isOrganizer ? (
+                                                  <span className="text-[11px] font-medium text-[#0176d3]">★</span>
+                                                ) : (
+                                                  <Checkbox
+                                                    checked={selectedParticipantIds.includes(participant.id)}
+                                                    onCheckedChange={() =>
+                                                      handleToggleParticipantSelection(participant.id)
+                                                    }
+                                                    aria-label={`Select ${participant.participant}`}
+                                                  />
+                                                )}
+                                                <span className="min-w-0 break-words">{participant.participant}</span>
+                                              </span>
+                                            }
+                                            fields={[
+                                              ["Type", participant.constituentType],
+                                              ["Role", participant.role],
+                                              [
+                                                "Organizer",
+                                                <Checkbox
+                                                  checked={participant.isOrganizer || false}
+                                                  onCheckedChange={(checked) => {
+                                                    if (checked) {
+                                                      // AC23: Only one organizer at a time - uncheck all others
+                                                      setConnectionParticipants(
+                                                        connectionParticipants.map((p) => ({
+                                                          ...p,
+                                                          isOrganizer: p.id === participant.id,
+                                                        })),
+                                                      );
+                                                    } else {
+                                                      setConnectionParticipants(
+                                                        connectionParticipants.map((p) =>
+                                                          p.id === participant.id
+                                                            ? { ...p, isOrganizer: false }
+                                                            : p,
+                                                        ),
+                                                      );
+                                                    }
+                                                  }}
+                                                  aria-label="Organizer"
+                                                />,
+                                              ],
+                                              [
+                                                "Attended",
+                                                participant.attended === null
+                                                  ? "—"
+                                                  : participant.attended
+                                                    ? "Yes"
+                                                    : "No",
+                                              ],
+                                            ]}
+                                            moreFields={[
+                                              ...(showRsvp
+                                                ? ([
+                                                    [
+                                                      "RSVP",
+                                                      <Select
+                                                        value={(participant as any).rsvp || "No Response"}
+                                                        onValueChange={(v) =>
+                                                          setConnectionParticipants(
+                                                            connectionParticipants.map((p) =>
+                                                              p.id === participant.id ? ({ ...p, rsvp: v } as any) : p,
+                                                            ),
+                                                          )
+                                                        }
+                                                      >
+                                                        <SelectTrigger surface="base" className="h-8 text-[13px]" aria-label={`RSVP for ${participant.participant}`}>
+                                                          <SelectValue placeholder="Please Select" />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                          {RSVP_OPTIONS.map((o) => (
+                                                            <SelectItem key={o} value={o}>{o}</SelectItem>
+                                                          ))}
+                                                        </SelectContent>
+                                                      </Select>,
+                                                    ],
+                                                  ] as MobileField[])
+                                                : []),
+                                              ["Reason Missed", participant.reasonMissed || "—"],
+                                              [
+                                                "Other Reason",
+                                                participant.reasonMissed === "Other" &&
+                                                participant.otherReasonDetails ? (
+                                                  <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                      setViewingOtherReason(participant.otherReasonDetails!);
+                                                      setEditingOtherReasonContext("participant");
+                                                      setEditingOtherReasonParticipantId(participant.id);
+                                                      setEditedOtherReasonText(participant.otherReasonDetails || "");
+                                                    }}
+                                                    className="p-1.5 rounded hover:bg-gray-100 transition-colors inline-flex items-center justify-center min-h-11 min-w-11"
+                                                    title="View Other Reason"
+                                                    aria-label="View Other Reason"
+                                                  >
+                                                    <Eye className="h-4 w-4 text-[#0176d3]" />
+                                                  </button>
+                                                ) : (
+                                                  <span className="text-[13px] text-gray-400">—</span>
+                                                ),
+                                              ],
+                                            ]}
+                                            menuLabel={participant.participant}
+                                            menu={
+                                              !participant.isOrganizer
+                                                ? [
+                                                    {
+                                                      label: "Edit",
+                                                      icon: <Pencil aria-hidden="true" />,
+                                                      onSelect: () => handleStartInlineEdit(participant),
+                                                    },
+                                                    {
+                                                      label: "Delete",
+                                                      icon: <Trash2 aria-hidden="true" />,
+                                                      onSelect: () => handleDeleteParticipant(participant.id),
+                                                      destructive: true,
+                                                    },
+                                                  ]
+                                                : []
+                                            }
+                                          />
+                                        ),
+                                      )}
+                                    </MobileCardList>
+                                  </>
+                                ) : (
+                                  <div className="overflow-x-auto">
+                                    <table className="w-full min-w-[900px]">
+                                      <thead
+                                        style={{
+                                          backgroundColor:
+                                            "var(--slds-g-color-background-alt)",
+                                        }}
+                                      >
+                                        <tr>
+                                          <th
+                                            className="px-3 py-2.5 text-center"
+                                            style={{
+                                              width: "44px",
+                                            }}
+                                          >
+                                            <Checkbox
+                                              checked={
+                                                selectedParticipantIds.length >
+                                                  0 &&
+                                                selectedParticipantIds.length ===
+                                                  connectionParticipants.filter(
+                                                    (p) =>
+                                                      !p.isOrganizer,
+                                                  ).length
+                                              }
+                                              onCheckedChange={
+                                                handleToggleAllParticipants
+                                              }
+                                              aria-label="Select all participants"
+                                            />
+                                          </th>
+                                          <th
+                                            className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
+                                            style={{
+                                              color:
+                                                "var(--slds-g-color-text-weak)",
+                                              width: "120px",
+                                            }}
+                                          >
+                                            Type
+                                          </th>
+                                          <th
+                                            className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
+                                            style={{
+                                              color:
+                                                "var(--slds-g-color-text-weak)",
+                                              width: "180px",
+                                            }}
+                                          >
+                                            Participant
+                                          </th>
+                                          <th
+                                            className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
+                                            style={{
+                                              color:
+                                                "var(--slds-g-color-text-weak)",
+                                              width: "140px",
+                                            }}
+                                          >
+                                            Role
+                                          </th>
+                                          <th
+                                            className="px-3 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
+                                            style={{
+                                              color:
+                                                "var(--slds-g-color-text-weak)",
+                                              width: "90px",
+                                            }}
+                                          >
+                                            Organizer
+                                          </th>
+                                          {showRsvp && (
+                                            <th
+                                              className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
+                                              style={{ color: "var(--slds-g-color-text-weak)", width: "150px" }}
+                                            >
+                                              RSVP
+                                            </th>
+                                          )}
+                                          <th
+                                            className="px-3 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
+                                            style={{
+                                              color:
+                                                "var(--slds-g-color-text-weak)",
+                                              width: "90px",
+                                            }}
+                                          >
+                                            Attended
+                                          </th>
+                                          <th
+                                            className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
+                                            style={{
+                                              color:
+                                                "var(--slds-g-color-text-weak)",
+                                            }}
+                                          >
+                                            Reason Missed
+                                          </th>
+                                          <th
+                                            className="px-3 py-2.5 text-center text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
+                                            style={{
+                                              color:
+                                                "var(--slds-g-color-text-weak)",
+                                              width: "100px",
+                                            }}
+                                          >
+                                            Other Reason
+                                          </th>
+                                          <th
+                                            className="px-3 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wide whitespace-nowrap"
+                                            style={{
+                                              color:
+                                                "var(--slds-g-color-text-weak)",
+                                              width: "80px",
+                                            }}
+                                          >
+                                            Actions
+                                          </th>
+                                        </tr>
+                                      </thead>
+                                      <tbody
+                                        className="divide-y"
+                                        style={{
+                                          borderColor:
+                                            "var(--slds-g-color-border-base-1)",
+                                        }}
+                                      >
+                                        {/* Add New Participant Row */}
+                                        {isAddingInlineParticipant && (
+                                          <tr className="bg-[#f0faf4]">
+                                            <td className="px-3 py-3 text-center"></td>
+                                            <td className="px-3 py-2">
+                                              <Select
+                                                value={
+                                                  inlineAddData.constituentType
+                                                }
+                                                onValueChange={(
+                                                  val:
+                                                    | "Constituent"
+                                                    | "Non-Constituent",
+                                                ) =>
+                                                  setInlineAddData(
+                                                    {
+                                                      ...inlineAddData,
+                                                      constituentType:
+                                                        val,
+                                                      ...(usesVerifiedConstituents && {
+                                                        participant:
+                                                          "",
+                                                        entityId:
+                                                          undefined,
+                                                      }),
+                                                    },
+                                                  )
+                                                }
+                                              >
+                                                <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
+                                                  <SelectValue placeholder="Type" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                  <SelectItem value="Constituent">
+                                                    Constituent
+                                                  </SelectItem>
+                                                  <SelectItem value="Non-Constituent">
+                                                    Non-Constituent
+                                                  </SelectItem>
+                                                </SelectContent>
+                                              </Select>
+                                            </td>
+                                            <td className="px-3 py-2">
+                                              {inlineAddData.constituentType ===
+                                              "Constituent" ? (
+                                                <Select
+                                                  value={
+                                                    usesVerifiedConstituents
+                                                      ? (inlineAddData.entityId ??
+                                                        "")
+                                                      : inlineAddData.participant
+                                                  }
+                                                  onValueChange={(
+                                                    val,
+                                                  ) =>
+                                                    setInlineAddData(
+                                                      {
+                                                        ...inlineAddData,
+                                                        ...pickParticipant(
+                                                          val,
+                                                        ),
+                                                      },
+                                                    )
+                                                  }
+                                                >
+                                                  <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
+                                                    <SelectValue placeholder="Select constituent..." />
+                                                  </SelectTrigger>
+                                                  <SelectContent className="max-h-[200px] overflow-y-auto">
+                                                    {participantPickerOptions.map(
+                                                      (p) => (
+                                                        <SelectItem
+                                                          key={
+                                                            p.value
+                                                          }
+                                                          value={
+                                                            p.value
+                                                          }
+                                                          className="text-[13px]"
+                                                        >
+                                                          {
+                                                            p.label
+                                                          }
+                                                        </SelectItem>
+                                                      ),
+                                                    )}
+                                                  </SelectContent>
+                                                </Select>
+                                              ) : (
+                                                <Input
+                                                  value={
+                                                    inlineAddData.participant
+                                                  }
+                                                  onChange={(e) =>
+                                                    setInlineAddData(
+                                                      {
+                                                        ...inlineAddData,
+                                                        participant:
+                                                          e.target
+                                                            .value,
+                                                      },
+                                                    )
+                                                  }
+                                                  className="h-8 text-[13px] border-[#dddbda]"
+                                                  placeholder="Enter name..."
+                                                />
+                                              )}
+                                            </td>
+                                            <td className="px-3 py-2">
+                                              <Select
+                                                value={
+                                                  inlineAddData.role
+                                                }
+                                                onValueChange={(
+                                                  val,
+                                                ) =>
+                                                  setInlineAddData(
+                                                    {
+                                                      ...inlineAddData,
+                                                      role: val,
+                                                    },
+                                                  )
+                                                }
+                                              >
+                                                <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
+                                                  <SelectValue placeholder="Role" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                  {(inlineAddData.constituentType ===
+                                                  "Constituent"
+                                                    ? constituentRoles
+                                                    : nonConstituentRoleOptions
+                                                  ).map(
+                                                    (role) => (
+                                                      <SelectItem
+                                                        key={role}
+                                                        value={
+                                                          role
+                                                        }
+                                                        className="text-[13px]"
+                                                      >
+                                                        {role}
+                                                      </SelectItem>
+                                                    ),
+                                                  )}
+                                                </SelectContent>
+                                              </Select>
+                                            </td>
+                                            <td className="px-3 py-2 text-center">
+                                              <div className="flex justify-center">
+                                                <Checkbox
+                                                  checked={false}
+                                                  disabled
+                                                  aria-label="Organizer (cannot set on new participant)"
+                                                />
+                                              </div>
+                                            </td>
+                                            {showRsvp && <td className="px-3 py-2" />}
+                                            <td className="px-3 py-2 text-center">
+                                              <div className="flex justify-center">
+                                                <Select
+                                                  value={
+                                                    inlineAddData.attended ===
+                                                    null
+                                                      ? "null"
+                                                      : inlineAddData.attended
+                                                        ? "yes"
+                                                        : "no"
+                                                  }
+                                                  onValueChange={(
+                                                    val,
+                                                  ) =>
+                                                    setInlineAddData(
+                                                      {
+                                                        ...inlineAddData,
+                                                        attended:
+                                                          val ===
+                                                          "null"
+                                                            ? null
+                                                            : val ===
+                                                              "yes",
+                                                      },
+                                                    )
+                                                  }
+                                                >
+                                                  <SelectTrigger className="h-8 w-24 text-[13px] border-[#dddbda]">
+                                                    <SelectValue />
+                                                  </SelectTrigger>
+                                                  <SelectContent>
+                                                    <SelectItem
+                                                      value="null"
+                                                      className="text-[13px]"
+                                                    >
+                                                      —
+                                                    </SelectItem>
+                                                    <SelectItem
+                                                      value="yes"
+                                                      className="text-[13px]"
+                                                    >
+                                                      Yes
+                                                    </SelectItem>
+                                                    <SelectItem
+                                                      value="no"
+                                                      className="text-[13px]"
+                                                    >
+                                                      No
+                                                    </SelectItem>
+                                                  </SelectContent>
+                                                </Select>
+                                              </div>
+                                            </td>
+                                            <td className="px-3 py-2">
+                                              {inlineAddData.attended ===
+                                              false ? (
+                                                <>
+                                                  {inlineAddData.reasonMissed ===
+                                                  "Other" ? (
+                                                    <span className="text-[13px] text-gray-400">
+                                                      —
+                                                    </span>
+                                                  ) : (
                                                     <Select
                                                       value={
-                                                        usesVerifiedConstituents
-                                                          ? (inlineEditData.entityId ??
-                                                            "")
-                                                          : inlineEditData.participant
+                                                        inlineAddData.reasonMissed
                                                       }
                                                       onValueChange={(
-                                                        val,
-                                                      ) =>
-                                                        setInlineEditData(
-                                                          {
-                                                            ...inlineEditData,
-                                                            ...pickParticipant(
-                                                              val,
-                                                            ),
-                                                          },
-                                                        )
-                                                      }
+                                                        value,
+                                                      ) => {
+                                                        if (
+                                                          value ===
+                                                          "Other"
+                                                        ) {
+                                                          handleOpenOtherReasonDialog(
+                                                            "add",
+                                                          );
+                                                        } else {
+                                                          setInlineAddData(
+                                                            {
+                                                              ...inlineAddData,
+                                                              reasonMissed:
+                                                                value,
+                                                              otherReasonDetails:
+                                                                "",
+                                                            },
+                                                          );
+                                                        }
+                                                      }}
                                                     >
                                                       <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
-                                                        <SelectValue placeholder="Select constituent..." />
+                                                        <SelectValue placeholder="Select reason" />
                                                       </SelectTrigger>
-                                                      <SelectContent className="max-h-[200px] overflow-y-auto">
-                                                        {participantPickerOptions.map(
+                                                      <SelectContent>
+                                                        {(inlineAddData.constituentType ===
+                                                        "Non-Constituent"
+                                                          ? nonConstituentRoleOptions
+                                                          : reasonMissedOptions
+                                                        ).map(
                                                           (
-                                                            p,
+                                                            opt,
                                                           ) => (
                                                             <SelectItem
                                                               key={
-                                                                p.value
+                                                                opt
                                                               }
                                                               value={
-                                                                p.value
+                                                                opt
                                                               }
                                                               className="text-[13px]"
                                                             >
                                                               {
-                                                                p.label
+                                                                opt
                                                               }
                                                             </SelectItem>
                                                           ),
                                                         )}
                                                       </SelectContent>
                                                     </Select>
-                                                  ) : (
-                                                    <Input
+                                                  )}
+                                                </>
+                                              ) : (
+                                                <span className="text-[13px] text-gray-400">
+                                                  —
+                                                </span>
+                                              )}
+                                            </td>
+                                            <td className="px-3 py-2 text-center">
+                                              {inlineAddData.reasonMissed ===
+                                                "Other" &&
+                                              inlineAddData.otherReasonDetails ? (
+                                                <button
+                                                  onClick={() =>
+                                                    handleOpenOtherReasonDialog(
+                                                      "add",
+                                                    )
+                                                  }
+                                                  className="p-1.5 rounded hover:bg-gray-100 transition-colors inline-flex items-center justify-center"
+                                                  title="Edit Other Reason"
+                                                >
+                                                  <Eye className="h-4 w-4 text-[#0176d3]" />
+                                                </button>
+                                              ) : (
+                                                <span className="text-[13px] text-gray-400">
+                                                  —
+                                                </span>
+                                              )}
+                                            </td>
+                                            <td className="px-3 py-2">
+                                              <div className="flex items-center justify-end gap-1">
+                                                <button
+                                                  onClick={
+                                                    handleSaveInlineAdd
+                                                  }
+                                                  className="p-1.5 rounded transition-colors"
+                                                  style={{
+                                                    backgroundColor:
+                                                      "#e8f5e9",
+                                                    color:
+                                                      "#145F33",
+                                                  }}
+                                                  title="Save"
+                                                >
+                                                  <Save className="h-4 w-4" />
+                                                </button>
+                                                <button
+                                                  onClick={
+                                                    handleCancelInlineAdd
+                                                  }
+                                                  className="p-1.5 rounded hover:bg-red-100 transition-colors"
+                                                  title="Cancel"
+                                                >
+                                                  <XIcon className="h-4 w-4 text-red-600" />
+                                                </button>
+                                              </div>
+                                            </td>
+                                          </tr>
+                                        )}
+                                        {/* Existing Participants */}
+                                        {connectionParticipants.map(
+                                          (participant) => (
+                                            <tr
+                                              key={participant.id}
+                                              className={`${inlineEditingId === participant.id ? "bg-[#e8f5e9]" : ""}`}
+                                            >
+                                              {inlineEditingId ===
+                                              participant.id ? (
+                                                <>
+                                                  <td className="px-3 py-3 text-center"></td>
+                                                  <td className="px-3 py-2">
+                                                    <Select
                                                       value={
-                                                        inlineEditData.participant
+                                                        inlineEditData.constituentType
                                                       }
-                                                      onChange={(
-                                                        e,
+                                                      onValueChange={(
+                                                        val:
+                                                          | "Constituent"
+                                                          | "Non-Constituent",
                                                       ) =>
                                                         setInlineEditData(
                                                           {
                                                             ...inlineEditData,
-                                                            participant:
-                                                              e
-                                                                .target
-                                                                .value,
+                                                            constituentType:
+                                                              val,
+                                                            ...(usesVerifiedConstituents && {
+                                                              participant:
+                                                                "",
+                                                              entityId:
+                                                                undefined,
+                                                            }),
                                                           },
                                                         )
                                                       }
-                                                      className="h-8 text-[13px] border-[#dddbda]"
-                                                      placeholder="Enter name..."
-                                                    />
-                                                  )}
-                                                </td>
-                                                <td className="px-3 py-2">
-                                                  <Select
-                                                    value={
-                                                      inlineEditData.role
-                                                    }
-                                                    onValueChange={(
-                                                      val,
-                                                    ) =>
-                                                      setInlineEditData(
-                                                        {
-                                                          ...inlineEditData,
-                                                          role: val,
-                                                        },
-                                                      )
-                                                    }
-                                                  >
-                                                    <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
-                                                      <SelectValue />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                      {(inlineEditData.constituentType ===
-                                                      "Constituent"
-                                                        ? constituentRoles
-                                                        : nonConstituentRoleOptions
-                                                      ).map(
-                                                        (
-                                                          role,
-                                                        ) => (
-                                                          <SelectItem
-                                                            key={
-                                                              role
-                                                            }
-                                                            value={
-                                                              role
-                                                            }
-                                                            className="text-[13px]"
-                                                          >
+                                                    >
+                                                      <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
+                                                        <SelectValue />
+                                                      </SelectTrigger>
+                                                      <SelectContent>
+                                                        <SelectItem value="Constituent">
+                                                          Constituent
+                                                        </SelectItem>
+                                                        <SelectItem value="Non-Constituent">
+                                                          Non-Constituent
+                                                        </SelectItem>
+                                                      </SelectContent>
+                                                    </Select>
+                                                  </td>
+                                                  <td className="px-3 py-2">
+                                                    {inlineEditData.constituentType ===
+                                                    "Constituent" ? (
+                                                      <Select
+                                                        value={
+                                                          usesVerifiedConstituents
+                                                            ? (inlineEditData.entityId ??
+                                                              "")
+                                                            : inlineEditData.participant
+                                                        }
+                                                        onValueChange={(
+                                                          val,
+                                                        ) =>
+                                                          setInlineEditData(
                                                             {
-                                                              role
-                                                            }
-                                                          </SelectItem>
-                                                        ),
-                                                      )}
-                                                    </SelectContent>
-                                                  </Select>
-                                                </td>
-                                                <td className="px-3 py-2 text-center">
-                                                  <div className="flex justify-center">
-                                                    <Checkbox
-                                                      checked={
-                                                        connectionParticipants.find(
-                                                          (p) =>
-                                                            p.id ===
-                                                            inlineEditingId,
-                                                        )
-                                                          ?.isOrganizer ||
-                                                        false
-                                                      }
-                                                      disabled
-                                                      aria-label="Organizer (not editable inline)"
-                                                    />
-                                                  </div>
-                                                </td>
-                                                {showRsvp && <td className="px-3 py-2" />}
-                                                <td className="px-3 py-2 text-center">
-                                                  <div className="flex justify-center">
+                                                              ...inlineEditData,
+                                                              ...pickParticipant(
+                                                                val,
+                                                              ),
+                                                            },
+                                                          )
+                                                        }
+                                                      >
+                                                        <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
+                                                          <SelectValue placeholder="Select constituent..." />
+                                                        </SelectTrigger>
+                                                        <SelectContent className="max-h-[200px] overflow-y-auto">
+                                                          {participantPickerOptions.map(
+                                                            (
+                                                              p,
+                                                            ) => (
+                                                              <SelectItem
+                                                                key={
+                                                                  p.value
+                                                                }
+                                                                value={
+                                                                  p.value
+                                                                }
+                                                                className="text-[13px]"
+                                                              >
+                                                                {
+                                                                  p.label
+                                                                }
+                                                              </SelectItem>
+                                                            ),
+                                                          )}
+                                                        </SelectContent>
+                                                      </Select>
+                                                    ) : (
+                                                      <Input
+                                                        value={
+                                                          inlineEditData.participant
+                                                        }
+                                                        onChange={(
+                                                          e,
+                                                        ) =>
+                                                          setInlineEditData(
+                                                            {
+                                                              ...inlineEditData,
+                                                              participant:
+                                                                e
+                                                                  .target
+                                                                  .value,
+                                                            },
+                                                          )
+                                                        }
+                                                        className="h-8 text-[13px] border-[#dddbda]"
+                                                        placeholder="Enter name..."
+                                                      />
+                                                    )}
+                                                  </td>
+                                                  <td className="px-3 py-2">
                                                     <Select
                                                       value={
-                                                        inlineEditData.attended ===
-                                                        null
-                                                          ? "null"
-                                                          : inlineEditData.attended
-                                                            ? "yes"
-                                                            : "no"
+                                                        inlineEditData.role
                                                       }
                                                       onValueChange={(
                                                         val,
@@ -6590,385 +7067,456 @@ export function ConnectionFormDialog({
                                                         setInlineEditData(
                                                           {
                                                             ...inlineEditData,
-                                                            attended:
-                                                              val ===
-                                                              "null"
-                                                                ? null
-                                                                : val ===
-                                                                  "yes",
+                                                            role: val,
                                                           },
                                                         )
                                                       }
                                                     >
-                                                      <SelectTrigger className="h-8 w-24 text-[13px] border-[#dddbda]">
+                                                      <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
                                                         <SelectValue />
                                                       </SelectTrigger>
                                                       <SelectContent>
-                                                        <SelectItem
-                                                          value="null"
-                                                          className="text-[13px]"
-                                                        >
-                                                          —
-                                                        </SelectItem>
-                                                        <SelectItem
-                                                          value="yes"
-                                                          className="text-[13px]"
-                                                        >
-                                                          Yes
-                                                        </SelectItem>
-                                                        <SelectItem
-                                                          value="no"
-                                                          className="text-[13px]"
-                                                        >
-                                                          No
-                                                        </SelectItem>
-                                                      </SelectContent>
-                                                    </Select>
-                                                  </div>
-                                                </td>
-                                                <td className="px-3 py-2">
-                                                  {inlineEditData.attended ===
-                                                  false ? (
-                                                    <>
-                                                      {inlineEditData.reasonMissed ===
-                                                      "Other" ? (
-                                                        <span className="text-[13px] text-gray-400">
-                                                          —
-                                                        </span>
-                                                      ) : (
-                                                        <Select
-                                                          value={
-                                                            inlineEditData.reasonMissed
-                                                          }
-                                                          onValueChange={(
-                                                            value,
-                                                          ) => {
-                                                            if (
-                                                              value ===
-                                                              "Other"
-                                                            ) {
-                                                              handleOpenOtherReasonDialog(
-                                                                "edit",
-                                                              );
-                                                            } else {
-                                                              setInlineEditData(
-                                                                {
-                                                                  ...inlineEditData,
-                                                                  reasonMissed:
-                                                                    value,
-                                                                  otherReasonDetails:
-                                                                    "",
-                                                                },
-                                                              );
-                                                            }
-                                                          }}
-                                                        >
-                                                          <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
-                                                            <SelectValue />
-                                                          </SelectTrigger>
-                                                          <SelectContent>
-                                                            {(inlineEditData.constituentType ===
-                                                            "Non-Constituent"
-                                                              ? nonConstituentRoleOptions
-                                                              : reasonMissedOptions
-                                                            ).map(
-                                                              (
-                                                                opt,
-                                                              ) => (
-                                                                <SelectItem
-                                                                  key={
-                                                                    opt
-                                                                  }
-                                                                  value={
-                                                                    opt
-                                                                  }
-                                                                  className="text-[13px]"
-                                                                >
-                                                                  {
-                                                                    opt
-                                                                  }
-                                                                </SelectItem>
-                                                              ),
-                                                            )}
-                                                          </SelectContent>
-                                                        </Select>
-                                                      )}
-                                                    </>
-                                                  ) : (
-                                                    <span className="text-[13px] text-gray-400">
-                                                      —
-                                                    </span>
-                                                  )}
-                                                </td>
-                                                <td className="px-3 py-2 text-center">
-                                                  {inlineEditData.reasonMissed ===
-                                                    "Other" &&
-                                                  inlineEditData.otherReasonDetails ? (
-                                                    <button
-                                                      onClick={() =>
-                                                        handleOpenOtherReasonDialog(
-                                                          "edit",
-                                                        )
-                                                      }
-                                                      className="p-1.5 rounded hover:bg-gray-100 transition-colors inline-flex items-center justify-center"
-                                                      title="Edit Other Reason"
-                                                    >
-                                                      <Eye className="h-4 w-4 text-[#0176d3]" />
-                                                    </button>
-                                                  ) : (
-                                                    <span className="text-[13px] text-gray-400">
-                                                      —
-                                                    </span>
-                                                  )}
-                                                </td>
-                                                <td className="px-3 py-2">
-                                                  <div className="flex items-center justify-end gap-1">
-                                                    <button
-                                                      onClick={
-                                                        handleSaveInlineEdit
-                                                      }
-                                                      className="p-1.5 rounded transition-colors"
-                                                      style={{
-                                                        backgroundColor:
-                                                          "#e8f5e9",
-                                                        color:
-                                                          "#145F33",
-                                                      }}
-                                                      title="Save"
-                                                    >
-                                                      <Check className="h-4 w-4" />
-                                                    </button>
-                                                    <button
-                                                      onClick={
-                                                        handleCancelInlineEdit
-                                                      }
-                                                      className="p-1.5 rounded hover:bg-red-100 transition-colors"
-                                                      title="Cancel"
-                                                    >
-                                                      <XIcon className="h-4 w-4 text-red-600" />
-                                                    </button>
-                                                  </div>
-                                                </td>
-                                              </>
-                                            ) : (
-                                              <>
-                                                <td className="px-3 py-2.5 text-center">
-                                                  {participant.isOrganizer ? (
-                                                    <span className="text-[11px] font-medium text-[#0176d3]">
-                                                      ★
-                                                    </span>
-                                                  ) : (
-                                                    <Checkbox
-                                                      checked={selectedParticipantIds.includes(
-                                                        participant.id,
-                                                      )}
-                                                      onCheckedChange={() =>
-                                                        handleToggleParticipantSelection(
-                                                          participant.id,
-                                                        )
-                                                      }
-                                                      aria-label={`Select ${participant.participant}`}
-                                                    />
-                                                  )}
-                                                </td>
-                                                <td
-                                                  className="px-3 py-2.5 text-[13px]"
-                                                  style={{
-                                                    color:
-                                                      "var(--slds-g-color-text-default)",
-                                                  }}
-                                                >
-                                                  {
-                                                    participant.constituentType
-                                                  }
-                                                </td>
-                                                <td
-                                                  className="px-3 py-2.5 text-[13px]"
-                                                  style={{
-                                                    color:
-                                                      "var(--slds-g-color-text-default)",
-                                                  }}
-                                                >
-                                                  {
-                                                    participant.participant
-                                                  }
-                                                </td>
-                                                <td
-                                                  className="px-3 py-2.5 text-[13px]"
-                                                  style={{
-                                                    color:
-                                                      "var(--slds-g-color-text-default)",
-                                                  }}
-                                                >
-                                                  {
-                                                    participant.role
-                                                  }
-                                                </td>
-                                                <td className="px-3 py-2.5 text-center">
-                                                  <div className="flex justify-center">
-                                                    <Checkbox
-                                                      checked={
-                                                        participant.isOrganizer ||
-                                                        false
-                                                      }
-                                                      onCheckedChange={(
-                                                        checked,
-                                                      ) => {
-                                                        if (
-                                                          checked
-                                                        ) {
-                                                          // AC23: Only one organizer at a time - uncheck all others
-                                                          setConnectionParticipants(
-                                                            connectionParticipants.map(
-                                                              (
-                                                                p,
-                                                              ) => ({
-                                                                ...p,
-                                                                isOrganizer:
-                                                                  p.id ===
-                                                                  participant.id,
-                                                              }),
-                                                            ),
-                                                          );
-                                                        } else {
-                                                          setConnectionParticipants(
-                                                            connectionParticipants.map(
-                                                              (
-                                                                p,
-                                                              ) =>
-                                                                p.id ===
-                                                                participant.id
-                                                                  ? {
-                                                                      ...p,
-                                                                      isOrganizer: false,
-                                                                    }
-                                                                  : p,
-                                                            ),
-                                                          );
-                                                        }
-                                                      }}
-                                                      aria-label="Organizer"
-                                                    />
-                                                  </div>
-                                                </td>
-                                                {showRsvp && (
-                                                  <td className="px-3 py-2">
-                                                    <Select
-                                                      value={(participant as any).rsvp || "No Response"}
-                                                      onValueChange={(v) =>
-                                                        setConnectionParticipants(
-                                                          connectionParticipants.map((p) =>
-                                                            p.id === participant.id ? ({ ...p, rsvp: v } as any) : p,
+                                                        {(inlineEditData.constituentType ===
+                                                        "Constituent"
+                                                          ? constituentRoles
+                                                          : nonConstituentRoleOptions
+                                                        ).map(
+                                                          (
+                                                            role,
+                                                          ) => (
+                                                            <SelectItem
+                                                              key={
+                                                                role
+                                                              }
+                                                              value={
+                                                                role
+                                                              }
+                                                              className="text-[13px]"
+                                                            >
+                                                              {
+                                                                role
+                                                              }
+                                                            </SelectItem>
                                                           ),
-                                                        )
-                                                      }
-                                                    >
-                                                      <SelectTrigger surface="base" className="h-8 text-[13px]" aria-label={`RSVP for ${participant.participant}`}>
-                                                        <SelectValue placeholder="Please Select" />
-                                                      </SelectTrigger>
-                                                      <SelectContent>
-                                                        {RSVP_OPTIONS.map((o) => (
-                                                          <SelectItem key={o} value={o}>{o}</SelectItem>
-                                                        ))}
+                                                        )}
                                                       </SelectContent>
                                                     </Select>
                                                   </td>
-                                                )}
-                                                <td className="px-3 py-2.5 text-center">
-                                                  <span className="text-[13px]">
-                                                    {participant.attended ===
-                                                    null
-                                                      ? "—"
-                                                      : participant.attended
-                                                        ? "Yes"
-                                                        : "No"}
-                                                  </span>
-                                                </td>
-                                                <td
-                                                  className="px-3 py-2.5 text-[13px]"
-                                                  style={{
-                                                    color:
-                                                      "var(--slds-g-color-text-default)",
-                                                  }}
-                                                >
-                                                  {participant.reasonMissed ||
-                                                    "—"}
-                                                </td>
-                                                <td className="px-3 py-2.5 text-center">
-                                                  {participant.reasonMissed ===
-                                                    "Other" &&
-                                                  participant.otherReasonDetails ? (
-                                                    <button
-                                                      onClick={() => {
-                                                        setViewingOtherReason(
-                                                          participant.otherReasonDetails!,
-                                                        );
-                                                        setEditingOtherReasonContext(
-                                                          "participant",
-                                                        );
-                                                        setEditingOtherReasonParticipantId(
-                                                          participant.id,
-                                                        );
-                                                        setEditedOtherReasonText(
-                                                          participant.otherReasonDetails ||
-                                                            "",
-                                                        );
-                                                      }}
-                                                      className="p-1.5 rounded hover:bg-gray-100 transition-colors inline-flex items-center justify-center"
-                                                      title="View Other Reason"
-                                                    >
-                                                      <Eye className="h-4 w-4 text-[#0176d3]" />
-                                                    </button>
-                                                  ) : (
-                                                    <span className="text-[13px] text-gray-400">
-                                                      —
-                                                    </span>
-                                                  )}
-                                                </td>
-                                                <td className="px-3 py-2.5">
-                                                  <div className="flex items-center justify-end gap-1">
-                                                    {!participant.isOrganizer && (
+                                                  <td className="px-3 py-2 text-center">
+                                                    <div className="flex justify-center">
+                                                      <Checkbox
+                                                        checked={
+                                                          connectionParticipants.find(
+                                                            (p) =>
+                                                              p.id ===
+                                                              inlineEditingId,
+                                                          )
+                                                            ?.isOrganizer ||
+                                                          false
+                                                        }
+                                                        disabled
+                                                        aria-label="Organizer (not editable inline)"
+                                                      />
+                                                    </div>
+                                                  </td>
+                                                  {showRsvp && <td className="px-3 py-2" />}
+                                                  <td className="px-3 py-2 text-center">
+                                                    <div className="flex justify-center">
+                                                      <Select
+                                                        value={
+                                                          inlineEditData.attended ===
+                                                          null
+                                                            ? "null"
+                                                            : inlineEditData.attended
+                                                              ? "yes"
+                                                              : "no"
+                                                        }
+                                                        onValueChange={(
+                                                          val,
+                                                        ) =>
+                                                          setInlineEditData(
+                                                            {
+                                                              ...inlineEditData,
+                                                              attended:
+                                                                val ===
+                                                                "null"
+                                                                  ? null
+                                                                  : val ===
+                                                                    "yes",
+                                                            },
+                                                          )
+                                                        }
+                                                      >
+                                                        <SelectTrigger className="h-8 w-24 text-[13px] border-[#dddbda]">
+                                                          <SelectValue />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                          <SelectItem
+                                                            value="null"
+                                                            className="text-[13px]"
+                                                          >
+                                                            —
+                                                          </SelectItem>
+                                                          <SelectItem
+                                                            value="yes"
+                                                            className="text-[13px]"
+                                                          >
+                                                            Yes
+                                                          </SelectItem>
+                                                          <SelectItem
+                                                            value="no"
+                                                            className="text-[13px]"
+                                                          >
+                                                            No
+                                                          </SelectItem>
+                                                        </SelectContent>
+                                                      </Select>
+                                                    </div>
+                                                  </td>
+                                                  <td className="px-3 py-2">
+                                                    {inlineEditData.attended ===
+                                                    false ? (
                                                       <>
-                                                        <button
-                                                          onClick={() =>
-                                                            handleStartInlineEdit(
-                                                              participant,
-                                                            )
-                                                          }
-                                                          className="p-1.5 rounded hover:bg-gray-100 transition-colors"
-                                                          title="Edit"
-                                                        >
-                                                          <Pencil
-                                                            className="h-4 w-4"
-                                                            style={{
-                                                              color:
-                                                                "var(--slds-g-color-text-weak)",
+                                                        {inlineEditData.reasonMissed ===
+                                                        "Other" ? (
+                                                          <span className="text-[13px] text-gray-400">
+                                                            —
+                                                          </span>
+                                                        ) : (
+                                                          <Select
+                                                            value={
+                                                              inlineEditData.reasonMissed
+                                                            }
+                                                            onValueChange={(
+                                                              value,
+                                                            ) => {
+                                                              if (
+                                                                value ===
+                                                                "Other"
+                                                              ) {
+                                                                handleOpenOtherReasonDialog(
+                                                                  "edit",
+                                                                );
+                                                              } else {
+                                                                setInlineEditData(
+                                                                  {
+                                                                    ...inlineEditData,
+                                                                    reasonMissed:
+                                                                      value,
+                                                                    otherReasonDetails:
+                                                                      "",
+                                                                  },
+                                                                );
+                                                              }
                                                             }}
-                                                          />
-                                                        </button>
-                                                        <button
-                                                          onClick={() =>
-                                                            handleDeleteParticipant(
-                                                              participant.id,
-                                                            )
-                                                          }
-                                                          className="p-1.5 rounded hover:bg-red-100 transition-colors"
-                                                          title="Delete"
-                                                        >
-                                                          <Trash2 className="h-4 w-4 text-red-600" />
-                                                        </button>
+                                                          >
+                                                            <SelectTrigger className="h-8 text-[13px] border-[#dddbda]">
+                                                              <SelectValue />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                              {(inlineEditData.constituentType ===
+                                                              "Non-Constituent"
+                                                                ? nonConstituentRoleOptions
+                                                                : reasonMissedOptions
+                                                              ).map(
+                                                                (
+                                                                  opt,
+                                                                ) => (
+                                                                  <SelectItem
+                                                                    key={
+                                                                      opt
+                                                                    }
+                                                                    value={
+                                                                      opt
+                                                                    }
+                                                                    className="text-[13px]"
+                                                                  >
+                                                                    {
+                                                                      opt
+                                                                    }
+                                                                  </SelectItem>
+                                                                ),
+                                                              )}
+                                                            </SelectContent>
+                                                          </Select>
+                                                        )}
                                                       </>
+                                                    ) : (
+                                                      <span className="text-[13px] text-gray-400">
+                                                        —
+                                                      </span>
                                                     )}
-                                                  </div>
-                                                </td>
-                                              </>
-                                            )}
-                                          </tr>
-                                        ),
-                                      )}
-                                    </tbody>
-                                  </table>
-                                </div>
+                                                  </td>
+                                                  <td className="px-3 py-2 text-center">
+                                                    {inlineEditData.reasonMissed ===
+                                                      "Other" &&
+                                                    inlineEditData.otherReasonDetails ? (
+                                                      <button
+                                                        onClick={() =>
+                                                          handleOpenOtherReasonDialog(
+                                                            "edit",
+                                                          )
+                                                        }
+                                                        className="p-1.5 rounded hover:bg-gray-100 transition-colors inline-flex items-center justify-center"
+                                                        title="Edit Other Reason"
+                                                      >
+                                                        <Eye className="h-4 w-4 text-[#0176d3]" />
+                                                      </button>
+                                                    ) : (
+                                                      <span className="text-[13px] text-gray-400">
+                                                        —
+                                                      </span>
+                                                    )}
+                                                  </td>
+                                                  <td className="px-3 py-2">
+                                                    <div className="flex items-center justify-end gap-1">
+                                                      <button
+                                                        onClick={
+                                                          handleSaveInlineEdit
+                                                        }
+                                                        className="p-1.5 rounded transition-colors"
+                                                        style={{
+                                                          backgroundColor:
+                                                            "#e8f5e9",
+                                                          color:
+                                                            "#145F33",
+                                                        }}
+                                                        title="Save"
+                                                      >
+                                                        <Check className="h-4 w-4" />
+                                                      </button>
+                                                      <button
+                                                        onClick={
+                                                          handleCancelInlineEdit
+                                                        }
+                                                        className="p-1.5 rounded hover:bg-red-100 transition-colors"
+                                                        title="Cancel"
+                                                      >
+                                                        <XIcon className="h-4 w-4 text-red-600" />
+                                                      </button>
+                                                    </div>
+                                                  </td>
+                                                </>
+                                              ) : (
+                                                <>
+                                                  <td className="px-3 py-2.5 text-center">
+                                                    {participant.isOrganizer ? (
+                                                      <span className="text-[11px] font-medium text-[#0176d3]">
+                                                        ★
+                                                      </span>
+                                                    ) : (
+                                                      <Checkbox
+                                                        checked={selectedParticipantIds.includes(
+                                                          participant.id,
+                                                        )}
+                                                        onCheckedChange={() =>
+                                                          handleToggleParticipantSelection(
+                                                            participant.id,
+                                                          )
+                                                        }
+                                                        aria-label={`Select ${participant.participant}`}
+                                                      />
+                                                    )}
+                                                  </td>
+                                                  <td
+                                                    className="px-3 py-2.5 text-[13px]"
+                                                    style={{
+                                                      color:
+                                                        "var(--slds-g-color-text-default)",
+                                                    }}
+                                                  >
+                                                    {
+                                                      participant.constituentType
+                                                    }
+                                                  </td>
+                                                  <td
+                                                    className="px-3 py-2.5 text-[13px]"
+                                                    style={{
+                                                      color:
+                                                        "var(--slds-g-color-text-default)",
+                                                    }}
+                                                  >
+                                                    {
+                                                      participant.participant
+                                                    }
+                                                  </td>
+                                                  <td
+                                                    className="px-3 py-2.5 text-[13px]"
+                                                    style={{
+                                                      color:
+                                                        "var(--slds-g-color-text-default)",
+                                                    }}
+                                                  >
+                                                    {
+                                                      participant.role
+                                                    }
+                                                  </td>
+                                                  <td className="px-3 py-2.5 text-center">
+                                                    <div className="flex justify-center">
+                                                      <Checkbox
+                                                        checked={
+                                                          participant.isOrganizer ||
+                                                          false
+                                                        }
+                                                        onCheckedChange={(
+                                                          checked,
+                                                        ) => {
+                                                          if (
+                                                            checked
+                                                          ) {
+                                                            // AC23: Only one organizer at a time - uncheck all others
+                                                            setConnectionParticipants(
+                                                              connectionParticipants.map(
+                                                                (
+                                                                  p,
+                                                                ) => ({
+                                                                  ...p,
+                                                                  isOrganizer:
+                                                                    p.id ===
+                                                                    participant.id,
+                                                                }),
+                                                              ),
+                                                            );
+                                                          } else {
+                                                            setConnectionParticipants(
+                                                              connectionParticipants.map(
+                                                                (
+                                                                  p,
+                                                                ) =>
+                                                                  p.id ===
+                                                                  participant.id
+                                                                    ? {
+                                                                        ...p,
+                                                                        isOrganizer: false,
+                                                                      }
+                                                                    : p,
+                                                              ),
+                                                            );
+                                                          }
+                                                        }}
+                                                        aria-label="Organizer"
+                                                      />
+                                                    </div>
+                                                  </td>
+                                                  {showRsvp && (
+                                                    <td className="px-3 py-2">
+                                                      <Select
+                                                        value={(participant as any).rsvp || "No Response"}
+                                                        onValueChange={(v) =>
+                                                          setConnectionParticipants(
+                                                            connectionParticipants.map((p) =>
+                                                              p.id === participant.id ? ({ ...p, rsvp: v } as any) : p,
+                                                            ),
+                                                          )
+                                                        }
+                                                      >
+                                                        <SelectTrigger surface="base" className="h-8 text-[13px]" aria-label={`RSVP for ${participant.participant}`}>
+                                                          <SelectValue placeholder="Please Select" />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                          {RSVP_OPTIONS.map((o) => (
+                                                            <SelectItem key={o} value={o}>{o}</SelectItem>
+                                                          ))}
+                                                        </SelectContent>
+                                                      </Select>
+                                                    </td>
+                                                  )}
+                                                  <td className="px-3 py-2.5 text-center">
+                                                    <span className="text-[13px]">
+                                                      {participant.attended ===
+                                                      null
+                                                        ? "—"
+                                                        : participant.attended
+                                                          ? "Yes"
+                                                          : "No"}
+                                                    </span>
+                                                  </td>
+                                                  <td
+                                                    className="px-3 py-2.5 text-[13px]"
+                                                    style={{
+                                                      color:
+                                                        "var(--slds-g-color-text-default)",
+                                                    }}
+                                                  >
+                                                    {participant.reasonMissed ||
+                                                      "—"}
+                                                  </td>
+                                                  <td className="px-3 py-2.5 text-center">
+                                                    {participant.reasonMissed ===
+                                                      "Other" &&
+                                                    participant.otherReasonDetails ? (
+                                                      <button
+                                                        onClick={() => {
+                                                          setViewingOtherReason(
+                                                            participant.otherReasonDetails!,
+                                                          );
+                                                          setEditingOtherReasonContext(
+                                                            "participant",
+                                                          );
+                                                          setEditingOtherReasonParticipantId(
+                                                            participant.id,
+                                                          );
+                                                          setEditedOtherReasonText(
+                                                            participant.otherReasonDetails ||
+                                                              "",
+                                                          );
+                                                        }}
+                                                        className="p-1.5 rounded hover:bg-gray-100 transition-colors inline-flex items-center justify-center"
+                                                        title="View Other Reason"
+                                                      >
+                                                        <Eye className="h-4 w-4 text-[#0176d3]" />
+                                                      </button>
+                                                    ) : (
+                                                      <span className="text-[13px] text-gray-400">
+                                                        —
+                                                      </span>
+                                                    )}
+                                                  </td>
+                                                  <td className="px-3 py-2.5">
+                                                    <div className="flex items-center justify-end gap-1">
+                                                      {!participant.isOrganizer && (
+                                                        <>
+                                                          <button
+                                                            onClick={() =>
+                                                              handleStartInlineEdit(
+                                                                participant,
+                                                              )
+                                                            }
+                                                            className="p-1.5 rounded hover:bg-gray-100 transition-colors"
+                                                            title="Edit"
+                                                          >
+                                                            <Pencil
+                                                              className="h-4 w-4"
+                                                              style={{
+                                                                color:
+                                                                  "var(--slds-g-color-text-weak)",
+                                                              }}
+                                                            />
+                                                          </button>
+                                                          <button
+                                                            onClick={() =>
+                                                              handleDeleteParticipant(
+                                                                participant.id,
+                                                              )
+                                                            }
+                                                            className="p-1.5 rounded hover:bg-red-100 transition-colors"
+                                                            title="Delete"
+                                                          >
+                                                            <Trash2 className="h-4 w-4 text-red-600" />
+                                                          </button>
+                                                        </>
+                                                      )}
+                                                    </div>
+                                                  </td>
+                                                </>
+                                              )}
+                                            </tr>
+                                          ),
+                                        )}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                )}
                               </div>
                             ) : (
                               <div className="text-center py-8 text-[13px] text-gray-500">

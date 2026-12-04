@@ -276,23 +276,16 @@ export function LeadDetailTestingTab({
                           : []),
                         ["Summary", test.summary || "\u2014"],
                       ]}
-                      actions={
-                        <div className="flex justify-end gap-1">
-                          {test.documents && test.documents.length > 0 && (
-                            <Button variant="ghost" size="icon-xl" aria-label={`View documents for ${test.test}`} title="View Documents" onClick={() => handleViewTestDocuments(test.id)}>
-                              <Eye aria-hidden="true" />
-                            </Button>
-                          )}
-                          <Button variant="ghost" size="icon-xl" aria-label={`Edit ${test.test}`} title="Edit" onClick={() => handleEditTestRow(test.id)}>
-                            <Pencil aria-hidden="true" />
-                          </Button>
-                          {isSystemAdministrator && test.source !== "cssrs" && (
-                            <Button variant="ghost" size="icon-xl" aria-label={`Delete ${test.test}`} title="Delete" className="text-[#c23934] hover:text-[#c23934]" onClick={() => handleDeleteTest(test.id)}>
-                              <Trash2 aria-hidden="true" />
-                            </Button>
-                          )}
-                        </div>
-                      }
+                      menuLabel={test.test}
+                      menu={[
+                        ...(test.documents && test.documents.length > 0
+                          ? [{ label: "View Documents", icon: <Eye aria-hidden="true" />, onSelect: () => handleViewTestDocuments(test.id) }]
+                          : []),
+                        { label: "Edit", icon: <Pencil aria-hidden="true" />, onSelect: () => handleEditTestRow(test.id) },
+                        ...(isSystemAdministrator && test.source !== "cssrs"
+                          ? [{ label: "Delete", icon: <Trash2 aria-hidden="true" />, onSelect: () => handleDeleteTest(test.id), destructive: true }]
+                          : []),
+                      ]}
                     />
                   ))}
                 </MobileCardList>
@@ -427,6 +420,59 @@ export function LeadDetailTestingTab({
             </div>
 
             {/* Table */}
+            {isMobile ? (
+              <>
+                {/* The table's sortable headers (Date, Test), as a Sort control. */}
+                <div className="px-4 pt-4">
+                  <MobileSortControl
+                    options={[
+                      { value: "date", label: "Date of Test / Assessment" },
+                      { value: "test", label: "Test" },
+                    ]}
+                    value={testingSortColumn}
+                    direction={testingSortDirection}
+                    onSort={handleTestingSort}
+                  />
+                </div>
+                <MobileCardList label="Testing & Assessments">
+                  {sortedTestingAssessments.map((test: any) => (
+                    <MobileRecordCard
+                      key={test.id}
+                      title={
+                        <button
+                          type="button"
+                          className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                          style={{ color: "#145F33", fontSize: "inherit" }}
+                          onClick={() => {
+                            setSelectedTestId(test.id);
+                            setViewTestDialogOpen(true);
+                          }}
+                        >
+                          {test.test}
+                        </button>
+                      }
+                      fields={[
+                        ["Date of Test / Assessment", formatMdy(new Date(test.date + "T00:00:00Z"))],
+                        ...(showMembers
+                          ? ([["Member", ((test as any).members ?? []).join(", ") || "—"]] as [string, string][])
+                          : []),
+                        ["Summary", test.summary],
+                      ]}
+                      menuLabel={test.test}
+                      menu={[
+                        ...(test.documents && test.documents.length > 0
+                          ? [{ label: "View Documents", icon: <Eye aria-hidden="true" />, onSelect: () => handleViewTestDocuments(test.id) }]
+                          : []),
+                        { label: "Edit", icon: <Pencil aria-hidden="true" />, onSelect: () => handleEditTestRow(test.id) },
+                        ...(isSystemAdministrator && test.source !== "cssrs"
+                          ? [{ label: "Delete", icon: <Trash2 aria-hidden="true" />, onSelect: () => handleDeleteTest(test.id), destructive: true }]
+                          : []),
+                      ]}
+                    />
+                  ))}
+                </MobileCardList>
+              </>
+            ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-[13px]">
                 <thead>
@@ -734,6 +780,7 @@ export function LeadDetailTestingTab({
                 </tbody>
               </table>
             </div>
+            )}
           </div>
           </>)}
         </div>

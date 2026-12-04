@@ -49,6 +49,12 @@ import {
   INITIAL_CLASSES,
   INITIAL_SESSIONS,
 } from "../pages/Classes";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobilePager,
+  MobileRecordCard,
+} from "../pages/CommunityCareMobileList";
 
 type AttendanceStatus =
   "Attended" | "Missed" | "Excused" | "Scheduled";
@@ -226,6 +232,8 @@ function parseMdy(value: string): Date | null {
 export function LeadDetailClassesTab(_props: {
   lead?: { name?: string };
 }) {
+  // Phones (< md): Card rows instead of the table. Desktop is unchanged.
+  const isMobile = useIsMobile();
   const [isLoading, setIsLoading] = useState(true);
   const [records] =
     useState<ClassSessionRecord[]>(INITIAL_RECORDS);
@@ -596,6 +604,64 @@ export function LeadDetailClassesTab(_props: {
               onAction={handleClearFilters}
             />
           </div>
+        ) : isMobile ? (
+          <>
+            <MobileCardList label="Class Sessions">
+              {pageRecords.map((record) => (
+                <MobileRecordCard
+                  key={record.id}
+                  title={
+                    <button
+                      type="button"
+                      className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                      style={{
+                        color: "var(--color-link-blue)",
+                        fontSize: "inherit",
+                      }}
+                      onClick={() => {
+                        setSessionTab("connection");
+                        setViewingSession(record);
+                      }}
+                    >
+                      {record.className}
+                    </button>
+                  }
+                  badges={
+                    <Badge
+                      variant={
+                        ATTENDANCE_BADGE_VARIANT[
+                          record.attendanceStatus
+                        ]
+                      }
+                      bordered
+                    >
+                      {record.attendanceStatus}
+                    </Badge>
+                  }
+                  fields={[
+                    ["Session Date", record.sessionDate],
+                    ["Session Time", record.sessionTime],
+                    ["Session Hours", record.sessionHours.toFixed(2)],
+                  ]}
+                  moreFields={[
+                    ["Makeup Class", record.makeupClass ? "Yes" : "No"],
+                    ["Description", record.description],
+                    ["Missed Reason", record.missedReason],
+                  ]}
+                />
+              ))}
+            </MobileCardList>
+            <MobilePager
+              page={page}
+              totalPages={totalPages}
+              onPrevious={() =>
+                setPage((p) => Math.max(1, p - 1))
+              }
+              onNext={() =>
+                setPage((p) => Math.min(totalPages, p + 1))
+              }
+            />
+          </>
         ) : (
           <>
             <Table>

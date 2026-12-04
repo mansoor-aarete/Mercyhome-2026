@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { MessageSquare, X, User, Phone, Mail, Calendar, FileText, Search, CheckSquare } from "@/app/lib/lucide-icons";
 import * as DialogPrimitive from "@radix-ui/react-dialog@1.1.6";
-import { Dialog, DialogPortal, DialogOverlay, DialogTitle, DialogDescription } from "./ui/dialog";
+import { Dialog, DialogPortal, DialogOverlay, DialogTitle, DialogDescription, DIALOG_PHONE_FULL_SCREEN } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { Label } from "./ui/label";
 import { Input } from "./ui/input";
@@ -478,7 +478,7 @@ export function ContactLogDialogSLDS({
         <DialogOverlay className="bg-black/20 z-50" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
-          className="fixed z-[100] top-[50%] left-[50%] w-[95vw] max-w-[900px] max-h-[90vh] translate-x-[-50%] translate-y-[-50%] overflow-hidden flex flex-col data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 duration-200"
+          className={`fixed z-[100] top-[50%] left-[50%] w-[95vw] max-w-[900px] max-h-[90vh] translate-x-[-50%] translate-y-[-50%] overflow-hidden flex flex-col data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 duration-200 ${DIALOG_PHONE_FULL_SCREEN} max-md:rounded-none! max-md:border-0!`}
           style={{
             backgroundColor: 'var(--slds-g-color-background-base)',
             border: '1px solid var(--slds-g-color-border-base-1)',
@@ -494,7 +494,7 @@ export function ContactLogDialogSLDS({
 
           {/* Modal Header */}
           <div 
-            className="px-6 py-4 border-b flex items-center justify-between flex-shrink-0"
+            className="px-6 py-4 border-b flex items-center justify-between flex-shrink-0 max-md:px-4"
             style={{
               backgroundColor: 'var(--slds-g-color-background-base)',
               borderColor: 'var(--slds-g-color-border-base-1)'
@@ -528,7 +528,7 @@ export function ContactLogDialogSLDS({
               </div>
             </div>
             <DialogPrimitive.Close 
-              className="rounded-full p-1.5 transition-colors"
+              className="rounded-full p-1.5 transition-colors max-md:inline-flex max-md:size-11 max-md:items-center max-md:justify-center max-md:-mr-2"
               style={{
                 color: 'var(--slds-g-color-text-weak)'
               }}
@@ -546,7 +546,7 @@ export function ContactLogDialogSLDS({
 
           {/* Modal Body - Scrollable */}
           <div 
-            className="flex-1 overflow-y-auto px-6 py-6"
+            className="flex-1 overflow-y-auto px-6 py-6 max-md:px-4"
             style={{
               backgroundColor: 'var(--slds-g-color-background-alt-2)',
               scrollbarWidth: 'thin',
@@ -2167,7 +2167,7 @@ className="h-9 text-sm"
 
           {/* Modal Footer */}
           <div 
-            className="px-6 py-4 border-t flex items-center justify-end gap-3 flex-shrink-0"
+            className="px-6 py-4 border-t flex items-center justify-end gap-3 flex-shrink-0 max-md:px-4 max-md:flex-col-reverse max-md:items-stretch"
             style={{
               backgroundColor: 'var(--slds-g-color-background-alt)',
               borderColor: 'var(--slds-g-color-border-base-1)'

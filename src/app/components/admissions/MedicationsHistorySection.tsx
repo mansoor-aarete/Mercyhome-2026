@@ -9,6 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Checkbox } from "../ui/checkbox";
 import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard, MobileSortControl } from "../pages/CommunityCareMobileList";
 
 interface Medication {
   id: string;
@@ -40,6 +42,7 @@ const MEDICATION_OPTIONS = [
 ];
 
 export function MedicationsHistorySection() {
+  const isMobile = useIsMobile();
   const [medications, setMedications] = useState<Medication[]>([
     {
       id: "1",
@@ -347,6 +350,64 @@ export function MedicationsHistorySection() {
       </div>
 
       {/* Table */}
+      {isMobile ? (
+        getSortedMedications().length === 0 ? (
+          <p
+            className="px-4 py-8 text-center text-[13px]"
+            style={{ color: 'var(--slds-g-color-text-weak)' }}
+          >
+            No medications recorded. Click "Add" to get started.
+          </p>
+        ) : (
+          <>
+            {/* The table's sortable headers, as a Sort control. */}
+            <div className="px-4 pt-4">
+              <MobileSortControl
+                options={[
+                  { value: "medicationName", label: "Medication" },
+                  { value: "startDate", label: "Start Date" },
+                  { value: "endDate", label: "End Date" },
+                  { value: "dose", label: "Dose" },
+                  { value: "psychotropic", label: "Psychotropic" },
+                  { value: "details", label: "Details" },
+                ]}
+                value={sortColumn}
+                direction={sortDirection}
+                onSort={(value) => handleSort(value as SortColumn)}
+              />
+            </div>
+            <MobileCardList label="Medications History">
+              {getSortedMedications().map((med) => (
+                <MobileRecordCard
+                  key={med.id}
+                  title={med.medicationName}
+                  fields={[
+                    ["Start Date", med.startDate || "-"],
+                    ["End Date", med.endDate || "-"],
+                    ["Dose", med.dose || "-"],
+                    ["Psychotropic", med.psychotropic ? "Yes" : "No"],
+                  ]}
+                  moreFields={[["Details", med.details || "-"]]}
+                  menu={[
+                    {
+                      label: "Edit",
+                      icon: <Pencil aria-hidden="true" />,
+                      onSelect: () => handleEdit(med),
+                    },
+                    {
+                      label: "Delete",
+                      icon: <Trash2 aria-hidden="true" />,
+                      onSelect: () => handleDelete(med.id),
+                      destructive: true,
+                    },
+                  ]}
+                  menuLabel={med.medicationName}
+                />
+              ))}
+            </MobileCardList>
+          </>
+        )
+      ) : (
       <div 
         className="overflow-hidden rounded-lg"
         style={{
@@ -494,6 +555,7 @@ export function MedicationsHistorySection() {
           </table>
         </div>
       </div>
+      )}
 
       {/* Add/Edit Dialog */}
       <Dialog open={showDialog} onOpenChange={setShowDialog}>

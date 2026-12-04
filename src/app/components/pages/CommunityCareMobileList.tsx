@@ -1,9 +1,10 @@
-// Community Care on phones (< md) only — phase 1 responsive. A re-stack of
-// the existing Community Care / My Members tables as existing Card rows,
+// Community Care on phones (< md) only — responsive phases 1 and 2. A
+// re-stack of the existing Community Care / My Members / member-profile
+// tables as existing Card rows, and of the profile navigation into a Sheet,
 // composed only from ui/* pieces already in the app (Card, Collapsible,
-// Sheet, Accordion, Checkbox, Badge, Button, Select, PaginationPageLabel). Callers
-// render these only when useIsMobile() is true, so desktop and tablet keep
-// their tables exactly as they are.
+// Sheet, Accordion, Checkbox, Badge, Button, Select, DropdownMenu,
+// PaginationPageLabel). Callers render these only when useIsMobile() is
+// true, so desktop and tablet keep their tables exactly as they are.
 
 import { useId, useState, type ReactNode } from "react"
 import {
@@ -12,8 +13,16 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Menu,
+  MoreHorizontal,
   SlidersHorizontal,
 } from "@/app/lib/lucide-icons"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu"
 import { Badge } from "../ui/badge"
 import { Button } from "../ui/button"
 import { Card } from "../ui/card"
@@ -79,9 +88,54 @@ export function MobileCardList({
   )
 }
 
+/** One row action (the table row's view / edit / delete icon buttons). */
+export interface MobileAction {
+  label: string
+  icon?: ReactNode
+  onSelect: () => void
+  destructive?: boolean
+}
+
+/** The row's actions behind one ⋯ Button (existing DropdownMenu). */
+function RowActionsMenu({
+  actions,
+  label,
+}: {
+  actions: MobileAction[]
+  label: string
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-xl"
+          className="-mr-2 -mt-2 shrink-0"
+          aria-label={`Actions for ${label}`}
+        >
+          <MoreHorizontal aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {actions.map((a) => (
+          <DropdownMenuItem
+            key={a.label}
+            variant={a.destructive ? "destructive" : "default"}
+            onSelect={a.onSelect}
+          >
+            {a.icon}
+            {a.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 /**
  * One table row as a Card: title (the row's existing link), badges, the most
  * important columns, and the remaining columns inside a "More" Collapsible.
+ * The row's action icons sit in a ⋯ menu (`menu`, labelled by `menuLabel`).
  */
 export function MobileRecordCard({
   title,
@@ -89,19 +143,28 @@ export function MobileRecordCard({
   fields,
   moreFields,
   actions,
+  menu,
+  menuLabel,
 }: {
   title: ReactNode
   badges?: ReactNode
   fields: MobileField[]
   moreFields?: MobileField[]
   actions?: ReactNode
+  menu?: MobileAction[]
+  menuLabel?: string
 }) {
   const [open, setOpen] = useState(false)
   return (
     <li>
       <Card variant="section" className="p-4 gap-3">
-        <div className="text-[14px] font-semibold min-w-0 break-words">
-          {title}
+        <div className="flex items-start gap-2">
+          <div className="flex-1 text-[14px] font-semibold min-w-0 break-words">
+            {title}
+          </div>
+          {menu && menu.length > 0 && (
+            <RowActionsMenu actions={menu} label={menuLabel ?? "this record"} />
+          )}
         </div>
         {badges && <div className="flex flex-wrap gap-1.5">{badges}</div>}
         <FieldList fields={fields} />
@@ -161,6 +224,49 @@ export function MobilePager({
         <ChevronRight aria-hidden="true" />
       </Button>
     </div>
+  )
+}
+
+/**
+ * Phones: a profile's left navigation, unchanged, inside the existing Sheet.
+ * The full-width "Sections" Button shows where you are (e.g. "General ›
+ * Constituent Details"); the caller closes the sheet when an item is picked.
+ */
+export function MobileSectionsSheet({
+  title,
+  current,
+  open,
+  onOpenChange,
+  children,
+}: {
+  title: string
+  current: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  children: ReactNode
+}) {
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetTrigger asChild>
+        <Button
+          variant="outline"
+          className="w-full h-auto min-h-11 justify-between whitespace-normal text-left has-[>svg]:px-4"
+          aria-label={`Sections: ${current}`}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <Menu aria-hidden="true" className="shrink-0" />
+            <span className="break-words">{current}</span>
+          </span>
+          <ChevronDown aria-hidden="true" />
+        </Button>
+      </SheetTrigger>
+      <SheetContent side="left" className="gap-0">
+        <SheetHeader>
+          <SheetTitle>{title}</SheetTitle>
+        </SheetHeader>
+        <div className="flex-1 min-h-0 overflow-y-auto">{children}</div>
+      </SheetContent>
+    </Sheet>
   )
 }
 

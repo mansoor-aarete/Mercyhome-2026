@@ -9,6 +9,9 @@ import {
   AlertCircle,
 } from "@/app/lib/lucide-icons";
 import { toast } from "sonner@2.0.3";
+import { DIALOG_PHONE_FULL_SCREEN } from "../ui/dialog";
+import { useIsMobile } from "../ui/use-mobile";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -273,6 +276,7 @@ export function LeadDetailFinancialLiteracyTab() {
   const [deleteConfirmOpen, setDeleteConfirmOpen] =
     useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const isMobile = useIsMobile();
 
   const hasCurriculum = records.length > 0;
   const selectedRecord =
@@ -535,6 +539,64 @@ export function LeadDetailFinancialLiteracyTab() {
           <div className="py-4">
             <TableSkeleton />
           </div>
+        ) : hasCurriculum && isMobile ? (
+          <MobileCardList label="Financial Literacy">
+            {records.map((row) => {
+              const badge = STATUS_BADGE[row.status];
+              return (
+                <MobileRecordCard
+                  key={row.id}
+                  title={
+                    <button
+                      type="button"
+                      className="min-h-11 text-left font-medium break-words outline-none focus-visible:underline"
+                      style={{ color: "var(--slds-g-color-text-default)", fontSize: "inherit" }}
+                      aria-pressed={row.id === selectedId}
+                      onClick={() => handleRowClick(row.id)}
+                    >
+                      {row.version}
+                    </button>
+                  }
+                  badges={
+                    <span
+                      className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
+                      style={{
+                        backgroundColor: badge.bg,
+                        color: badge.color,
+                        border: `1px solid ${badge.border}`,
+                      }}
+                    >
+                      {row.status}
+                    </span>
+                  }
+                  fields={[
+                    ["Date Registered", formatDisplayDate(row.dateRegistered)],
+                    ["Date Certified", formatDisplayDate(row.dateCertified)],
+                  ]}
+                  menuLabel={row.version}
+                  menu={[
+                    {
+                      label: "Edit",
+                      icon: <Pencil aria-hidden="true" />,
+                      onSelect: () => {
+                        handleRowClick(row.id);
+                        handleEdit();
+                      },
+                    },
+                    {
+                      label: "Delete",
+                      icon: <Trash2 aria-hidden="true" />,
+                      destructive: true,
+                      onSelect: () => {
+                        handleRowClick(row.id);
+                        setDeleteConfirmOpen(true);
+                      },
+                    },
+                  ]}
+                />
+              );
+            })}
+          </MobileCardList>
         ) : hasCurriculum ? (
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
@@ -717,7 +779,7 @@ export function LeadDetailFinancialLiteracyTab() {
       {/* ── Create / Edit Modal ────────────────────────────────────────────── */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-40 flex items-center justify-center px-4"
+          className="fixed inset-0 z-40 flex items-center justify-center px-4 max-md:p-0 max-md:z-[60]"
           style={{ backgroundColor: "rgba(0,0,0,0.45)" }}
           onClick={(e) => {
             if (e.target === e.currentTarget)
@@ -725,7 +787,7 @@ export function LeadDetailFinancialLiteracyTab() {
           }}
         >
           <div
-            className="w-full flex flex-col shadow-2xl rounded-xl overflow-hidden"
+            className={`w-full flex flex-col shadow-2xl rounded-xl overflow-hidden ${DIALOG_PHONE_FULL_SCREEN} max-md:max-w-none! max-md:w-full! max-md:max-h-none! max-md:border-0!`}
             style={{
               maxWidth: 640,
               maxHeight: "90vh",
@@ -779,7 +841,7 @@ export function LeadDetailFinancialLiteracyTab() {
             </div>
 
             {/* Modal Body */}
-            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5 max-md:px-4">
               {/* Duplicate warning */}
               {modalMode === "create" && hasCurriculum && (
                 <div
@@ -958,7 +1020,7 @@ export function LeadDetailFinancialLiteracyTab() {
 
             {/* Modal Footer */}
             <div
-              className="px-6 py-3.5 flex items-center justify-end gap-2 flex-shrink-0"
+              className="px-6 py-3.5 flex items-center justify-end gap-2 flex-shrink-0 max-md:flex-col-reverse max-md:items-stretch max-md:px-4"
               style={{
                 borderTop:
                   "1px solid var(--slds-g-color-border-base-1)",
@@ -1004,11 +1066,11 @@ export function LeadDetailFinancialLiteracyTab() {
       {/* ── Delete Confirmation ────────────────────────────────────────────── */}
       {deleteConfirmOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center px-4"
+          className="fixed inset-0 z-50 flex items-center justify-center px-4 max-md:z-[70]"
           style={{ backgroundColor: "rgba(0,0,0,0.45)" }}
         >
           <div
-            className="rounded-xl w-full max-w-sm overflow-hidden shadow-2xl"
+            className="rounded-xl w-full max-w-sm overflow-hidden shadow-2xl max-md:max-w-[calc(100vw-2rem)]"
             style={{
               backgroundColor:
                 "var(--slds-g-color-background-base)",
@@ -1077,7 +1139,7 @@ export function LeadDetailFinancialLiteracyTab() {
             </div>
 
             <div
-              className="px-5 py-3.5 flex justify-end gap-2"
+              className="px-5 py-3.5 flex justify-end gap-2 max-md:flex-col-reverse max-md:items-stretch"
               style={{
                 borderTop:
                   "1px solid var(--slds-g-color-border-base-1)",
@@ -1121,7 +1183,7 @@ export function LeadDetailFinancialLiteracyTab() {
       {/* ── Create New Score Modal ─────────────────────────────────────────── */}
       {scoreModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center px-4"
+          className="fixed inset-0 z-50 flex items-center justify-center px-4 max-md:p-0 max-md:z-[70]"
           style={{ backgroundColor: "rgba(0,0,0,0.45)" }}
           onClick={(e) => {
             if (e.target === e.currentTarget)
@@ -1129,7 +1191,7 @@ export function LeadDetailFinancialLiteracyTab() {
           }}
         >
           <div
-            className="w-full flex flex-col shadow-2xl rounded-xl overflow-hidden"
+            className={`w-full flex flex-col shadow-2xl rounded-xl overflow-hidden ${DIALOG_PHONE_FULL_SCREEN} max-md:max-w-none! max-md:w-full! max-md:max-h-none! max-md:border-0!`}
             style={{
               maxWidth: 680,
               maxHeight: "90vh",
@@ -1181,7 +1243,7 @@ export function LeadDetailFinancialLiteracyTab() {
             </div>
 
             {/* Body */}
-            <div className="flex-1 overflow-y-auto px-6 py-5">
+            <div className="flex-1 overflow-y-auto px-6 py-5 max-md:px-4">
               {/* Edit mode indicator */}
               {editingScoreId !== null && (
                 <div
@@ -1429,6 +1491,39 @@ export function LeadDetailFinancialLiteracyTab() {
                       >
                         RECORDED SCORES
                       </p>
+                      {isMobile ? (
+                        <MobileCardList label="Recorded Scores">
+                          {scoreRecords.map((sr) => (
+                            <MobileRecordCard
+                              key={sr.id}
+                              title={sr.module}
+                              fields={[
+                                ["Date", sr.date],
+                                ["Time", sr.time],
+                                ["Score", sr.score],
+                              ]}
+                              menuLabel={sr.module}
+                              menu={[
+                                {
+                                  label: "Edit",
+                                  icon: <Pencil aria-hidden="true" />,
+                                  onSelect: () => {
+                                    setEditingScoreId(sr.id);
+                                    setScoreForm({
+                                      module: sr.module,
+                                      date: sr.date,
+                                      time: sr.time,
+                                      score: sr.score,
+                                      pretest: sr.pretest,
+                                    });
+                                    setScoreErrors({});
+                                  },
+                                },
+                              ]}
+                            />
+                          ))}
+                        </MobileCardList>
+                      ) : (
                       <div
                         className="overflow-hidden"
                         style={{
@@ -1561,6 +1656,7 @@ export function LeadDetailFinancialLiteracyTab() {
                           </tbody>
                         </table>
                       </div>
+                      )}
                     </div>
                   )}
                 </>
@@ -1569,7 +1665,7 @@ export function LeadDetailFinancialLiteracyTab() {
 
             {/* Footer */}
             <div
-              className="px-6 py-3.5 flex items-center justify-end gap-2 flex-shrink-0"
+              className="px-6 py-3.5 flex items-center justify-end gap-2 flex-shrink-0 max-md:flex-col-reverse max-md:items-stretch max-md:px-4"
               style={{
                 borderTop:
                   "1px solid var(--slds-g-color-border-base-1)",
