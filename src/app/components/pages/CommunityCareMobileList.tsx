@@ -6,7 +6,14 @@
 // PaginationPageLabel). Callers render these only when useIsMobile() is
 // true, so desktop and tablet keep their tables exactly as they are.
 
-import { useId, useState, type ReactNode } from "react"
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import {
   ArrowDown,
   ArrowUp,
@@ -96,6 +103,32 @@ export interface MobileAction {
   destructive?: boolean
 }
 
+/**
+ * Phones have no row selection, so a list whose desktop toolbar acts on the
+ * selected row ("select, then Edit") gets those actions in each card's ⋯
+ * menu instead. `run(id, action)` selects nothing itself: the caller sets
+ * its own selection to that row, and once the selection has rendered the
+ * list's existing handler (`handlers[action]`, read fresh every render)
+ * runs, so it sees the row exactly as it does after a desktop click.
+ */
+export function useRunAfterSelect<Id, Action extends string>(
+  selectedId: Id | null,
+  handlers: Record<Action, () => void>,
+): (id: Id, action: Action) => void {
+  const latest = useRef(handlers)
+  latest.current = handlers
+  const [pending, setPending] = useState<{ id: Id; action: Action } | null>(
+    null,
+  )
+  useEffect(() => {
+    if (pending && pending.id === selectedId) {
+      setPending(null)
+      latest.current[pending.action]()
+    }
+  }, [pending, selectedId])
+  return useCallback((id: Id, action: Action) => setPending({ id, action }), [])
+}
+
 /** The row's actions behind one ⋯ Button (existing DropdownMenu). */
 function RowActionsMenu({
   actions,
@@ -167,7 +200,7 @@ export function MobileRecordCard({
           )}
         </div>
         {badges && <div className="flex flex-wrap gap-1.5">{badges}</div>}
-        <FieldList fields={fields} />
+        {fields.length > 0 && <FieldList fields={fields} />}
         {moreFields && moreFields.length > 0 && (
           <Collapsible open={open} onOpenChange={setOpen}>
             <CollapsibleTrigger asChild>

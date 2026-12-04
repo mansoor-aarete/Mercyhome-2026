@@ -11,7 +11,7 @@ import {
 import { toast } from "sonner@2.0.3";
 import { DIALOG_PHONE_FULL_SCREEN } from "../ui/dialog";
 import { useIsMobile } from "../ui/use-mobile";
-import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
+import { MobileCardList, MobileRecordCard, useRunAfterSelect } from "../pages/CommunityCareMobileList";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -282,6 +282,11 @@ export function LeadDetailFinancialLiteracyTab() {
   const selectedRecord =
     records.find((r) => r.id === selectedId) ?? null;
   const hasSelection = selectedRecord !== null;
+  // Phones: a card ⋯ item selects its row, then runs the existing handler.
+  const runForRow = useRunAfterSelect(selectedId, {
+    edit: handleEdit,
+    scores: openScoreModal,
+  });
 
   function setField<K extends keyof typeof form>(
     key: K,
@@ -512,7 +517,7 @@ export function LeadDetailFinancialLiteracyTab() {
           <button
             onClick={openScoreModal}
             disabled={!hasSelection}
-            className="flex-shrink-0 h-8 px-3 rounded-full text-[12px] font-medium flex items-center gap-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="flex-shrink-0 h-8 px-3 rounded-full text-[12px] font-medium flex items-center gap-1.5 transition-colors disabled:opacity-40 disabled:cursor-not-allowed max-md:hidden"
             style={{
               border:
                 "1px solid var(--slds-g-color-border-base-1)",
@@ -546,17 +551,7 @@ export function LeadDetailFinancialLiteracyTab() {
               return (
                 <MobileRecordCard
                   key={row.id}
-                  title={
-                    <button
-                      type="button"
-                      className="min-h-11 text-left font-medium break-words outline-none focus-visible:underline"
-                      style={{ color: "var(--slds-g-color-text-default)", fontSize: "inherit" }}
-                      aria-pressed={row.id === selectedId}
-                      onClick={() => handleRowClick(row.id)}
-                    >
-                      {row.version}
-                    </button>
-                  }
+                  title={row.version}
                   badges={
                     <span
                       className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
@@ -579,8 +574,8 @@ export function LeadDetailFinancialLiteracyTab() {
                       label: "Edit",
                       icon: <Pencil aria-hidden="true" />,
                       onSelect: () => {
-                        handleRowClick(row.id);
-                        handleEdit();
+                        setSelectedId(row.id);
+                        runForRow(row.id, "edit");
                       },
                     },
                     {
@@ -588,8 +583,16 @@ export function LeadDetailFinancialLiteracyTab() {
                       icon: <Trash2 aria-hidden="true" />,
                       destructive: true,
                       onSelect: () => {
-                        handleRowClick(row.id);
+                        setSelectedId(row.id);
                         setDeleteConfirmOpen(true);
+                      },
+                    },
+                    {
+                      label: "Scores",
+                      icon: <BarChart2 aria-hidden="true" />,
+                      onSelect: () => {
+                        setSelectedId(row.id);
+                        runForRow(row.id, "scores");
                       },
                     },
                   ]}

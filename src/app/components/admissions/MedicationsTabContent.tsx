@@ -2361,31 +2361,51 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
           {/* Table */}
           {isMobile ? (
             <>
-              <label
-                className="flex items-center gap-2 px-4 pt-4 text-[13px]"
+              <div
+                className="flex flex-wrap items-center justify-between gap-x-2 px-4 pt-4 text-[13px]"
                 style={{ color: 'var(--slds-g-color-text-default)' }}
               >
-                <input
-                  type="checkbox"
-                  checked={selectedLogs.length === medicationLogs.length}
-                  onChange={toggleSelectAllLogs}
-                  className="rounded border-gray-300"
-                  style={{ cursor: 'pointer' }}
-                />
-                Select all
-              </label>
+                <label className="flex min-h-11 items-center gap-2">
+                  <Checkbox
+                    checked={selectedLogs.length === medicationLogs.length}
+                    onCheckedChange={toggleSelectAllLogs}
+                  />
+                  Select all
+                </label>
+                {selectedLogs.length > 0 && (
+                  <span style={{ color: 'var(--slds-g-color-text-weak)' }}>
+                    {selectedLogs.length} selected
+                    <button
+                      type="button"
+                      onClick={() => setSelectedLogs([])}
+                      aria-label="Clear selected log entries"
+                      className="ml-2 min-h-11 underline outline-none focus-visible:underline"
+                      style={{ color: 'var(--color-link-blue)' }}
+                    >
+                      Clear
+                    </button>
+                  </span>
+                )}
+              </div>
               <MobileCardList label="Medication Log">
                 {medicationLogs.map((log) => (
                   <MobileRecordCard
                     key={log.id}
                     title={
-                      <div className="flex flex-col">
-                        <span className="text-[13px] font-semibold" style={{ color: 'var(--slds-g-color-text-default)' }}>
-                          {log.medication}
-                        </span>
-                        <span className="text-[12px]" style={{ color: 'var(--slds-g-color-text-weak)' }}>
-                          {log.dose}
-                        </span>
+                      <div className="flex items-center gap-3">
+                        <Checkbox
+                          checked={selectedLogs.includes(log.id)}
+                          onCheckedChange={() => toggleLogSelection(log.id)}
+                          aria-label={`Select ${log.medication} ${log.doseDate}`}
+                        />
+                        <div className="flex flex-col">
+                          <span className="text-[13px] font-semibold" style={{ color: 'var(--slds-g-color-text-default)' }}>
+                            {log.medication}
+                          </span>
+                          <span className="text-[12px]" style={{ color: 'var(--slds-g-color-text-weak)' }}>
+                            {log.dose}
+                          </span>
+                        </div>
                       </div>
                     }
                     badges={
@@ -2427,17 +2447,6 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
                       </>
                     }
                     fields={[
-                      [
-                        "Select",
-                        <input
-                          type="checkbox"
-                          checked={selectedLogs.includes(log.id)}
-                          onChange={() => toggleLogSelection(log.id)}
-                          className="rounded border-gray-300"
-                          style={{ cursor: 'pointer' }}
-                          aria-label={`Select ${log.medication} ${log.doseDate}`}
-                        />,
-                      ],
                       ["Dose Date", log.doseDate],
                       ["Attestation Staff", log.attestationStaff],
                       [

@@ -36,7 +36,7 @@ import { TimeInput } from "../ui/time-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
 import { DIALOG_PHONE_FULL_SCREEN } from "../ui/dialog";
 import { useIsMobile } from "../ui/use-mobile";
-import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
+import { MobileCardList, MobileRecordCard, useRunAfterSelect } from "../pages/CommunityCareMobileList";
 import {
   approvedTutorOptions,
   closeTutorMatch,
@@ -653,6 +653,11 @@ export function LeadDetailTutorMatchesTab({
 
   const selectedRecord =
     records.find((r) => r.id === selectedId) ?? null;
+  // Phones: a card ⋯ item selects its row, then runs the toolbar handler.
+  const runForRow = useRunAfterSelect(selectedId, {
+    copy: openCopy,
+    endMatch: openEndMatch,
+  });
   const isViewMode = modalMode === "view";
   const isCopyMode = modalMode === "copy";
   const locationOptions = form.campus
@@ -1086,7 +1091,7 @@ export function LeadDetailTutorMatchesTab({
           <button
             onClick={openCopy}
             disabled={!selectedRecord}
-            className={secondaryBtnBase}
+            className={`${secondaryBtnBase} max-md:hidden`}
             style={secondaryBtnStyle}
             title={
               selectedRecord
@@ -1108,7 +1113,7 @@ export function LeadDetailTutorMatchesTab({
               !selectedRecord ||
               selectedRecord.status !== "Active"
             }
-            className={secondaryBtnBase}
+            className={`${secondaryBtnBase} max-md:hidden`}
             style={secondaryBtnStyle}
             title={
               !selectedRecord
@@ -1152,21 +1157,7 @@ export function LeadDetailTutorMatchesTab({
                 return (
                   <MobileRecordCard
                     key={row.id}
-                    title={
-                      <button
-                        type="button"
-                        className="min-h-11 text-left font-medium break-words outline-none focus-visible:underline"
-                        style={{ color: "var(--slds-g-color-text-default)", fontSize: "inherit" }}
-                        aria-pressed={row.id === selectedId}
-                        onClick={() =>
-                          setSelectedId((p) =>
-                            p === row.id ? null : row.id,
-                          )
-                        }
-                      >
-                        {row.tutor}
-                      </button>
-                    }
+                    title={row.tutor}
                     badges={
                       <span
                         className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
@@ -1201,6 +1192,27 @@ export function LeadDetailTutorMatchesTab({
                     menu={[
                       { label: "View", icon: <Eye aria-hidden="true" />, onSelect: () => openView(row) },
                       { label: "Edit", icon: <Pencil aria-hidden="true" />, onSelect: () => openEdit(row) },
+                      {
+                        label: "Copy Match",
+                        icon: <Copy aria-hidden="true" />,
+                        onSelect: () => {
+                          setSelectedId(row.id);
+                          runForRow(row.id, "copy");
+                        },
+                      },
+                      // Same rule as the toolbar: only Active matches can be ended.
+                      ...(row.status === "Active"
+                        ? [
+                            {
+                              label: "End Match",
+                              icon: <X aria-hidden="true" />,
+                              onSelect: () => {
+                                setSelectedId(row.id);
+                                runForRow(row.id, "endMatch");
+                              },
+                            },
+                          ]
+                        : []),
                       {
                         label: "Delete",
                         icon: <Trash2 aria-hidden="true" />,

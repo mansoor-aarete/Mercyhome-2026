@@ -4,7 +4,8 @@ import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
 import { DIALOG_PHONE_FULL_SCREEN } from "../ui/dialog";
 import { useIsMobile } from "../ui/use-mobile";
-import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
+import { History, Pencil, Trash2 } from "@/app/lib/lucide-icons";
+import { MobileCardList, MobileRecordCard, useRunAfterSelect } from "../pages/CommunityCareMobileList";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -359,6 +360,11 @@ export function ConstituentRolesView() {
 
     const selectedRole = roles.find((r) => r.id === selectedId) ?? null;
     const hasSelection = selectedRole !== null;
+    // Phones: a card ⋯ item selects its row, then runs the toolbar handler.
+    const runForRow = useRunAfterSelect(selectedId, {
+        edit: openEdit,
+        delete: handleDelete,
+    });
 
     // ── Form field change ──────────────────────────────────────────────────────
     function handleChange(field: keyof FormState, value: string) {
@@ -562,11 +568,11 @@ export function ConstituentRolesView() {
                                     View and manage all organization roles assigned to this Organization constituent.
                                 </p>
                             </div>
-                            <div className="flex items-center gap-2 flex-shrink-0 max-md:flex-wrap">
+                            <div className="flex items-center gap-2 flex-shrink-0 max-md:flex-wrap max-md:w-full">
                                 <button
                                     onClick={openEdit}
                                     disabled={!hasSelection}
-                                    className="h-8 px-3 rounded-full text-[12px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                    className="h-8 px-3 rounded-full text-[12px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed max-md:hidden"
                                     style={{
                                         border: "1px solid var(--slds-g-color-border-base-1)",
                                         backgroundColor: "var(--slds-g-color-background-base)",
@@ -579,7 +585,7 @@ export function ConstituentRolesView() {
                                 <button
                                     onClick={handleDelete}
                                     disabled={!hasSelection}
-                                    className="h-8 px-3 rounded-full text-[12px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                    className="h-8 px-3 rounded-full text-[12px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed max-md:hidden"
                                     style={{
                                         border: "1px solid var(--slds-g-color-border-base-1)",
                                         backgroundColor: "var(--slds-g-color-background-base)",
@@ -591,7 +597,7 @@ export function ConstituentRolesView() {
                                 </button>
                                 <button
                                     disabled={!hasSelection}
-                                    className="h-8 px-3 rounded-full text-[12px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                                    className="h-8 px-3 rounded-full text-[12px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed max-md:hidden"
                                     style={{
                                         border: "1px solid var(--slds-g-color-border-base-1)",
                                         backgroundColor: "var(--slds-g-color-background-base)",
@@ -604,7 +610,7 @@ export function ConstituentRolesView() {
                                 </button>
                                 <button
                                     onClick={openAdd}
-                                    className="h-8 px-3 rounded-full text-[12px] font-medium text-white"
+                                    className="h-8 px-3 rounded-full text-[12px] font-medium text-white max-md:w-full"
                                     style={{ backgroundColor: "#145F33" }}
                                 >
                                     + Add Role
@@ -623,18 +629,32 @@ export function ConstituentRolesView() {
                                     {roles.map((r) => (
                                         <MobileRecordCard
                                             key={r.id}
-                                            title={
-                                                <label className="flex min-h-11 items-center gap-2 font-medium break-words" style={{ color: "var(--slds-g-color-text-default)" }}>
-                                                    <input
-                                                        type="radio"
-                                                        checked={r.id === selectedId}
-                                                        onChange={() => setSelectedId(r.id)}
-                                                        style={{ accentColor: "#145F33" }}
-                                                        aria-label={`Select role ${r.role}`}
-                                                    />
-                                                    {r.role}
-                                                </label>
-                                            }
+                                            title={r.role}
+                                            menuLabel={r.role}
+                                            menu={[
+                                                {
+                                                    label: "Edit Role",
+                                                    icon: <Pencil aria-hidden="true" />,
+                                                    onSelect: () => {
+                                                        setSelectedId(r.id);
+                                                        runForRow(r.id, "edit");
+                                                    },
+                                                },
+                                                {
+                                                    label: "Delete",
+                                                    icon: <Trash2 aria-hidden="true" />,
+                                                    destructive: true,
+                                                    onSelect: () => {
+                                                        setSelectedId(r.id);
+                                                        runForRow(r.id, "delete");
+                                                    },
+                                                },
+                                                {
+                                                    label: "History",
+                                                    icon: <History aria-hidden="true" />,
+                                                    onSelect: () => toast.info("History functionality coming soon."),
+                                                },
+                                            ]}
                                             badges={<StatusBadge status={r.status} />}
                                             fields={[
                                                 ["Start Date", r.startDate],
@@ -737,7 +757,7 @@ export function ConstituentRolesView() {
                             >
                                 <span className="text-[12px]" style={{ color: "var(--slds-g-color-text-weak)" }}>
                                     {roles.length} record{roles.length !== 1 ? "s" : ""}
-                                    {hasSelection ? " · 1 selected" : ""}
+                                    {hasSelection ? <span className="max-md:hidden">{" · 1 selected"}</span> : ""}
                                 </span>
                             </div>
                         </>

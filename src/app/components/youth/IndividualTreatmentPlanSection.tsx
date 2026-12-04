@@ -396,7 +396,7 @@ export function IndividualTreatmentPlanSection({ createNewPlanTrigger = 0 }: { c
             <div className="flex items-center justify-between pt-2 px-1">
                 <span className="text-[11px]" style={{ color: 'var(--slds-g-color-text-weak)' }}>
                     {treatmentPlans.length} record{treatmentPlans.length !== 1 ? "s" : ""}
-                    {selectedPlanId ? " · 1 selected" : ""}
+                    {selectedPlanId ? <span className="max-md:hidden">{" · 1 selected"}</span> : ""}
                 </span>
             </div>
 

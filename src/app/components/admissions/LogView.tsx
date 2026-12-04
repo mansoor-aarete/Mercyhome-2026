@@ -283,7 +283,7 @@ export function LogView({
               }
             }}
             disabled={selectedIds.size !== 1}
-            className="h-8 rounded-full px-4 slds-text-4 font-semibold flex items-center gap-1.5"
+            className="h-8 rounded-full px-4 slds-text-4 font-semibold flex items-center gap-1.5 max-md:hidden"
             style={{
               backgroundColor:
                 selectedIds.size === 1
@@ -385,18 +385,33 @@ export function LogView({
                   <MobileRecordCard
                     key={entry.id}
                     title={
-                      <button
-                        type="button"
-                        className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
-                        style={{
-                          color: "var(--color-link-blue)",
-                          fontSize: "inherit",
-                        }}
-                        onClick={() => setViewModalEntry(entry)}
-                      >
-                        {entry.medicationDose || "—"}
-                      </button>
+                      <div className="flex items-center gap-3">
+                        <Checkbox
+                          checked={selectedIds.has(entry.id)}
+                          onCheckedChange={() => toggleRow(entry.id)}
+                          aria-label={`Select log entry ${entry.id}`}
+                        />
+                        <button
+                          type="button"
+                          className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                          style={{
+                            color: "var(--color-link-blue)",
+                            fontSize: "inherit",
+                          }}
+                          onClick={() => setViewModalEntry(entry)}
+                        >
+                          {entry.medicationDose || "—"}
+                        </button>
+                      </div>
                     }
+                    menuLabel={entry.medicationDose || `log entry ${entry.id}`}
+                    menu={[
+                      {
+                        label: "View",
+                        icon: <Eye aria-hidden="true" />,
+                        onSelect: () => setViewModalEntry(entry),
+                      },
+                    ]}
                     badges={
                       columns.some((c) => c.key === "logType") && (
                         <span
@@ -413,17 +428,7 @@ export function LogView({
                         </span>
                       )
                     }
-                    fields={[
-                      [
-                        "Select",
-                        <Checkbox
-                          checked={selectedIds.has(entry.id)}
-                          onCheckedChange={() => toggleRow(entry.id)}
-                          aria-label={`Select log entry ${entry.id}`}
-                        />,
-                      ],
-                      ...rest.slice(0, 3).map(field),
-                    ]}
+                    fields={rest.slice(0, 3).map(field)}
                     moreFields={rest.slice(3).map(field)}
                   />
                 );
@@ -467,6 +472,17 @@ export function LogView({
           {sortedEntries.length !== 1 ? "s" : ""}
           {selectedIds.size > 0 &&
             ` · ${selectedIds.size} selected`}
+          {isMobile && selectedIds.size > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedIds(new Set())}
+              aria-label="Clear selected log entries"
+              className="ml-2 min-h-11 underline outline-none focus-visible:underline"
+              style={{ color: "var(--color-link-blue)" }}
+            >
+              Clear
+            </button>
+          )}
           {activeFilterCount > 0 &&
             ` · ${activeFilterCount} filter${activeFilterCount !== 1 ? "s" : ""} active`}
         </p>

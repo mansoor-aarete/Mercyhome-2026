@@ -29,7 +29,7 @@ import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
 import { getDemoUserName } from "../../lib/demoIdentity";
 import { DIALOG_PHONE_FULL_SCREEN } from "../ui/dialog";
 import { useIsMobile } from "../ui/use-mobile";
-import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
+import { MobileCardList, MobileRecordCard, useRunAfterSelect } from "../pages/CommunityCareMobileList";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -492,6 +492,11 @@ export function LeadDetailPSOTab() {
   const selectedRecord =
     records.find((r) => r.id === selectedId) ?? null;
   const hasSelection = selectedRecord !== null;
+  // Phones: a card ⋯ item selects its row, then runs the existing handler.
+  const runForRow = useRunAfterSelect(selectedId, {
+    view: openView,
+    edit: openEdit,
+  });
   const isViewMode = modalMode === "view";
 
   const availablePrograms = form.organization
@@ -794,7 +799,7 @@ export function LeadDetailPSOTab() {
                         icon: <Eye aria-hidden="true" />,
                         onSelect: () => {
                           setSelectedId(row.id);
-                          openView();
+                          runForRow(row.id, "view");
                         },
                       },
                       {
@@ -802,7 +807,7 @@ export function LeadDetailPSOTab() {
                         icon: <Pencil aria-hidden="true" />,
                         onSelect: () => {
                           setSelectedId(row.id);
-                          setTimeout(openEdit, 0);
+                          runForRow(row.id, "edit");
                         },
                       },
                       {

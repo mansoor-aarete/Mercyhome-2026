@@ -1867,21 +1867,7 @@ export function ClinicalAssessmentsView({
                     <MobileRecordCard
                       key={diagnosis.code}
                       title={
-                        <div>
-                          <span className="font-medium text-[#080707]">
-                            {diagnosis.code}
-                          </span>
-                          <span className="mx-2 text-[#706e6b]">
-                            —
-                          </span>
-                          <span className="text-[#3e3e3c]">
-                            {diagnosis.name}
-                          </span>
-                        </div>
-                      }
-                      fields={[
-                        [
-                          "Select",
+                        <div className="flex items-center gap-3">
                           <Checkbox
                             aria-label={`Select ${diagnosis.code} — ${diagnosis.name}`}
                             checked={selectedDiagnoses.includes(
@@ -1890,9 +1876,21 @@ export function ClinicalAssessmentsView({
                             onCheckedChange={() =>
                               handleToggleDiagnosis(diagnosis.code)
                             }
-                          />,
-                        ],
-                      ]}
+                          />
+                          <div>
+                            <span className="font-medium text-[#080707]">
+                              {diagnosis.code}
+                            </span>
+                            <span className="mx-2 text-[#706e6b]">
+                              —
+                            </span>
+                            <span className="text-[#3e3e3c]">
+                              {diagnosis.name}
+                            </span>
+                          </div>
+                        </div>
+                      }
+                      fields={[]}
                     />
                   ))}
                 </MobileCardList>
@@ -1972,6 +1970,19 @@ export function ClinicalAssessmentsView({
               {editingDiagnosisId !== null
                 ? "1 diagnosis selected"
                 : `${selectedDiagnoses.length} diagnosis${selectedDiagnoses.length !== 1 ? "es" : ""} selected`}
+              {isMobile &&
+                editingDiagnosisId === null &&
+                selectedDiagnoses.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDiagnoses([])}
+                    aria-label="Clear selected diagnoses"
+                    className="ml-2 min-h-11 underline outline-none focus-visible:underline"
+                    style={{ color: "var(--color-link-blue)" }}
+                  >
+                    Clear
+                  </button>
+                )}
             </div>
             <div className="flex gap-2">
               <Button

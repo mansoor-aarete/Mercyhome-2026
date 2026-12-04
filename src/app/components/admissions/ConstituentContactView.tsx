@@ -6,6 +6,7 @@ import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
 import { useIsMobile } from "../ui/use-mobile";
 import { DIALOG_PHONE_FULL_SCREEN } from "../ui/dialog";
+import { cn } from "../ui/utils";
 import {
   MobileCardList,
   MobileRecordCard,
@@ -280,18 +281,24 @@ function SecBtn({
   onClick,
   disabled = false,
   title,
+  className,
 }: {
   children: React.ReactNode;
   onClick?: () => void;
   disabled?: boolean;
   title?: string;
+  /** Phone-only (max-md:) additions. */
+  className?: string;
 }) {
   return (
     <button
       onClick={onClick}
       disabled={disabled}
       title={title}
-      className="h-8 px-3 rounded-full text-[12px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+      className={cn(
+        "h-8 px-3 rounded-full text-[12px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed",
+        className,
+      )}
       style={{
         border: "1px solid var(--slds-g-color-border-base-1)",
         backgroundColor: "var(--slds-g-color-background-base)",
@@ -306,14 +313,20 @@ function SecBtn({
 function PrimaryBtn({
   children,
   onClick,
+  className,
 }: {
   children: React.ReactNode;
   onClick?: () => void;
+  /** Phone-only (max-md:) additions. */
+  className?: string;
 }) {
   return (
     <button
       onClick={onClick}
-      className="h-8 px-3 rounded-full text-[12px] font-medium text-white"
+      className={cn(
+        "h-8 px-3 rounded-full text-[12px] font-medium text-white",
+        className,
+      )}
       style={{ backgroundColor: "#145F33" }}
     >
       {children}
@@ -397,7 +410,11 @@ function TableFooter({
         style={{ color: "var(--slds-g-color-text-weak)" }}
       >
         {count} record{count !== 1 ? "s" : ""}
-        {selected ? " · 1 selected" : ""}
+        {selected ? (
+          <span className="max-md:hidden">{" · 1 selected"}</span>
+        ) : (
+          ""
+        )}
       </span>
     </div>
   );
@@ -1789,9 +1806,10 @@ export function ConstituentContactView({
                   associated with this organization.
                 </p>
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0 max-md:flex-wrap">
+              <div className="flex items-center gap-2 flex-shrink-0 max-md:flex-wrap max-md:w-full">
                 <SecBtn
                   disabled={!selAddr}
+                  className="max-md:hidden"
                   title={
                     selAddr
                       ? "Edit selected address"
@@ -1802,6 +1820,7 @@ export function ConstituentContactView({
                 </SecBtn>
                 <SecBtn
                   disabled={!selAddr}
+                  className="max-md:hidden"
                   title={
                     selAddr
                       ? "Delete selected address"
@@ -1812,6 +1831,7 @@ export function ConstituentContactView({
                 </SecBtn>
                 <SecBtn
                   disabled={!selAddr}
+                  className="max-md:hidden"
                   title={
                     selAddr
                       ? "View history"
@@ -1822,6 +1842,7 @@ export function ConstituentContactView({
                 </SecBtn>
                 <PrimaryBtn
                   onClick={() => setActiveModal("addAddr")}
+                  className="max-md:w-full"
                 >
                   + Add Address
                 </PrimaryBtn>
@@ -1858,19 +1879,6 @@ export function ConstituentContactView({
                         ) : undefined
                       }
                       fields={[
-                        [
-                          "Select",
-                          <label className="inline-flex min-h-11 min-w-11 items-center">
-                            <input
-                              type="radio"
-                              checked={a.id === selAddrId}
-                              onChange={() => setSelAddrId(a.id)}
-                              onClick={(e) => e.stopPropagation()}
-                              style={{ accentColor: "#145F33" }}
-                              aria-label={`Select address ${a.line1}`}
-                            />
-                          </label>,
-                        ],
                         ["Address Type", a.type],
                         ["City", a.city],
                         ["State", a.state],
@@ -2019,9 +2027,10 @@ export function ConstituentContactView({
                   organization.
                 </p>
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0 max-md:flex-wrap">
+              <div className="flex items-center gap-2 flex-shrink-0 max-md:flex-wrap max-md:w-full">
                 <SecBtn
                   disabled={!selPhone}
+                  className="max-md:hidden"
                   title={
                     selPhone ? "Edit" : "Select a row to edit"
                   }
@@ -2030,6 +2039,7 @@ export function ConstituentContactView({
                 </SecBtn>
                 <SecBtn
                   disabled={!selPhone}
+                  className="max-md:hidden"
                   title={
                     selPhone
                       ? "Delete"
@@ -2040,6 +2050,7 @@ export function ConstituentContactView({
                 </SecBtn>
                 <PrimaryBtn
                   onClick={() => setActiveModal("addPhone")}
+                  className="max-md:w-full"
                 >
                   + Add Phone
                 </PrimaryBtn>
@@ -2076,19 +2087,6 @@ export function ConstituentContactView({
                         ) : undefined
                       }
                       fields={[
-                        [
-                          "Select",
-                          <label className="inline-flex min-h-11 min-w-11 items-center">
-                            <input
-                              type="radio"
-                              checked={p.id === selPhoneId}
-                              onChange={() => setSelPhoneId(p.id)}
-                              onClick={(e) => e.stopPropagation()}
-                              style={{ accentColor: "#145F33" }}
-                              aria-label={`Select phone ${p.number}`}
-                            />
-                          </label>,
-                        ],
                         ["Extension", p.extension || "—"],
                         ["Phone Type", p.type],
                       ]}
@@ -2233,9 +2231,10 @@ export function ConstituentContactView({
                   organization.
                 </p>
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0 max-md:flex-wrap">
+              <div className="flex items-center gap-2 flex-shrink-0 max-md:flex-wrap max-md:w-full">
                 <SecBtn
                   disabled={!selEmail}
+                  className="max-md:hidden"
                   title={
                     selEmail ? "Edit" : "Select a row to edit"
                   }
@@ -2244,6 +2243,7 @@ export function ConstituentContactView({
                 </SecBtn>
                 <SecBtn
                   disabled={!selEmail}
+                  className="max-md:hidden"
                   title={
                     selEmail
                       ? "Delete"
@@ -2254,6 +2254,7 @@ export function ConstituentContactView({
                 </SecBtn>
                 <PrimaryBtn
                   onClick={() => setActiveModal("addEmail")}
+                  className="max-md:w-full"
                 >
                   + Add Email
                 </PrimaryBtn>
@@ -2290,19 +2291,6 @@ export function ConstituentContactView({
                         ) : undefined
                       }
                       fields={[
-                        [
-                          "Select",
-                          <label className="inline-flex min-h-11 min-w-11 items-center">
-                            <input
-                              type="radio"
-                              checked={em.id === selEmailId}
-                              onChange={() => setSelEmailId(em.id)}
-                              onClick={(e) => e.stopPropagation()}
-                              style={{ accentColor: "#145F33" }}
-                              aria-label={`Select email ${em.address}`}
-                            />
-                          </label>,
-                        ],
                         ["Email Type", em.type],
                       ]}
                       moreFields={[
@@ -2442,9 +2430,10 @@ export function ConstituentContactView({
                   organization.
                 </p>
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0 max-md:flex-wrap">
+              <div className="flex items-center gap-2 flex-shrink-0 max-md:flex-wrap max-md:w-full">
                 <SecBtn
                   disabled={!selWeb}
+                  className="max-md:hidden"
                   title={
                     selWeb ? "Edit" : "Select a row to edit"
                   }
@@ -2453,6 +2442,7 @@ export function ConstituentContactView({
                 </SecBtn>
                 <SecBtn
                   disabled={!selWeb}
+                  className="max-md:hidden"
                   title={
                     selWeb ? "Delete" : "Select a row to delete"
                   }
@@ -2461,6 +2451,7 @@ export function ConstituentContactView({
                 </SecBtn>
                 <PrimaryBtn
                   onClick={() => setActiveModal("addWeb")}
+                  className="max-md:w-full"
                 >
                   + Add Website
                 </PrimaryBtn>
@@ -2497,19 +2488,6 @@ export function ConstituentContactView({
                         ) : undefined
                       }
                       fields={[
-                        [
-                          "Select",
-                          <label className="inline-flex min-h-11 min-w-11 items-center">
-                            <input
-                              type="radio"
-                              checked={w.id === selWebId}
-                              onChange={() => setSelWebId(w.id)}
-                              onClick={(e) => e.stopPropagation()}
-                              style={{ accentColor: "#145F33" }}
-                              aria-label={`Select website ${w.url}`}
-                            />
-                          </label>,
-                        ],
                         ["Website Type", w.type],
                       ]}
                       moreFields={[
