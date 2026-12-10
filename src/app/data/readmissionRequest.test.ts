@@ -1,14 +1,21 @@
 // @vitest-environment jsdom
 // US 20445: Former Resident Re-Admittance Request — submit outcomes (Yes →
-// Submitted + role + task with link, No → Not Recommended only), required
-// rules, all-or-nothing, draft visibility, module vs profile lists, and the
-// shared Community Care engagement rule.
+// Recommended + role + one task per notified person with link, No → Not
+// Recommended only), required rules, all-or-nothing, draft visibility and
+// delete, legacy data, module vs profile lists, and the shared Community
+// Care engagement rule.
 import { beforeEach, describe, expect, it } from "vitest"
 import {
   __resetReadmissionsForTest,
+  deleteReadmissionDraft,
   emptyReadmissionInput,
   getReadmissionRequests,
   getRequest,
+  isRecommendedRequest,
+  normalizeLegacy,
+  READMISSION_STATUSES,
+  READMISSION_STORAGE_KEY,
+  refreshReadmissionsFromStorage,
   requestsForYouth,
   saveReadmissionDraft,
   sortNewestFirst,
@@ -45,10 +52,14 @@ const valid = (over: Partial<ReadmissionInput> = {}): ReadmissionInput => ({
     { program: "Self-Awareness", moveInDate: "01/10/2022", transitionDate: "06/30/2025" },
   ],
   recommended: "Yes",
+  connectionLevels: ["staff"],
+  relationships: [
+    { name: "Rachel Nguyen", relationship: "Community Care Care Manager", startDate: "07/01/2024" },
+  ],
   summary: "Guardian is asking for readmission.",
   goals: "Finish school.",
-  notifyStaffId: "staff-dana-whitfield",
-  notifyStaffName: "Dana Whitfield",
+  notifyStaffIds: ["staff-dana-whitfield"],
+  notifyStaffNames: ["Dana Whitfield"],
   ...over,
 })
 
@@ -83,16 +94,19 @@ beforeEach(() => {
 })
 
 describe("Submit — Recommended: Yes", () => {
-  it("saves Submitted, adds the role, creates one task with the link and becomes read-only", () => {
+  it("saves Recommended, adds the role, creates one task with the link and becomes read-only", () => {
     const { deps, tasks } = fakeTasks()
     const now = new Date(2026, 11, 2, 10, 30)
     const r = submitReadmissionRequest(valid(), undefined, now, deps)
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(r.request.status).toBe("Submitted")
+    expect(r.request.status).toBe("Recommended")
     expect(r.request.submittedBy).toBe(CURRENT_USER_NAME)
     expect(r.request.submittedOn).toBe("12/02/2026")
-    expect(getRequest(r.request.id)?.status).toBe("Submitted")
+    expect(getRequest(r.request.id)?.status).toBe("Recommended")
+    // The connection level snapshot is saved with the request.
+    expect(r.request.connectionLevels).toEqual(["staff"])
+    expect(r.request.relationships).toHaveLength(1)
 
     // Role added; Community Care Member role kept.
     expect(roleOverrideDecision(9409, READMISSION_REQUESTED_ROLE)).toBe(true)
@@ -112,6 +126,56 @@ describe("Submit — Recommended: Yes", () => {
     expect(saveReadmissionDraft(valid(), r.request.id).ok).toBe(false)
     expect(submitReadmissionRequest(valid(), r.request.id, now, deps).ok).toBe(false)
     expect(tasks()).toHaveLength(1)
+  })
+
+  it("creates one review task per notified person", () => {
+    const { deps, tasks } = fakeTasks()
+    const r = submitReadmissionRequest(
+      valid({
+        notifyStaffIds: ["staff-dana-whitfield", "staff-maria-rodriguez"],
+        notifyStaffNames: ["Dana Whitfield", "Maria Rodriguez"],
+      }),
+      undefined,
+      new Date(),
+      deps,
+    )
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.tasks).toHaveLength(2)
+    expect(tasks().map((t) => t.assignedTo)).toEqual([
+      "Dana Whitfield",
+      "Maria Rodriguez",
+    ])
+    expect(new Set(tasks().map((t) => t.id)).size).toBe(2)
+    expect(tasks().every((t) => t.subject === "Review readmission request: Tyler Hughes")).toBe(true)
+    expect(tasks().every((t) => t.link === readmissionRequestLink(r.request.id))).toBe(true)
+  })
+
+  it("is all-or-nothing across tasks: a second task that fails removes the first and restores the request", () => {
+    const { deps, tasks } = fakeTasks()
+    const before = all().length
+    let calls = 0
+    const r = submitReadmissionRequest(
+      valid({
+        notifyStaffIds: ["staff-dana-whitfield", "staff-maria-rodriguez"],
+        notifyStaffNames: ["Dana Whitfield", "Maria Rodriguez"],
+      }),
+      undefined,
+      new Date(),
+      {
+        ...deps,
+        addTask: (build) => {
+          calls += 1
+          if (calls === 2) throw new Error("task service down")
+          return deps.addTask(build)
+        },
+      },
+    )
+    expect(r.ok).toBe(false)
+    expect(calls).toBe(2)
+    expect(tasks()).toHaveLength(0)
+    expect(all().length).toBe(before)
+    expect(roleOverrideDecision(9409, READMISSION_REQUESTED_ROLE)).toBeUndefined()
   })
 
   it("submits an existing Draft of the current user in place", () => {
@@ -170,8 +234,9 @@ describe("Submit — Recommended: No", () => {
     expect(r.ok).toBe(true)
     if (!r.ok) return
     expect(r.request.status).toBe("Not Recommended")
-    expect(r.request.notifyStaffId).toBe("")
-    expect(r.task).toBeNull()
+    expect(r.request.notifyStaffIds).toEqual([])
+    expect(r.request.notifyStaffNames).toEqual([])
+    expect(r.tasks).toEqual([])
     expect(tasks()).toHaveLength(0)
     expect(roleOverrideDecision(9409, READMISSION_REQUESTED_ROLE)).toBeUndefined()
     // Stays in the grid.
@@ -183,14 +248,34 @@ describe("Validation", () => {
   it("requires an explanation when No", () => {
     const e = validateReadmission(valid({ recommended: "No" }), "submit")
     expect(e.notRecommendedReason).toBeTruthy()
-    expect(e.notifyStaffId).toBeUndefined()
+    expect(e.notifyStaffIds).toBeUndefined()
   })
-  it("requires who to notify when Yes", () => {
+  it("requires at least one person to notify when Yes", () => {
     const e = validateReadmission(
-      valid({ notifyStaffId: "", notifyStaffName: "" }),
+      valid({ notifyStaffIds: [], notifyStaffNames: [] }),
       "submit",
     )
-    expect(e.notifyStaffId).toBeTruthy()
+    expect(e.notifyStaffIds).toBe("Select who should receive this notification.")
+  })
+  it("requires a connection level on Submit, not on Save Draft", () => {
+    const input = valid({ connectionLevels: [] })
+    expect(validateReadmission(input, "submit").connectionLevels).toBe(
+      "Select the youth's connection level in Community Care.",
+    )
+    expect(validateReadmission(input, "draft").connectionLevels).toBeUndefined()
+  })
+  it("None is exclusive when saved; snapshots are kept only for checked levels", () => {
+    const d = saveReadmissionDraft(
+      valid({
+        connectionLevels: ["staff", "none"],
+        connections: [{ type: "Therapy Session", subject: "", date: "11/01/2026", status: "Completed" }],
+      }),
+    )
+    expect(d.ok).toBe(true)
+    if (!d.ok) return
+    expect(d.request.connectionLevels).toEqual(["none"])
+    expect(d.request.relationships).toEqual([])
+    expect(d.request.connections).toEqual([])
   })
   it("requires summary, goals, a recommendation and at least one stay", () => {
     const e = validateReadmission(
@@ -257,13 +342,32 @@ describe("Visibility and lists", () => {
     expect(devin.every((r) => r.youthId === "9405")).toBe(true)
   })
 
-  it("seeds a Submitted, a Not Recommended and the current user's Draft", () => {
-    const statuses = all().map((r) => r.status)
-    expect(statuses).toContain("Submitted")
-    expect(statuses).toContain("Not Recommended")
-    expect(
-      all().some((r) => r.status === "Draft" && r.createdBy === CURRENT_USER_NAME),
-    ).toBe(true)
+  it("seeds Recommended, a Not Recommended and the current user's Draft", () => {
+    const byId = (id: string) => all().find((r) => r.id === id)!
+    expect(byId("RR-000004").status).toBe("Recommended")
+    expect(byId("RR-000003").status).toBe("Recommended")
+    expect(byId("RR-000004").notifyStaffNames).toEqual(["Dana Whitfield"])
+    expect(byId("RR-000003").connectionLevels).toEqual(["staff", "events"])
+    expect(byId("RR-000002").status).toBe("Not Recommended")
+    expect(byId("RR-000002").connectionLevels).toEqual(["none"])
+    expect(byId("RR-000001").status).toBe("Draft")
+    expect(byId("RR-000001").createdBy).toBe(CURRENT_USER_NAME)
+  })
+
+  it("has no Submitted status", () => {
+    expect(READMISSION_STATUSES).toEqual([
+      "Draft",
+      "Recommended",
+      "Not Recommended",
+      "Approved",
+      "Denied",
+      "Closed",
+    ])
+  })
+
+  it("Director of Admissions sees only recommended requests", () => {
+    const shown = all().filter(isRecommendedRequest).map((r) => r.id).sort()
+    expect(shown).toEqual(["RR-000003", "RR-000004"])
   })
 
   it("lists newest first (Submitted On, else last updated)", () => {
@@ -277,8 +381,116 @@ describe("Visibility and lists", () => {
   it("only a Draft's author can save it", () => {
     const seededDraft = all().find((r) => r.status === "Draft")!
     expect(saveReadmissionDraft({ ...seededDraft }, seededDraft.id).ok).toBe(true)
-    const submitted = all().find((r) => r.status === "Submitted")!
+    const submitted = all().find((r) => r.status === "Recommended")!
     expect(saveReadmissionDraft({ ...submitted }, submitted.id).ok).toBe(false)
+  })
+})
+
+describe("Delete draft", () => {
+  it("deletes the current user's own Draft", () => {
+    const before = all().length
+    const r = deleteReadmissionDraft("RR-000001")
+    expect(r.ok).toBe(true)
+    expect(getRequest("RR-000001")).toBeUndefined()
+    expect(all().length).toBe(before - 1)
+    // Persisted: a reload still doesn't have it.
+    const saved = JSON.parse(window.localStorage.getItem(READMISSION_STORAGE_KEY)!)
+    expect(saved.requests.some((x: ReadmissionRequest) => x.id === "RR-000001")).toBe(false)
+  })
+
+  it("refuses anything but the user's own Draft", () => {
+    const before = all().length
+    expect(deleteReadmissionDraft("RR-000004").ok).toBe(false) // Recommended
+    expect(deleteReadmissionDraft("RR-000001", "Someone Else").ok).toBe(false)
+    expect(deleteReadmissionDraft("RR-999999").ok).toBe(false)
+    expect(all().length).toBe(before)
+  })
+
+  it("is all-or-nothing: a failed write keeps the draft", () => {
+    const original = Storage.prototype.setItem
+    Storage.prototype.setItem = () => {
+      throw new Error("quota")
+    }
+    try {
+      expect(deleteReadmissionDraft("RR-000001").ok).toBe(false)
+    } finally {
+      Storage.prototype.setItem = original
+    }
+    expect(getRequest("RR-000001")?.status).toBe("Draft")
+  })
+})
+
+describe("Saved data from before 12/07", () => {
+  const legacy = (over: Record<string, unknown> = {}) => ({
+    id: "RR-000007",
+    youthId: "9409",
+    status: "Submitted",
+    previousStays: [{ program: "Self-Awareness", moveInDate: "01/10/2022", transitionDate: "06/30/2025" }],
+    recommended: "Yes",
+    notRecommendedReason: "",
+    noConnectionReachedOut: false,
+    engagementComment: "",
+    summary: "Old request.",
+    goals: "Finish school.",
+    notifyStaffId: "staff-dana-whitfield",
+    notifyStaffName: "Dana Whitfield",
+    createdBy: "Maria Rodriguez",
+    createdAt: "2026-11-01T00:00:00.000Z",
+    updatedAt: "2026-11-01T00:00:00.000Z",
+    submittedBy: "Maria Rodriguez",
+    submittedOn: "11/01/2026",
+    ...over,
+  })
+
+  it("loads old records: Submitted → Recommended, single notify → arrays, None → ['none']", () => {
+    window.localStorage.setItem(
+      READMISSION_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        nextSeq: 9,
+        requests: [
+          legacy(),
+          legacy({
+            id: "RR-000008",
+            status: "Not Recommended",
+            recommended: "No",
+            notRecommendedReason: "No contact.",
+            noConnectionReachedOut: true,
+            notifyStaffId: "",
+            notifyStaffName: "",
+          }),
+        ],
+      }),
+    )
+    refreshReadmissionsFromStorage()
+    const read = getReadmissionRequests()
+    expect(read.status).toBe("ok")
+    const a = getRequest("RR-000007")!
+    expect(a.status).toBe("Recommended")
+    expect(a.notifyStaffIds).toEqual(["staff-dana-whitfield"])
+    expect(a.notifyStaffNames).toEqual(["Dana Whitfield"])
+    expect(a.connectionLevels).toEqual([])
+    expect(a.relationships).toEqual([])
+    expect(a.connections).toEqual([])
+    expect("noConnectionReachedOut" in a).toBe(false)
+    expect("notifyStaffId" in a).toBe(false)
+    const b = getRequest("RR-000008")!
+    expect(b.connectionLevels).toEqual(["none"])
+    expect(b.notifyStaffIds).toEqual([])
+  })
+
+  it("normalizeLegacy leaves current records unchanged", () => {
+    const current = all()[0]
+    expect(normalizeLegacy(current)).toEqual(current)
+  })
+
+  it("leaves unreadable data untouched", () => {
+    const raw = JSON.stringify({ version: 1, nextSeq: 2, requests: [{ id: "bad" }] })
+    window.localStorage.setItem(READMISSION_STORAGE_KEY, raw)
+    refreshReadmissionsFromStorage()
+    expect(getReadmissionRequests().status).toBe("error")
+    expect(deleteReadmissionDraft("RR-000001").ok).toBe(false)
+    expect(window.localStorage.getItem(READMISSION_STORAGE_KEY)).toBe(raw)
   })
 })
 

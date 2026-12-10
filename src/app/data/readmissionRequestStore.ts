@@ -1,7 +1,7 @@
 // Former Resident Re-Admittance Requests (US 20445, YC-FORM-100.50).
 //
 // One record per request, owned by the youth's Constituent ID. Drafts are
-// visible only to their author. Submit sets the status (Submitted when
+// visible only to their author. Submit sets the status (Recommended when
 // recommended, Not Recommended otherwise) and the system fields. US 20446:
 // the Director of Admissions' decision (Approved / Denied, with
 // decidedBy / decidedOn / decisionReason and an append-only
@@ -13,7 +13,13 @@
 // storage as found and never overwritten. Until the first save the seed
 // below is shown. PROTOTYPE PERSISTENCE ONLY.
 //
-// The Submit side effects (role + task) live in lib/readmissionSubmit.ts.
+// BA feedback 12/07: "Submitted" is now "Recommended"; the connection level
+// is a multi-choice with snapshots of the youth's relationships and
+// connections; several staff can be notified. Records saved before that are
+// normalized on load (see normalizeLegacy) — same key and version, nothing
+// is dropped.
+//
+// The Submit side effects (role + task) live in lib/readmissions.ts.
 
 import { useSyncExternalStore } from "react"
 import { CURRENT_USER_NAME } from "./mockProgramsData"
@@ -24,13 +30,39 @@ const SCHEMA_VERSION = 1 as const
 
 export const READMISSION_STATUSES = [
   "Draft",
+  "Recommended",
   "Not Recommended",
-  "Submitted",
   "Approved",
   "Denied",
   "Closed",
 ] as const
 export type ReadmissionStatus = (typeof READMISSION_STATUSES)[number]
+
+/** "Connection Level in Community Care" (YC-FORM-100.50): working with CC
+ *  staff, attending drop-ins/events, or none (exclusive). */
+export type ConnectionLevel = "staff" | "events" | "none"
+export const CONNECTION_LEVELS: readonly ConnectionLevel[] = [
+  "staff",
+  "events",
+  "none",
+]
+
+/** Snapshot of one active relationship (profile → Relationships). */
+export interface RelationshipSnapshot {
+  name: string
+  relationship: string
+  /** MM/DD/YYYY. */
+  startDate: string
+}
+
+/** Snapshot of one recent connection (profile → Connections). */
+export interface ConnectionSnapshot {
+  type: string
+  subject: string
+  /** MM/DD/YYYY. */
+  date: string
+  status: string
+}
 
 export interface PreviousStay {
   program: string
@@ -49,14 +81,18 @@ export interface ReadmissionInput {
   previousStays: PreviousStay[]
   recommended: Recommended
   notRecommendedReason: string
-  noConnectionReachedOut: boolean
+  connectionLevels: ConnectionLevel[]
+  /** Active relationships at the time of the request ("staff"). */
+  relationships: RelationshipSnapshot[]
+  /** Connections in the last 180 days at the time of the request ("events"). */
+  connections: ConnectionSnapshot[]
   engagementComment: string
   summary: string
   goals: string
-  /** STAFF_DIRECTORY id ("" when none). */
-  notifyStaffId: string
-  /** The staff member's name as chosen. */
-  notifyStaffName: string
+  /** STAFF_DIRECTORY ids, in the order chosen. */
+  notifyStaffIds: string[]
+  /** The staff members' names, same order as notifyStaffIds. */
+  notifyStaffNames: string[]
 }
 
 export interface ReadmissionRequest extends ReadmissionInput {
@@ -113,12 +149,14 @@ export const emptyReadmissionInput = (youthId = ""): ReadmissionInput => ({
   previousStays: [],
   recommended: "",
   notRecommendedReason: "",
-  noConnectionReachedOut: false,
+  connectionLevels: [],
+  relationships: [],
+  connections: [],
   engagementComment: "",
   summary: "",
   goals: "",
-  notifyStaffId: "",
-  notifyStaffName: "",
+  notifyStaffIds: [],
+  notifyStaffNames: [],
 })
 
 // ─── Seed (sample requests on existing Community Care Members) ─────────────
@@ -129,20 +167,26 @@ const SEED: ReadmissionRequest[] = [
     // (L-DEMO-20093), so this request can be approved and reopened.
     id: "RR-000004",
     youthId: "1", // Emily Johnson
-    status: "Submitted",
+    status: "Recommended",
     previousStays: [
       { program: "Residential Program", moveInDate: "08/12/2022", transitionDate: "06/15/2024" },
     ],
     recommended: "Yes",
     notRecommendedReason: "",
-    noConnectionReachedOut: false,
+    connectionLevels: ["staff", "events"],
+    relationships: [
+      { name: "Rachel Nguyen", relationship: "Community Care Care Manager", startDate: "07/01/2024" },
+    ],
+    connections: [
+      { type: "Community Care Contact", subject: "Monthly check-in with her Care Manager", date: "11/10/2026", status: "Completed" },
+    ],
     engagementComment:
       "Engaged with her Care Manager since transitioning in 2024; monthly check-ins.",
     summary:
       "Emily and her mother are asking for readmission after a placement disruption. Previous staff describe steady progress in school; no new medical concerns.",
     goals: "Return to a stable placement and finish the school year.",
-    notifyStaffId: "staff-dana-whitfield",
-    notifyStaffName: "Dana Whitfield",
+    notifyStaffIds: ["staff-dana-whitfield"],
+    notifyStaffNames: ["Dana Whitfield"],
     createdBy: "Maria Rodriguez",
     createdAt: "2026-11-24T15:00:00.000Z",
     updatedAt: "2026-11-25T16:00:00.000Z",
@@ -152,20 +196,28 @@ const SEED: ReadmissionRequest[] = [
   {
     id: "RR-000003",
     youthId: "9405", // Devin Carter
-    status: "Submitted",
+    status: "Recommended",
     previousStays: [
       { program: "Self-Awareness", moveInDate: "02/14/2022", transitionDate: "05/30/2025" },
     ],
     recommended: "Yes",
     notRecommendedReason: "",
-    noConnectionReachedOut: false,
+    connectionLevels: ["staff", "events"],
+    relationships: [
+      { name: "Dr. Samuel Brooks", relationship: "Community Care Therapist", startDate: "06/02/2025" },
+      { name: "Jordan Ellis", relationship: "Community Care Vocational Coach", startDate: "09/15/2025" },
+    ],
+    connections: [
+      { type: "Therapy Session", subject: "Weekly session with his therapist", date: "11/12/2026", status: "Completed" },
+      { type: "Collaborative Event", subject: "Community Care drop-in night", date: "10/08/2026", status: "Completed" },
+    ],
     engagementComment:
       "Engaged with Community Care for 18 months; weekly sessions with his therapist.",
     summary:
       "Devin and his guardian are asking for readmission after a housing placement ended. Previous staff describe strong engagement in school and group work. No new medical concerns.",
     goals: "Stabilize housing, finish senior year and resume vocational training.",
-    notifyStaffId: "staff-dana-whitfield",
-    notifyStaffName: "Dana Whitfield",
+    notifyStaffIds: ["staff-dana-whitfield"],
+    notifyStaffNames: ["Dana Whitfield"],
     createdBy: "Maria Rodriguez",
     createdAt: "2026-11-18T15:10:00.000Z",
     updatedAt: "2026-11-20T16:45:00.000Z",
@@ -182,12 +234,14 @@ const SEED: ReadmissionRequest[] = [
     recommended: "No",
     notRecommendedReason:
       "No contact with Community Care in over a year; a community-based program is a better fit.",
-    noConnectionReachedOut: true,
+    connectionLevels: ["none"],
+    relationships: [],
+    connections: [],
     engagementComment: "",
     summary: "Imani reached out asking about returning after a family move.",
     goals: "Find a stable living arrangement close to her school.",
-    notifyStaffId: "",
-    notifyStaffName: "",
+    notifyStaffIds: [],
+    notifyStaffNames: [],
     createdBy: "Maria Rodriguez",
     createdAt: "2026-11-02T14:00:00.000Z",
     updatedAt: "2026-11-04T17:20:00.000Z",
@@ -203,12 +257,14 @@ const SEED: ReadmissionRequest[] = [
     ],
     recommended: "",
     notRecommendedReason: "",
-    noConnectionReachedOut: false,
+    connectionLevels: [],
+    relationships: [],
+    connections: [],
     engagementComment: "",
     summary: "Aaliyah's guardian called asking about readmission.",
     goals: "",
-    notifyStaffId: "",
-    notifyStaffName: "",
+    notifyStaffIds: [],
+    notifyStaffNames: [],
     createdBy: CURRENT_USER_NAME,
     createdAt: "2026-11-28T15:00:00.000Z",
     updatedAt: "2026-11-28T15:30:00.000Z",
@@ -260,6 +316,32 @@ function isStay(v: unknown): v is PreviousStay {
   )
 }
 
+function isRelationshipSnapshot(v: unknown): v is RelationshipSnapshot {
+  const s = v as Partial<RelationshipSnapshot> | null
+  return (
+    !!s &&
+    typeof s === "object" &&
+    isStr(s.name) &&
+    isStr(s.relationship) &&
+    isStr(s.startDate)
+  )
+}
+
+function isConnectionSnapshot(v: unknown): v is ConnectionSnapshot {
+  const s = v as Partial<ConnectionSnapshot> | null
+  return (
+    !!s &&
+    typeof s === "object" &&
+    isStr(s.type) &&
+    isStr(s.subject) &&
+    isStr(s.date) &&
+    isStr(s.status)
+  )
+}
+
+const isStrArray = (v: unknown): v is string[] =>
+  Array.isArray(v) && v.every(isStr)
+
 function isRequest(v: unknown): v is ReadmissionRequest {
   const r = v as Partial<ReadmissionRequest> | null
   return (
@@ -273,12 +355,18 @@ function isRequest(v: unknown): v is ReadmissionRequest {
     r.previousStays.every(isStay) &&
     (r.recommended === "Yes" || r.recommended === "No" || r.recommended === "") &&
     isStr(r.notRecommendedReason) &&
-    typeof r.noConnectionReachedOut === "boolean" &&
+    Array.isArray(r.connectionLevels) &&
+    r.connectionLevels.every((l) => CONNECTION_LEVELS.includes(l)) &&
+    Array.isArray(r.relationships) &&
+    r.relationships.every(isRelationshipSnapshot) &&
+    Array.isArray(r.connections) &&
+    r.connections.every(isConnectionSnapshot) &&
     isStr(r.engagementComment) &&
     isStr(r.summary) &&
     isStr(r.goals) &&
-    isStr(r.notifyStaffId) &&
-    isStr(r.notifyStaffName) &&
+    isStrArray(r.notifyStaffIds) &&
+    isStrArray(r.notifyStaffNames) &&
+    r.notifyStaffIds.length === r.notifyStaffNames.length &&
     isStr(r.createdBy) &&
     isStr(r.createdAt) &&
     isStr(r.updatedAt) &&
@@ -293,6 +381,39 @@ function isRequest(v: unknown): v is ReadmissionRequest {
   )
 }
 
+/**
+ * A record saved before the 12/07 changes, in the current shape:
+ *   status "Submitted"            → "Recommended"
+ *   noConnectionReachedOut: true  → connectionLevels ["none"] (false → [])
+ *   notifyStaffId / Name          → notifyStaffIds / Names (one entry, or none)
+ *   missing snapshots             → []
+ * Anything already in the current shape is returned unchanged. A value that
+ * is not an object is returned as is, so isRequest reports it unreadable.
+ */
+export function normalizeLegacy(v: unknown): unknown {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return v
+  const {
+    noConnectionReachedOut,
+    notifyStaffId,
+    notifyStaffName,
+    ...rest
+  } = v as Record<string, unknown>
+  const out: Record<string, unknown> = { ...rest }
+  if (out.status === "Submitted") out.status = "Recommended"
+  if (out.connectionLevels === undefined)
+    out.connectionLevels = noConnectionReachedOut === true ? ["none"] : []
+  if (out.relationships === undefined) out.relationships = []
+  if (out.connections === undefined) out.connections = []
+  if (out.notifyStaffIds === undefined)
+    out.notifyStaffIds = isStr(notifyStaffId) && notifyStaffId ? [notifyStaffId] : []
+  if (out.notifyStaffNames === undefined)
+    out.notifyStaffNames =
+      isStr(notifyStaffId) && notifyStaffId
+        ? [isStr(notifyStaffName) ? notifyStaffName : ""]
+        : []
+  return out
+}
+
 type Health = "ok" | "unreadable"
 
 function load(): { data: Persisted; health: Health } {
@@ -304,7 +425,18 @@ function load(): { data: Persisted; health: Health } {
   }
   if (raw === null) return { data: SEEDED, health: "ok" }
   try {
-    const p = JSON.parse(raw) as Partial<Persisted> | null
+    const parsed = JSON.parse(raw) as Partial<Persisted> | null
+    // Older records are normalized in memory only; storage is rewritten in
+    // the current shape on the next successful save.
+    const p: Partial<Persisted> | null =
+      parsed && Array.isArray(parsed.requests)
+        ? {
+            ...parsed,
+            requests: parsed.requests.map(
+              normalizeLegacy,
+            ) as ReadmissionRequest[],
+          }
+        : parsed
     if (
       p &&
       p.version === SCHEMA_VERSION &&
@@ -468,6 +600,9 @@ export function validateReadmission(
     )
   )
     errors.previousStays = "A transition date can't be before its move-in date."
+  if (input.connectionLevels.length === 0)
+    errors.connectionLevels =
+      "Select the youth's connection level in Community Care."
   if (!input.recommended)
     errors.recommended = "Select whether the youth is recommended."
   if (input.recommended === "No" && !input.notRecommendedReason.trim())
@@ -476,8 +611,8 @@ export function validateReadmission(
     errors.summary = "Summary of Re-Admittance Request is required."
   if (!input.goals.trim())
     errors.goals = "Youth/guardian goals for treatment are required."
-  if (input.recommended === "Yes" && !input.notifyStaffId)
-    errors.notifyStaffId = "Select who should receive this notification."
+  if (input.recommended === "Yes" && input.notifyStaffIds.length === 0)
+    errors.notifyStaffIds = "Select who should receive this notification."
   return errors
 }
 
@@ -499,9 +634,13 @@ function blocked(): ReadmissionResult | null {
   return health === "ok" ? null : fail(UNREADABLE)
 }
 
-/** Trims text and drops the notify choice when not recommended. */
+/** Trims text, keeps only the snapshots of the checked connection levels
+ *  ("none" is exclusive) and drops the notify choice when not recommended. */
 function clean(input: ReadmissionInput): ReadmissionInput {
   const no = input.recommended === "No"
+  const levels: ConnectionLevel[] = input.connectionLevels.includes("none")
+    ? ["none"]
+    : CONNECTION_LEVELS.filter((l) => input.connectionLevels.includes(l))
   return {
     ...input,
     previousStays: input.previousStays.map((s) => ({
@@ -511,11 +650,18 @@ function clean(input: ReadmissionInput): ReadmissionInput {
     })),
     notRecommendedReason:
       input.recommended === "No" ? input.notRecommendedReason.trim() : "",
+    connectionLevels: levels,
+    relationships: levels.includes("staff")
+      ? input.relationships.map((r) => ({ ...r }))
+      : [],
+    connections: levels.includes("events")
+      ? input.connections.map((c) => ({ ...c }))
+      : [],
     engagementComment: input.engagementComment.trim(),
     summary: input.summary.trim(),
     goals: input.goals.trim(),
-    notifyStaffId: no ? "" : input.notifyStaffId,
-    notifyStaffName: no ? "" : input.notifyStaffName,
+    notifyStaffIds: no ? [] : [...input.notifyStaffIds],
+    notifyStaffNames: no ? [] : [...input.notifyStaffNames],
   }
 }
 
@@ -591,8 +737,8 @@ function mdy(d: Date): string {
 
 /**
  * Submit (record only): validates every rule, then saves the request as
- * Submitted (Yes) or Not Recommended (No) with Submitted By / On. The role
- * and task are added by lib/readmissionSubmit.ts, which rolls this back
+ * Recommended (Yes) or Not Recommended (No) with Submitted By / On. The
+ * role and tasks are added by lib/readmissions.ts, which rolls this back
  * with restoreReadmissionRequest if they fail.
  */
 export function submitReadmissionRecord(
@@ -612,7 +758,7 @@ export function submitReadmissionRecord(
     (base) => ({
       ...clean(input),
       ...base,
-      status: input.recommended === "Yes" ? "Submitted" : "Not Recommended",
+      status: input.recommended === "Yes" ? "Recommended" : "Not Recommended",
       updatedAt: at,
       submittedBy: CURRENT_USER_NAME,
       submittedOn: mdy(now),
@@ -625,10 +771,21 @@ export function submitReadmissionRecord(
 
 /** Statuses a decision can be saved on (a first decision or a change). */
 export const DECIDABLE_STATUSES: readonly ReadmissionStatus[] = [
-  "Submitted",
+  "Recommended",
   "Approved",
   "Denied",
 ]
+
+/** What the Director of Admissions sees: requests recommended for
+ *  re-admittance (Recommended, then Approved / Denied / Closed). */
+export const DIRECTOR_STATUSES: readonly ReadmissionStatus[] = [
+  "Recommended",
+  "Approved",
+  "Denied",
+  "Closed",
+]
+export const isRecommendedRequest = (r: ReadmissionRequest) =>
+  r.recommended === "Yes" && DIRECTOR_STATUSES.includes(r.status)
 
 /** True when the request already holds a saved decision. */
 export const hasDecision = (r: ReadmissionRequest) =>
@@ -725,6 +882,31 @@ export function closeReadmissionRecord(
   })
     ? { ok: true, request }
     : fail(STORAGE_ERROR)
+}
+
+export type DeleteDraftResult = { ok: true } | { ok: false; error: string }
+
+/** Deletes the current user's own Draft (all-or-nothing). Any other request
+ *  is refused and left as it is. */
+export function deleteReadmissionDraft(
+  id: string,
+  user: string = CURRENT_USER_NAME,
+): DeleteDraftResult {
+  refreshReadmissionsFromStorage()
+  if (health !== "ok") return { ok: false, error: UNREADABLE }
+  const prev = state.requests.find((r) => r.id === id)
+  if (!prev) return { ok: false, error: "This request no longer exists." }
+  if (prev.status !== "Draft" || prev.createdBy !== user)
+    return { ok: false, error: "Only your own drafts can be deleted." }
+  return commit({
+    ...state,
+    requests: state.requests.filter((r) => r.id !== id),
+  })
+    ? { ok: true }
+    : {
+        ok: false,
+        error: "The draft could not be deleted. Please try again.",
+      }
 }
 
 /** Rollback for an all-or-nothing submit: puts back the previous version of

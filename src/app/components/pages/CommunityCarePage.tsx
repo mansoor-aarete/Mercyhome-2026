@@ -54,6 +54,7 @@ import {
   type ReadmissionRole,
 } from "../admissions/ReadmissionRequestsTable"
 import { UsersRound } from "lucide-react"
+import { ReadmissionChip } from "../admissions/ReadmitFlag"
 import { useIsMobile } from "../ui/use-mobile"
 import {
   MobileCardList,
@@ -320,12 +321,14 @@ export function CommunityCarePage({
         }}
       >
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          {/* Phones, My Members: title + refresh on the first row, the
-              Viewing select full width below (the group's children join the
-              header row via display: contents). */}
+          {/* Phones, My Members and Readmissions: title + refresh on the
+              first row, the Viewing select full width below (the group's
+              children join the header row via display: contents). */}
           <div
             className={`flex items-center gap-3${
-              view === "my-members" ? " max-md:contents" : ""
+              view === "my-members" || view === "readmissions"
+                ? " max-md:contents"
+                : ""
             }`}
           >
             <div
@@ -361,7 +364,7 @@ export function CommunityCarePage({
               </div>
             )}
             {view === "readmissions" && (
-              <div className="ml-3">
+              <div className="ml-3 max-md:ml-0 max-md:w-full max-md:order-last">
                 <ReadmissionViewingAsSelect
                   value={readmissionRole}
                   onChange={setReadmissionRole}
@@ -528,25 +531,31 @@ export function CommunityCarePage({
                         <MobileRecordCard
                           key={c.id}
                           title={
-                            <button
-                              type="button"
-                              onClick={() =>
-                                navigate(`/constituents/${c.id}`, {
-                                  state: {
-                                    backTo: "/community-care",
-                                    backLabel: "Community Care",
-                                  },
-                                })
-                              }
-                              className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
-                              style={{
-                                color: "var(--color-link-blue)",
-                                fontSize: "inherit",
-                              }}
-                              title={`View profile for ${c.name}`}
-                            >
-                              {c.name}
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  navigate(`/constituents/${c.id}`, {
+                                    state: {
+                                      backTo: "/community-care",
+                                      backLabel: "Community Care",
+                                    },
+                                  })
+                                }
+                                className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+                                style={{
+                                  color: "var(--color-link-blue)",
+                                  fontSize: "inherit",
+                                }}
+                                title={`View profile for ${c.name}`}
+                              >
+                                {c.name}
+                              </button>
+                              {/* BA feedback 12/07: Readmission Requested / Readmit. */}
+                              <span className="ml-2 inline-flex align-middle">
+                                <ReadmissionChip youthId={c.id} />
+                              </span>
+                            </>
                           }
                           badges={[c.role, ...(c.additionalRoles ?? [])].map(
                             (r) => (
@@ -678,6 +687,10 @@ export function CommunityCarePage({
                               >
                                 {c.name}
                               </button>
+                              {/* BA feedback 12/07: Readmission Requested / Readmit. */}
+                              <span className="ml-2 inline-flex align-middle">
+                                <ReadmissionChip youthId={c.id} />
+                              </span>
                             </TableCell>
                             <TableCell wrap className={dsCell} style={dsMeta}>
                               {[c.role, ...(c.additionalRoles ?? [])].join(

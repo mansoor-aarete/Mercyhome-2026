@@ -700,6 +700,36 @@ export function getClosingState(
   return { state: "grace", daysLeft: CLOSING_GRACE_DAYS - days };
 }
 
+/** Admissions list "Category" filter (BA feedback 12/07). "All Categories"
+ *  keeps every case, Closed and in-closure ones included; "Closing List" is
+ *  in closure and not finalized; any other category (Closed included) is the
+ *  case's category, read as "Closed" while a closure record exists. */
+export function matchesAdmissionsCategoryFilter(
+  filterCategory: string,
+  category: string,
+  closure?: { state: string } | null,
+): boolean {
+  if (filterCategory === "all") return true;
+  const closing = closure?.state === "closing";
+  if (filterCategory === "Closing List") return closing;
+  if (closing) return false;
+  return (closure ? "Closed" : category) === filterCategory;
+}
+
+/** A candidate as the waitlist should edit it: "Closed" while the shared
+ *  closure store holds a closure for the case, wherever it was closed
+ *  (Admissions or here). Leaving Closed from this view then reopens the
+ *  closure (BA feedback 12/07 — the saved candidate category could still
+ *  hold the category from before an Admissions closure). */
+export function withClosureCategory(
+  candidate: WaitlistCandidate,
+  closedCaseIds: ReadonlySet<string>,
+): WaitlistCandidate {
+  return closedCaseIds.has(candidate.id) && candidate.category !== "Closed"
+    ? { ...candidate, category: "Closed" }
+    : candidate;
+}
+
 /** Active waitlist = everyone not yet formally enrolled and not in
  *  closure. A case leaves immediately on entering closure (revised
  *  lifecycle); it stays reachable on the Closing List and, once finalized,

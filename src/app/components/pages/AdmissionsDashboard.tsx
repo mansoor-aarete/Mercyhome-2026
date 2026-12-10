@@ -80,7 +80,8 @@ import { Textarea } from "../ui/textarea";
 import { toast } from "sonner";
 import NewLeadIntake from "./NewLeadIntake";
 import { LeadDetailView } from "../admissions/LeadDetailView";
-import { ReadmitChip } from "../admissions/ReadmitFlag";
+import { ReadmissionChip } from "../admissions/ReadmitFlag";
+import { matchesAdmissionsCategoryFilter } from "../../lib/projectionsWaitlist";
 import { ActiveLeadsView } from "../admissions/ActiveLeadsView";
 import { TotalLeadsView } from "../admissions/TotalLeadsView";
 import { InAssessmentView } from "../admissions/InAssessmentView";
@@ -351,23 +352,19 @@ export function AdmissionsDashboard() {
     }
   };
 
-  // A case in closure leaves the running Pipeline immediately; it is shown
-  // only under "Closing List" until staff complete the closure, then under
-  // "Closed". Closure started from Projections & Waitlist also counts.
+  // BA feedback 12/07: Closed and in-closure cases stay in the list under
+  // "All Categories"; "Closing List" and "Closed" still narrow to them.
+  // Closure started from Projections & Waitlist also counts.
   const { closures } = useCaseClosures();
   const filteredLeads = leads.filter((lead) => {
-    const closure = closures[lead.id];
-    const closing = closure?.state === "closing";
-    if (filterCategory === "Closing List") {
-      if (!closing) return false;
-    } else {
-      if (closing) return false;
-      const status = closure ? "Closed" : lead.status;
-      if (filterCategory === "all" && status === "Closed")
-        return false;
-      if (filterCategory !== "all" && status !== filterCategory)
-        return false;
-    }
+    if (
+      !matchesAdmissionsCategoryFilter(
+        filterCategory,
+        lead.status,
+        closures[lead.id],
+      )
+    )
+      return false;
     if (filterStage !== "all" && lead.stage !== filterStage)
       return false;
     if (
@@ -1436,9 +1433,13 @@ export function AdmissionsDashboard() {
                         >
                           {lead.name}
                         </button>
-                        {/* Readmit (US 20446) — stage and category unchanged. */}
+                        {/* Readmission Requested / Readmit (US 20446) —
+                            stage and category unchanged. */}
                         <span className="ml-2 inline-flex align-middle">
-                          <ReadmitChip leadId={lead.id} />
+                          <ReadmissionChip
+                            youthId={lead.youthConstituentId}
+                            leadId={lead.id}
+                          />
                         </span>
                       </TableCell>
                       <TableCell

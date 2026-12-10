@@ -7,6 +7,7 @@
  */
 
 import { ProfileReadmissions } from "../admissions/ReadmissionRequestsTable";
+import { ReadmissionChip } from "../admissions/ReadmitFlag";
 import { useState, useRef } from "react";
 import { useNavigate } from "react-router";
 import {
@@ -99,7 +100,12 @@ import {
 } from "../dialogs/DCFSInvolvementDialog";
 import { ITPModule } from "../pages/ITPModule";
 import { TransitionPlanningSection } from "../youth/TransitionPlanningSection";
-import { formatMdy, localTodayIso } from "../../lib/dateFormat";
+import {
+  addDaysIso,
+  formatMdy,
+  localTodayIso,
+  mdyToIso,
+} from "../../lib/dateFormat";
 import { ContactLogDialogSLDS } from "../ContactLogDialogSLDS";
 import { CONTACT_LOGS } from "../../data/mockContactLogs";
 import { getDemoUserName } from "../../lib/demoIdentity";
@@ -114,7 +120,10 @@ import {
   menteeConnectionsFor,
   menteeRelationshipsFor,
 } from "../../data/ffMenteeProfileSeed";
-import { useFriendsFirstSessions } from "../../data/friendsFirstSessionStore";
+import {
+  useFriendsFirstSessions,
+  type FriendsFirstSession,
+} from "../../data/friendsFirstSessionStore";
 import {
   MENTEE_SCHEDULE_INTAKE_TYPE,
   isFriendsFirstSessionType,
@@ -3148,7 +3157,7 @@ const MOCK_CONSTITUENT_OPTIONS = [
   "Jennifer White",
 ];
 
-interface OrgRelRecord {
+export interface OrgRelRecord {
   id: string;
   relatedConstituent: string;
   relationship: string;
@@ -3205,7 +3214,92 @@ const MOCK_ORG_RELATIONSHIPS: OrgRelRecord[] = [
     endDate: "09/10/2025",
     comments: "",
   },
+  // Readmissions demo (BA feedback 12/07): Community Care staff working with
+  // the sample members, so their Relationships tab and the Re-Admittance
+  // Request's "Active Relationships" show data. R-102 has ended (not active).
+  {
+    id: "R-101",
+    orgId: 1, // Emily Johnson
+    relatedConstituent: "Rachel Nguyen",
+    relationship: "Community Care Care Manager",
+    startDate: "07/01/2024",
+    endDate: "",
+    comments: "",
+  },
+  {
+    id: "R-102",
+    orgId: 1, // Emily Johnson
+    relatedConstituent: "Maya Patel",
+    relationship: "Community Care Housing Coordinator",
+    startDate: "01/10/2025",
+    endDate: "06/30/2025",
+    comments: "",
+  },
+  {
+    id: "R-103",
+    orgId: 9405, // Devin Carter
+    relatedConstituent: "Dr. Samuel Brooks",
+    relationship: "Community Care Therapist",
+    startDate: "06/02/2025",
+    endDate: "",
+    comments: "",
+  },
+  {
+    id: "R-104",
+    orgId: 9405, // Devin Carter
+    relatedConstituent: "Jordan Ellis",
+    relationship: "Community Care Vocational Coach",
+    startDate: "09/15/2025",
+    endDate: "",
+    comments: "",
+  },
+  {
+    id: "R-105",
+    orgId: 9301, // Demo Community Care Member
+    relatedConstituent: "Rachel Nguyen",
+    relationship: "Community Care Care Manager",
+    startDate: "03/03/2026",
+    endDate: "",
+    comments: "",
+  },
+  {
+    id: "R-106",
+    orgId: 9301, // Demo Community Care Member
+    relatedConstituent: "Jordan Ellis",
+    relationship: "Community Care Vocational Coach",
+    startDate: "08/18/2026",
+    endDate: "",
+    comments: "",
+  },
 ];
+
+/** The rows a constituent's Relationships tab starts with. Shared by
+ *  OrgRelationshipsView and the Re-Admittance Request (US 20445) so both
+ *  always show the same relationships. Friends First mentees also start
+ *  with their guardian, coordinator and mentors (US 20040). */
+export function orgRelationshipRowsFor(
+  constituent: Constituent,
+): OrgRelRecord[] {
+  return [
+    ...MOCK_ORG_RELATIONSHIPS.filter(
+      (r) => r.orgId === constituent.id,
+    ),
+    ...menteeRelationshipsFor(constituent).map((r) => ({
+      ...r,
+      orgId: constituent.id,
+    })),
+  ];
+}
+
+/** Active = no End Date, or an End Date today or later. */
+export function isActiveRelationship(
+  r: Pick<OrgRelRecord, "endDate">,
+  todayIso: string = localTodayIso(),
+): boolean {
+  if (!r.endDate.trim()) return true;
+  const end = mdyToIso(r.endDate.trim());
+  return !/^\d{4}-\d{2}-\d{2}$/.test(end) || end >= todayIso;
+}
 
 const EMPTY_REL_FORM = {
   relatedConstituent: "",
@@ -3223,48 +3317,16 @@ export function OrgRelationshipsView({
   const navigate = useNavigate();
   // Phones (< md): the relationships table as Card rows. Desktop unchanged.
   const isMobile = useIsMobile();
-  // Friends First mentees also start with their guardian, coordinator and
-  // mentors (US 20040); other constituents get no extra rows.
-  const seedRels: OrgRelRecord[] = [
-    ...MOCK_ORG_RELATIONSHIPS.filter(
-      (r) => r.orgId === constituent.id,
-    ),
-    ...menteeRelationshipsFor(constituent).map((r) => ({
-      ...r,
-      orgId: constituent.id,
-    })),
-  ];
-
-  const [records, setRecords] =
-    useState<OrgRelRecord[]>(seedRels);
+  const [records, setRecords] = useState<OrgRelRecord[]>(() =>
+    orgRelationshipRowsFor(constituent),
+  );
   const [search, setSearch] = useState("");
-  const [modalMode, setModalMode] = useState<
-    "none" | "create" | "edit" | "view"
-  >("none");
-  const [editingId, setEditingId] = useState<string | null>(
+  const [modalMode, setModalMode] =
+    useState<RelationshipDialogMode>("none");
+  const [editing, setEditing] = useState<OrgRelRecord | null>(
     null,
   );
-  const [form, setForm] = useState({ ...EMPTY_REL_FORM });
-  const [errors, setErrors] = useState<{
-    relatedConstituent?: string;
-    relationship?: string;
-    startDate?: string;
-  }>({});
-  const [relSearch, setRelSearch] = useState("");
-  const [constituentSearch, setConstituentSearch] =
-    useState("");
-  const [relDropOpen, setRelDropOpen] = useState(false);
-  const [constituentDropOpen, setConstituentDropOpen] =
-    useState(false);
   const nextIdRef = useRef(6);
-
-  // Add-new-constituent mini-flow
-  const [addConstOpen, setAddConstOpen] = useState(false);
-  const [newConstName, setNewConstName] = useState("");
-  const [addConstError, setAddConstError] = useState("");
-  const [constituentOptions, setConstituentOptions] = useState([
-    ...MOCK_CONSTITUENT_OPTIONS,
-  ]);
 
   const displayed = records.filter((r) => {
     if (!search) return true;
@@ -3276,61 +3338,26 @@ export function OrgRelationshipsView({
   });
 
   const openCreate = () => {
-    setForm({ ...EMPTY_REL_FORM });
-    setErrors({});
-    setRelSearch("");
-    setConstituentSearch("");
-    setEditingId(null);
+    setEditing(null);
     setModalMode("create");
   };
 
   const openEdit = (r: OrgRelRecord) => {
-    setForm({
-      relatedConstituent: r.relatedConstituent,
-      relationship: r.relationship,
-      startDate: r.startDate,
-      endDate: r.endDate,
-      comments: r.comments,
-    });
-    setErrors({});
-    setRelSearch(r.relationship);
-    setConstituentSearch(r.relatedConstituent);
-    setEditingId(r.id);
+    setEditing(r);
     setModalMode("edit");
   };
 
   const openView = (r: OrgRelRecord) => {
-    setForm({
-      relatedConstituent: r.relatedConstituent,
-      relationship: r.relationship,
-      startDate: r.startDate,
-      endDate: r.endDate,
-      comments: r.comments,
-    });
+    setEditing(r);
     setModalMode("view");
   };
 
   const closeModal = () => {
     setModalMode("none");
-    setEditingId(null);
-    setRelDropOpen(false);
-    setConstituentDropOpen(false);
+    setEditing(null);
   };
 
-  const validate = () => {
-    const e: typeof errors = {};
-    if (!form.relatedConstituent)
-      e.relatedConstituent = "Related To is required.";
-    if (!form.relationship)
-      e.relationship = "Relationship is required.";
-    if (!form.startDate)
-      e.startDate = "Start Date is required.";
-    setErrors(e);
-    return Object.keys(e).length === 0;
-  };
-
-  const handleSave = () => {
-    if (!validate()) return;
+  const handleSave = (form: RelationshipForm) => {
     if (modalMode === "create") {
       const newRec: OrgRelRecord = {
         id: `R-00${nextIdRef.current++}`,
@@ -3339,35 +3366,14 @@ export function OrgRelationshipsView({
       };
       setRecords((prev) => [...prev, newRec]);
       toast.success("Relationship created successfully.");
-    } else if (modalMode === "edit" && editingId) {
+    } else if (modalMode === "edit" && editing) {
       setRecords((prev) =>
-        prev.map((r) => (r.id === editingId ? { ...r, ...form } : r)),
+        prev.map((r) =>
+          r.id === editing.id ? { ...r, ...form } : r,
+        ),
       );
       toast.success("Relationship updated successfully.");
     }
-    closeModal();
-  };
-
-  const filteredRelTypes = RELATIONSHIP_TYPES.filter((t) =>
-    t.toLowerCase().includes(relSearch.toLowerCase()),
-  );
-  const filteredConstituents = constituentOptions.filter((c) =>
-    c.toLowerCase().includes(constituentSearch.toLowerCase()),
-  );
-
-  const handleAddNewConstituent = () => {
-    if (!newConstName.trim()) {
-      setAddConstError("Name is required.");
-      return;
-    }
-    const name = newConstName.trim();
-    setConstituentOptions((prev) => [...prev, name]);
-    setForm((prev) => ({ ...prev, relatedConstituent: name }));
-    setConstituentSearch(name);
-    setNewConstName("");
-    setAddConstError("");
-    setAddConstOpen(false);
-    toast.success(`Constituent "${name}" created and linked.`);
   };
 
   const inputStyle = {
@@ -3375,13 +3381,6 @@ export function OrgRelationshipsView({
     backgroundColor: "var(--slds-g-color-background-base)",
     color: "var(--slds-g-color-text-default)",
   };
-  const errStyle = {
-    color: "#c23934",
-    fontSize: "11px",
-    marginTop: "2px",
-  };
-
-  const isReadOnly = modalMode === "view";
 
   return (
     <>
@@ -3723,7 +3722,152 @@ export function OrgRelationshipsView({
           </div>
         </div>
       )}
+      <RelationshipFormDialog
+        mode={modalMode}
+        record={editing}
+        onClose={closeModal}
+        onSave={handleSave}
+      />
+    </>
+  );
+}
 
+export type RelationshipDialogMode =
+  | "none"
+  | "create"
+  | "edit"
+  | "view";
+export type RelationshipForm = typeof EMPTY_REL_FORM;
+
+/**
+ * The Create / Edit / View Relationship dialog of OrgRelationshipsView
+ * (with its "Add New Constituent" mini-flow), moved out unchanged so the
+ * Re-Admittance Request (US 20445) opens the same dialog. The form loads
+ * each time the dialog opens; Save validates and hands the form to onSave,
+ * then closes.
+ */
+export function RelationshipFormDialog({
+  mode,
+  record,
+  onClose,
+  onSave,
+}: {
+  mode: RelationshipDialogMode;
+  /** The relationship to edit / view; null to create. */
+  record: OrgRelRecord | null;
+  onClose: () => void;
+  onSave: (form: RelationshipForm) => void;
+}) {
+  const modalMode = mode;
+  const [form, setForm] = useState({ ...EMPTY_REL_FORM });
+  const [errors, setErrors] = useState<{
+    relatedConstituent?: string;
+    relationship?: string;
+    startDate?: string;
+  }>({});
+  const [relSearch, setRelSearch] = useState("");
+  const [constituentSearch, setConstituentSearch] =
+    useState("");
+  const [relDropOpen, setRelDropOpen] = useState(false);
+  const [constituentDropOpen, setConstituentDropOpen] =
+    useState(false);
+
+  // Add-new-constituent mini-flow
+  const [addConstOpen, setAddConstOpen] = useState(false);
+  const [newConstName, setNewConstName] = useState("");
+  const [addConstError, setAddConstError] = useState("");
+  const [constituentOptions, setConstituentOptions] = useState([
+    ...MOCK_CONSTITUENT_OPTIONS,
+  ]);
+
+  // Load the form when the dialog opens (as openCreate / openEdit /
+  // openView did before the dialog was extracted).
+  const openKey =
+    mode === "none" ? null : `${mode}:${record?.id ?? ""}`;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  if (openKey !== loadedKey) {
+    setLoadedKey(openKey);
+    if (openKey) {
+      setForm(
+        record && mode !== "create"
+          ? {
+              relatedConstituent: record.relatedConstituent,
+              relationship: record.relationship,
+              startDate: record.startDate,
+              endDate: record.endDate,
+              comments: record.comments,
+            }
+          : { ...EMPTY_REL_FORM },
+      );
+      setErrors({});
+      setRelSearch(mode === "edit" && record ? record.relationship : "");
+      setConstituentSearch(
+        mode === "edit" && record ? record.relatedConstituent : "",
+      );
+    }
+  }
+
+  const closeModal = () => {
+    setRelDropOpen(false);
+    setConstituentDropOpen(false);
+    onClose();
+  };
+
+  const validate = () => {
+    const e: typeof errors = {};
+    if (!form.relatedConstituent)
+      e.relatedConstituent = "Related To is required.";
+    if (!form.relationship)
+      e.relationship = "Relationship is required.";
+    if (!form.startDate)
+      e.startDate = "Start Date is required.";
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const handleSave = () => {
+    if (!validate()) return;
+    onSave({ ...form });
+    closeModal();
+  };
+
+  const filteredRelTypes = RELATIONSHIP_TYPES.filter((t) =>
+    t.toLowerCase().includes(relSearch.toLowerCase()),
+  );
+  const filteredConstituents = constituentOptions.filter((c) =>
+    c.toLowerCase().includes(constituentSearch.toLowerCase()),
+  );
+
+  const handleAddNewConstituent = () => {
+    if (!newConstName.trim()) {
+      setAddConstError("Name is required.");
+      return;
+    }
+    const name = newConstName.trim();
+    setConstituentOptions((prev) => [...prev, name]);
+    setForm((prev) => ({ ...prev, relatedConstituent: name }));
+    setConstituentSearch(name);
+    setNewConstName("");
+    setAddConstError("");
+    setAddConstOpen(false);
+    toast.success(`Constituent "${name}" created and linked.`);
+  };
+
+  const inputStyle = {
+    border: "1px solid var(--slds-g-color-border-base-1)",
+    backgroundColor: "var(--slds-g-color-background-base)",
+    color: "var(--slds-g-color-text-default)",
+  };
+  const errStyle = {
+    color: "#c23934",
+    fontSize: "11px",
+    marginTop: "2px",
+  };
+
+  const isReadOnly = modalMode === "view";
+
+  return (
+    <>
       {/* Create / Edit / View modal */}
       <Dialog
         open={modalMode !== "none"}
@@ -4252,7 +4396,7 @@ export function OrgRelationshipsView({
 
 // ── Connections view (Organization) ──────────────────────────────────────────
 
-interface OrgConnRecord {
+export interface OrgConnRecord {
   id: string;
   type: string;
   status?: string;
@@ -4558,7 +4702,143 @@ const MOCK_ORG_CONNECTIONS: (OrgConnRecord & {
     referralDetails:
       "<p>Referral call regarding a youth already known to Mercy Home.</p>",
   },
+  // Readmissions demo (BA feedback 12/07): drop-ins / contacts of the sample
+  // Community Care Members, so their Connections tab and the Re-Admittance
+  // Request's "Recent Connections or Events (last 180 days)" show data.
+  // C-CC-0005 is older than 180 days (not recent).
+  {
+    id: "C-CC-0001",
+    orgId: 1, // Emily Johnson
+    type: "Community Care Contact",
+    status: "Completed",
+    startDate: "11/10/2026",
+    endDate: "11/10/2026",
+    startTime: "03:00 PM",
+    endTime: "03:45 PM",
+    attended: true,
+    participants: "Emily Johnson, Rachel Nguyen",
+    programs: "",
+    homeVisit: false,
+    summary: "Monthly check-in with her Care Manager",
+  },
+  {
+    id: "C-CC-0002",
+    orgId: 9405, // Devin Carter
+    type: "Therapy Session",
+    status: "Completed",
+    startDate: "11/12/2026",
+    endDate: "11/12/2026",
+    startTime: "04:00 PM",
+    endTime: "05:00 PM",
+    attended: true,
+    participants: "Devin Carter, Dr. Samuel Brooks",
+    programs: "",
+    homeVisit: false,
+    summary: "Weekly session with his therapist",
+  },
+  {
+    id: "C-CC-0003",
+    orgId: 9405, // Devin Carter
+    type: "Collaborative Event",
+    status: "Completed",
+    startDate: "10/08/2026",
+    endDate: "10/08/2026",
+    startTime: "06:00 PM",
+    endTime: "08:00 PM",
+    attended: true,
+    participants: "Devin Carter, Jordan Ellis",
+    programs: "",
+    homeVisit: false,
+    summary: "Community Care drop-in night",
+  },
+  {
+    id: "C-CC-0004",
+    orgId: 9301, // Demo Community Care Member
+    type: "Collaborative Event",
+    status: "Completed",
+    startDate: "11/18/2026",
+    endDate: "11/18/2026",
+    startTime: "06:00 PM",
+    endTime: "08:00 PM",
+    attended: true,
+    participants: "Demo Community Care Member, Jordan Ellis",
+    programs: "",
+    homeVisit: false,
+    summary: "Community Care drop-in night",
+  },
+  {
+    id: "C-CC-0005",
+    orgId: 9301, // Demo Community Care Member
+    type: "Community Care Contact",
+    status: "Completed",
+    startDate: "03/02/2026",
+    endDate: "03/02/2026",
+    startTime: "10:00 AM",
+    endTime: "10:30 AM",
+    attended: true,
+    participants: "Demo Community Care Member, Rachel Nguyen",
+    programs: "",
+    homeVisit: false,
+    summary: "Intake call with her Care Manager",
+  },
 ];
+
+/** The rows a constituent's Connections tab starts with (before Friends
+ *  First sessions are added). Friends First mentees also get their intake
+ *  meetings (US 20040). */
+export function orgConnectionSeedRowsFor(
+  constituent: Constituent,
+): OrgConnRecord[] {
+  return [
+    ...MOCK_ORG_CONNECTIONS.filter(
+      (c) => c.orgId === constituent.id,
+    ).map(({ orgId: _o, ...rest }) => rest),
+    // Friends First mentees: their intake meetings (US 20040).
+    ...menteeConnectionsFor(constituent),
+  ];
+}
+
+/** Every row a constituent's Connections tab lists: the Friends First
+ *  sessions (US 20145, 20266–20268) this constituent is a participant of,
+ *  then the tab's own rows (deduplicated by id). Shared by
+ *  OrgConnectionsView and the Re-Admittance Request (US 20445) so both
+ *  always show the same connections. */
+export function orgConnectionRowsFor(
+  constituent: Constituent,
+  sessions: readonly FriendsFirstSession[],
+  rows: readonly OrgConnRecord[] = orgConnectionSeedRowsFor(constituent),
+): OrgConnRecord[] {
+  const ffSessions = sessions.filter((s) =>
+    s.participantList.some(
+      (p) => p.entityId === String(constituent.id),
+    ),
+  ) as unknown as OrgConnRecord[];
+  const ffIds = new Set(ffSessions.map((s) => s.id));
+  return [...ffSessions, ...rows.filter((c) => !ffIds.has(c.id))];
+}
+
+/** A connection whose Start Date falls in the last `days` days (today
+ *  included; future dates are not "recent"). */
+export function isRecentConnection(
+  c: Pick<OrgConnRecord, "startDate">,
+  todayIso: string = localTodayIso(),
+  days = 180,
+): boolean {
+  const start = mdyToIso((c.startDate ?? "").trim());
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(start) &&
+    start <= todayIso &&
+    start >= addDaysIso(todayIso, -days)
+  );
+}
+
+/** A connection's subject for a summary list: its summary (or meeting
+ *  summary / description) as plain text; "" when it has none. */
+export function connectionSubject(c: OrgConnRecord): string {
+  return richTextToPlain(
+    c.summary || c.meetingSummary || c.description || "",
+  );
+}
 
 export function OrgConnectionsView({
   constituent,
@@ -4567,13 +4847,8 @@ export function OrgConnectionsView({
 }) {
   // Phones (< md): the connections table as Card rows. Desktop unchanged.
   const isMobile = useIsMobile();
-  const seedConns: OrgConnRecord[] = [
-    ...MOCK_ORG_CONNECTIONS.filter(
-      (c) => c.orgId === constituent.id,
-    ).map(({ orgId: _o, ...rest }) => rest),
-    // Friends First mentees: their intake meetings (US 20040).
-    ...menteeConnectionsFor(constituent),
-  ];
+  const seedConns: OrgConnRecord[] =
+    orgConnectionSeedRowsFor(constituent);
   // Community Referral Organization: only Outreach, Collaborative Event and
   // Receive a Referral are offered (Create + filter).
   const isCommunityReferralOrg =
@@ -4587,14 +4862,14 @@ export function OrgConnectionsView({
   // Friends First sessions (US 20145, 20266–20268) this constituent is a
   // participant of: their own shared store, listed with this view's rows
   // (deduplicated by id) so search, filters and the count include them.
-  const ffSessions = useFriendsFirstSessions().filter((s) =>
-    s.participantList.some(
-      (p) => p.entityId === String(constituent.id),
-    ),
-  ) as unknown as OrgConnRecord[];
-  const ffIds = new Set(ffSessions.map((s) => s.id));
+  const ffListed = orgConnectionRowsFor(
+    constituent,
+    useFriendsFirstSessions(),
+    [],
+  );
+  const ffIds = new Set(ffListed.map((s) => s.id));
   const listed = [
-    ...ffSessions,
+    ...ffListed,
     ...connections.filter((c) => !ffIds.has(c.id)),
   ];
   const [editingConnection, setEditingConnection] =
@@ -6143,6 +6418,9 @@ export function OrganizationConstituentDetailPage({
                 >
                   {constituent.name}
                 </h1>
+                {isIndividual && (
+                  <ReadmissionChip youthId={constituent.id} />
+                )}
                 <span
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full"
                   style={{

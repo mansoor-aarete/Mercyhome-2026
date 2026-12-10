@@ -2,13 +2,14 @@
 //
 // Submit is all-or-nothing across three writes:
 //   1. the request record (data/readmissionRequestStore)
-//   2. Yes only: a "Review readmission request: <youth>" task for the chosen
+//   2. Yes only: one "Review readmission request: <youth>" task per selected
 //      staff member in the existing Community Care task list (My Tasks),
 //      linking to the request
 //   3. Yes only: the "Readmission Requested" role (constituentRoleOverrideStore;
 //      the Community Care Member role and profile status are untouched)
-// If 2 or 3 fails, the earlier writes are undone and nothing is saved.
-// No email or other notification is sent. Not Recommended does 1 only.
+// If any task or the role fails, every task already created is removed and
+// the request is restored, so nothing is saved. No email or other
+// notification is sent. Not Recommended does 1 only.
 
 import {
   closeReadmissionRecord,
@@ -124,7 +125,7 @@ const SUBMIT_FAILED =
   "The request could not be submitted, so nothing was saved. Your entries are kept — please try again."
 
 export type ReadmissionSubmitResult =
-  | { ok: true; request: ReadmissionRequest; task: PlTask | null }
+  | { ok: true; request: ReadmissionRequest; tasks: PlTask[] }
   | Extract<ReadmissionResult, { ok: false }>
 
 export interface ReadmissionSubmitDeps {
@@ -161,11 +162,13 @@ export function stamp(d: Date): string {
   return `${p(d.getMonth() + 1)}/${p(d.getDate())}/${d.getFullYear()} ${p(h)}:${p(d.getMinutes())} ${d.getHours() < 12 ? "AM" : "PM"}`
 }
 
-/** The "Review readmission request" task for a Submitted request. */
+/** The "Review readmission request" task for a Recommended request, for one
+ *  notified staff member (default: the first one chosen). */
 export function buildReadmissionTask(
   request: ReadmissionRequest,
   existing: readonly PlTask[],
   now: Date,
+  assignee: string = request.notifyStaffNames[0] ?? "",
 ): PlTask {
   const name = youthName(request.youthId) || `Constituent ${request.youthId}`
   const today = stamp(now).slice(0, 10)
@@ -174,7 +177,7 @@ export function buildReadmissionTask(
     subject: `Review readmission request: ${name}`,
     description: `Former Resident Re-Admittance Request (YC-FORM-100.50) submitted by ${request.submittedBy} on ${request.submittedOn}.`,
     dueDate: "",
-    assignedTo: request.notifyStaffName,
+    assignedTo: assignee,
     relatedTo: name,
     createDate: today,
     modifiedDate: today,
@@ -197,8 +200,9 @@ export function buildReadmissionTask(
 }
 
 /**
- * Validates and submits. Yes → Submitted + task + role; No → Not
- * Recommended only. All-or-nothing (see the file header).
+ * Validates and submits. Yes → Recommended + one task per notified staff
+ * member + role; No → Not Recommended only. All-or-nothing (see the file
+ * header).
  */
 export function submitReadmissionRequest(
   input: ReadmissionInput,
@@ -215,19 +219,31 @@ export function submitReadmissionRequest(
   const saved = submitReadmissionRecord(input, id, now)
   if (!saved.ok) return saved
   const request = saved.request
-  if (request.status !== "Submitted") return { ...saved, task: null }
+  if (request.status !== "Recommended") return { ...saved, tasks: [] }
 
-  const rollback = (task: PlTask | null) => {
-    if (task) removeTask(task.id)
+  const tasks: PlTask[] = []
+  const rollback = () => {
+    for (const t of tasks) {
+      try {
+        removeTask(t.id)
+      } catch {
+        // keep undoing the rest
+      }
+    }
     restoreReadmissionRequest(request.id, previous, previousSeq)
     return { ok: false as const, fieldErrors: { _form: SUBMIT_FAILED } }
   }
 
-  let task: PlTask
-  try {
-    task = addTask((existing) => buildReadmissionTask(request, existing, now))
-  } catch {
-    return rollback(null)
+  for (const assignee of request.notifyStaffNames) {
+    try {
+      tasks.push(
+        addTask((existing) =>
+          buildReadmissionTask(request, existing, now, assignee),
+        ),
+      )
+    } catch {
+      return rollback()
+    }
   }
   const constituentId = Number(request.youthId)
   let roleSaved = false
@@ -236,13 +252,13 @@ export function submitReadmissionRequest(
   } catch {
     roleSaved = false
   }
-  if (!roleSaved) return rollback(task)
-  return { ok: true, request, task }
+  if (!roleSaved) return rollback()
+  return { ok: true, request, tasks }
 }
 
 // ─── Decision (US 20446) ────────────────────────────────────────────────────
 //
-// The Director of Admissions approves or denies a Submitted request (or
+// The Director of Admissions approves or denies a Recommended request (or
 // changes a saved decision, with a comment). All-or-nothing across:
 //   1. the request record (status, decided by / on, reason, history)
 //   2. the youth's roles (constituentRoleOverrideStore)
@@ -328,11 +344,11 @@ export interface ReadmissionDecisionDeps
 
 /**
  * Saves a decision. Effects by change:
- *   → Approved (from Submitted or Denied): "Readmission Requested" ends,
+ *   → Approved (from Recommended or Denied): "Readmission Requested" ends,
  *     "Readmit" is added, the linked profile reopens as Attempt 2, task
  *     "Readmission approved". Blocked (nothing saved) without a linked
  *     profile.
- *   → Denied (from Submitted): "Readmission Requested" ends (Community Care
+ *   → Denied (from Recommended): "Readmission Requested" ends (Community Care
  *     Member stays), task "Readmission denied".
  *   → Denied (from Approved): "Readmit" ends, the Attempt 2 reopen is
  *     undone, task "Readmission denied".

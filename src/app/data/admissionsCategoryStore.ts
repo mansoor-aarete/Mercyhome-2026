@@ -397,7 +397,10 @@ export function changeAdmissionsCategory(
           now,
           s.closure,
         ) ?? s.closure;
-    else if (input.newCategory !== "Closed" && current === "Closed")
+    // Any open category reopens a closure that isn't finalized — also one
+    // started from Projections & Waitlist while this category still held
+    // its earlier value (BA feedback 12/07, Closed bug).
+    else if (input.newCategory !== "Closed")
       closure = planCaseClosureReopen(input.admissionId, s.closure) ?? s.closure;
 
     return {

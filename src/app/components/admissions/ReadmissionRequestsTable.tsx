@@ -1,10 +1,16 @@
 // Re-Admittance Requests grid (US 20445) — shared by Community Care →
 // Readmissions (every member's requests, Youth column, search + Status +
-// Clinical Director filters) and a member profile's General → Readmissions
+// Clinical Director filters) and a member profile's Readmissions tab
 // (that member only, no Youth column). Same card + toolbar + table + paging
 // layout as CommunityCareTransitioning. Newest first. A row opens the
 // request: the current user's own Draft opens editable (Clinical Director
 // only), anything else read-only. ?request=<id> opens that request.
+//
+// BA feedback 12/07: the Director of Admissions sees only recommended
+// requests; a last "Actions" column holds Edit / Delete on the Clinical
+// Director's own Drafts and "Review & Decide" for the Director of
+// Admissions. "+ New Request" on a profile needs the Community Care Member
+// role.
 
 import { useEffect, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router"
@@ -18,6 +24,7 @@ import {
   Search,
   X,
 } from "lucide-react"
+import { ClipboardCheck, Pencil, Trash2 } from "@/app/lib/lucide-icons"
 import { useIsMobile } from "../ui/use-mobile"
 import {
   MobileCardList,
@@ -25,6 +32,10 @@ import {
   MobileRecordCard,
 } from "../pages/CommunityCareMobileList"
 import {
+  DECIDABLE_STATUSES,
+  DIRECTOR_STATUSES,
+  deleteReadmissionDraft,
+  isRecommendedRequest,
   READMISSION_STATUSES,
   requestsForYouth,
   sortNewestFirst,
@@ -33,8 +44,19 @@ import {
   type ReadmissionRequest,
 } from "../../data/readmissionRequestStore"
 import { CONSTITUENTS, hasRole } from "../../data/mockConstituents"
+import { CURRENT_USER_NAME } from "../../data/mockProgramsData"
 import { youthName } from "../../lib/readmissions"
 import { Alert, AlertDescription } from "../ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../ui/alert-dialog"
 import { Badge } from "../ui/badge"
 import { Button } from "../ui/button"
 import { EmptyState } from "../ui/empty-state"
@@ -58,6 +80,8 @@ import {
 } from "../ui/table"
 import { TableToolbar } from "../ui/table-toolbar"
 import {
+  dsCell,
+  dsMeta,
   READMISSION_STATUS_VARIANT,
   ReadmissionRequestDialog,
 } from "./ReadmissionRequestDialog"
@@ -115,13 +139,34 @@ export function ReadmissionViewingAsSelect({
   )
 }
 
+/** The readmission flow is only for Community Care Members. */
+const isCommunityCareMember = (c: (typeof CONSTITUENTS)[number]) =>
+  c.type === "Individual" && hasRole(c, "Community Care Member")
+
 /** Community Care Members, for the module tab's Youth picker. */
 export function communityCareMemberOptions(): { value: string; label: string }[] {
-  return CONSTITUENTS.filter(
-    (c) => c.type === "Individual" && hasRole(c, "Community Care Member"),
-  )
+  return CONSTITUENTS.filter(isCommunityCareMember)
     .map((c) => ({ value: String(c.id), label: c.name }))
     .sort((a, b) => a.label.localeCompare(b.label))
+}
+
+/** True when a profile's constituent may start a request (profile tab
+ *  "+ New Request"). */
+export function canStartReadmission(youthId: string): boolean {
+  const c = CONSTITUENTS.find((x) => String(x.id) === youthId)
+  return !!c && isCommunityCareMember(c)
+}
+
+/** The requests a "Viewing as" role sees. Drafts only to their author; the
+ *  Director of Admissions only recommended ones. */
+export function requestsForRole(
+  requests: readonly ReadmissionRequest[],
+  role: ReadmissionRole,
+): ReadmissionRequest[] {
+  const visible = visibleRequests(requests)
+  return canDecideReadmissions(role)
+    ? visible.filter(isRecommendedRequest)
+    : visible
 }
 
 // ─── Grid ───────────────────────────────────────────────────────────────────
@@ -129,9 +174,6 @@ export function communityCareMemberOptions(): { value: string; label: string }[]
 const PAGE_SIZE = 12
 const EMPTY = "—"
 const ALL = "all"
-// Data Table cell spec from the Mercy Home design system (as Transitioning).
-const dsCell = "px-4 py-2.5 text-[13px]"
-const dsMeta: React.CSSProperties = { color: "var(--slds-g-color-text-weak)" }
 
 type DialogTarget = { request: ReadmissionRequest | null }
 
@@ -151,13 +193,25 @@ export function ReadmissionRequestsTable({
   const read = useReadmissionRequests()
   const moduleTab = youthId === undefined
   const canEdit = canEditReadmissions(role)
+  const canDecide = canDecideReadmissions(role)
+  // Profile tab: only a Community Care Member's profile can start one.
+  const canCreate = canEdit && (moduleTab || canStartReadmission(youthId))
   const [searchTerm, setSearchTerm] = useState("")
   const [statusFilter, setStatusFilter] = useState(ALL)
   const [directorFilter, setDirectorFilter] = useState(ALL)
   const [page, setPage] = useState(1)
   const [target, setTarget] = useState<DialogTarget | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<ReadmissionRequest | null>(
+    null,
+  )
+  const statusOptions = canDecide ? DIRECTOR_STATUSES : READMISSION_STATUSES
+  // A status the new role can't see is cleared.
+  useEffect(() => {
+    if (statusFilter !== ALL && !statusOptions.includes(statusFilter as never))
+      setStatusFilter(ALL)
+  }, [statusOptions, statusFilter])
 
-  const all = read.status === "ok" ? visibleRequests(read.requests) : []
+  const all = read.status === "ok" ? requestsForRole(read.requests, role) : []
   const scoped = sortNewestFirst(
     moduleTab ? all : requestsForYouth(all, youthId),
   ).map((r) => ({ request: r, name: youthName(r.youthId) }))
@@ -207,14 +261,33 @@ export function ReadmissionRequestsTable({
   const filtered =
     !!query || statusFilter !== ALL || directorFilter !== ALL
   const columns: [string, string][] = [
-    ...(moduleTab ? ([["Youth", "w-[20%]"]] as [string, string][]) : []),
-    ["Submitted On", moduleTab ? "w-[12%]" : "w-[15%]"],
-    ["Submitted By", moduleTab ? "w-[15%]" : "w-[18%]"],
-    ["Recommended", moduleTab ? "w-[12%]" : "w-[14%]"],
-    ["Status", moduleTab ? "w-[14%]" : "w-[17%]"],
-    ["Decided On", moduleTab ? "w-[12%]" : "w-[15%]"],
-    ["Decided By", moduleTab ? "w-[15%]" : "w-[21%]"],
+    ...(moduleTab ? ([["Youth", "w-[18%]"]] as [string, string][]) : []),
+    ["Submitted On", moduleTab ? "w-[11%]" : "w-[14%]"],
+    ["Submitted By", moduleTab ? "w-[14%]" : "w-[17%]"],
+    ["Recommended", moduleTab ? "w-[11%]" : "w-[13%]"],
+    ["Status", moduleTab ? "w-[13%]" : "w-[16%]"],
+    ["Reviewed On", moduleTab ? "w-[11%]" : "w-[14%]"],
+    ["Reviewed By", moduleTab ? "w-[13%]" : "w-[17%]"],
+    ["Actions", "w-[9%]"],
   ]
+
+  /** The current user's own Draft (Clinical Director: Edit / Delete). */
+  const ownDraft = (r: ReadmissionRequest) =>
+    canEdit && r.status === "Draft" && r.createdBy === CURRENT_USER_NAME
+  /** Director of Admissions: Review & Decide. */
+  const reviewable = (r: ReadmissionRequest) =>
+    canDecide && DECIDABLE_STATUSES.includes(r.status)
+
+  const confirmDelete = () => {
+    if (!deleteTarget) return
+    const result = deleteReadmissionDraft(deleteTarget.id)
+    setDeleteTarget(null)
+    if (!result.ok) {
+      toast.error(result.error)
+      return
+    }
+    toast.success("Draft deleted")
+  }
 
   return (
     <>
@@ -266,7 +339,7 @@ export function ReadmissionRequestsTable({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ALL}>All Statuses</SelectItem>
-                  {READMISSION_STATUSES.map((s) => (
+                  {statusOptions.map((s) => (
                     <SelectItem key={s} value={s}>
                       {s}
                     </SelectItem>
@@ -292,7 +365,7 @@ export function ReadmissionRequestsTable({
               </Select>
             </>
           )}
-          {canEdit && (
+          {canCreate && (
             <Button onClick={() => setTarget({ request: null })}>
               <Plus aria-hidden="true" />
               New Request
@@ -389,12 +462,14 @@ export function ReadmissionRequestsTable({
                     ["Recommended", r.recommended || EMPTY],
                   ]}
                   moreFields={[
-                    ["Decided On", r.decidedOn || EMPTY],
-                    ["Decided By", r.decidedBy || EMPTY],
+                    ["Reviewed On", r.decidedOn || EMPTY],
+                    ["Reviewed By", r.decidedBy || EMPTY],
                   ]}
                   menuLabel={`readmission request for ${name || "youth"}`}
-                  menu={
-                    moduleTab
+                  // The desktop Actions column (Edit / Delete on the
+                  // current user's own Draft, Review & Decide) in the ⋯ menu.
+                  menu={[
+                    ...(moduleTab
                       ? [
                           {
                             label: "Open request",
@@ -402,8 +477,31 @@ export function ReadmissionRequestsTable({
                             onSelect: () => setTarget({ request: r }),
                           },
                         ]
-                      : undefined
-                  }
+                      : []),
+                    ...(ownDraft(r)
+                      ? [
+                          {
+                            label: "Edit",
+                            icon: <Pencil aria-hidden="true" />,
+                            onSelect: () => setTarget({ request: r }),
+                          },
+                          {
+                            label: "Delete",
+                            icon: <Trash2 aria-hidden="true" />,
+                            destructive: true,
+                            onSelect: () => setDeleteTarget(r),
+                          },
+                        ]
+                      : reviewable(r)
+                        ? [
+                            {
+                              label: "Review & Decide",
+                              icon: <ClipboardCheck aria-hidden="true" />,
+                              onSelect: () => setTarget({ request: r }),
+                            },
+                          ]
+                        : []),
+                  ]}
                 />
               ))}
             </MobileCardList>
@@ -491,6 +589,52 @@ export function ReadmissionRequestsTable({
                     <TableCell wrap className={dsCell} style={dsMeta}>
                       {r.decidedBy || EMPTY}
                     </TableCell>
+                    <TableCell className={dsCell}>
+                      {ownDraft(r) ? (
+                        <div className="flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label={`Edit draft for ${name || "youth"}`}
+                            title="Edit"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setTarget({ request: r })
+                            }}
+                          >
+                            <Pencil aria-hidden />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost-destructive"
+                            size="icon-xs"
+                            aria-label={`Delete draft for ${name || "youth"}`}
+                            title="Delete"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setDeleteTarget(r)
+                            }}
+                          >
+                            <Trash2 aria-hidden />
+                          </Button>
+                        </div>
+                      ) : reviewable(r) ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={`Review & Decide: ${name || "youth"}`}
+                          title="Review & Decide"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setTarget({ request: r })
+                          }}
+                        >
+                          <ClipboardCheck aria-hidden />
+                        </Button>
+                      ) : null}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -537,15 +681,35 @@ export function ReadmissionRequestsTable({
           fixedYouthId={youthId}
           youthOptions={moduleTab ? communityCareMemberOptions() : undefined}
           canEdit={canEdit}
-          canDecide={canDecideReadmissions(role)}
+          canDecide={canDecide}
           onClose={closeDialog}
         />
       )}
+
+      <AlertDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this draft?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {`The draft request for ${deleteTarget ? youthName(deleteTarget.youthId) || "this youth" : "this youth"} will be deleted. This can't be undone.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={confirmDelete}>
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   )
 }
 
-/** Member profile → General → Readmissions: the "Viewing as" switch, then
+/** Member profile → Readmissions tab: the "Viewing as" switch, then
  *  this member's requests. */
 export function ProfileReadmissions({ youthId }: { youthId: string }) {
   const [role, setRole] = useState<ReadmissionRole>(DEFAULT_READMISSION_ROLE)

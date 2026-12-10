@@ -33,6 +33,7 @@ import {
 } from "../ui/table";
 import { Badge } from "../ui/badge";
 import { Card, CardContent } from "../ui/card";
+import { ReadmissionChip } from "../admissions/ReadmitFlag";
 import {
   Dialog,
   DialogContent,
@@ -1077,6 +1078,10 @@ export default function Constituents() {
                           >
                             {constituent.name}
                           </button>
+                          {/* BA feedback 12/07: Readmission Requested / Readmit. */}
+                          <span className="ml-2 inline-flex align-middle">
+                            <ReadmissionChip youthId={constituent.id} />
+                          </span>
                         </TableCell>
                         <TableCell
                           style={{

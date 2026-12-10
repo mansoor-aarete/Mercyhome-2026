@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   PROJECTION_CODES,
   RESIDENTIAL_HOMES,
@@ -13,6 +14,8 @@ import {
   formatOccupancy,
   getActiveWaitlist,
   getProjectionMonths,
+  matchesAdmissionsCategoryFilter,
+  withClosureCategory,
   getProjectionsPermissions,
   getTransitioningResidents,
   overrideKey,
@@ -20,6 +23,16 @@ import {
   sortWaitlist,
   type WaitlistCriteria,
 } from "./projectionsWaitlist";
+import {
+  __resetAdmissionsCategoriesForTest,
+  changeAdmissionsCategory,
+} from "../data/admissionsCategoryStore";
+import {
+  finalizeCaseClosure,
+  getCaseClosureData,
+  reopenCaseClosure,
+  startCaseClosure,
+} from "../data/caseClosureStore";
 import {
   getCandidateFullProfile,
   getResidentFullProfile,
@@ -514,6 +527,91 @@ describe("closure leaves the active waitlist immediately", () => {
   });
 });
 
+describe("Closed cases (BA feedback 12/07)", () => {
+  beforeEach(() => __resetAdmissionsCategoriesForTest());
+
+  const closedIds = () =>
+    new Set(Object.keys(getCaseClosureData().closures));
+  const admissionsList = (filter: string, ids: string[], status = "Program Waitlist") =>
+    ids.filter((id) =>
+      matchesAdmissionsCategoryFilter(
+        filter,
+        status,
+        getCaseClosureData().closures[id],
+      ),
+    );
+  const closeInAdmissions = (id: string) =>
+    changeAdmissionsCategory({
+      admissionId: id,
+      admissionName: `Cand ${id}`,
+      baselineCategory: "Program Waitlist",
+      expectedCurrentCategory: "Program Waitlist",
+      newCategory: "Closed",
+      comment: "Family declined.",
+      now: TODAY,
+    });
+
+  it("a Closed / in-closure case stays in the Admissions list under All Categories", () => {
+    expect(closeInAdmissions("A").ok).toBe(true);
+    expect(getCaseClosureData().closures.A.state).toBe("closing");
+    expect(admissionsList("all", ["A", "B"], "Closed")).toEqual(["A", "B"]);
+    expect(admissionsList("Closing List", ["A", "B"])).toEqual(["A"]);
+    expect(admissionsList("Closed", ["A", "B"])).toEqual([]);
+    expect(admissionsList("Program Waitlist", ["A", "B"])).toEqual(["B"]);
+    finalizeCaseClosure("A", "Staff", TODAY);
+    expect(admissionsList("all", ["A", "B"], "Closed")).toEqual(["A", "B"]);
+    expect(admissionsList("Closed", ["A", "B"])).toEqual(["A"]);
+    expect(admissionsList("Closing List", ["A", "B"])).toEqual([]);
+  });
+
+  it("P&W leaves the closed case off the active waitlist", () => {
+    closeInAdmissions("A");
+    expect(
+      getActiveWaitlist([cand("A"), cand("B")], [], closedIds()).map((c) => c.id),
+    ).toEqual(["B"]);
+  });
+
+  it("reopening from P&W (closed in Admissions) returns the case to the waitlist", () => {
+    closeInAdmissions("A");
+    // The saved waitlist candidate still holds its pre-closure category.
+    const view = withClosureCategory(cand("A"), closedIds());
+    expect(view.category).toBe("Closed");
+    expect(withClosureCategory(cand("B"), closedIds()).category).toBe("Program Waitlist");
+    // Leaving Closed from that view runs the shared reopen.
+    expect(view.category === "Closed" && reopenCaseClosure("A")).toBe(true);
+    expect(getCaseClosureData().closures.A).toBeUndefined();
+    expect(
+      getActiveWaitlist([cand("A")], [], closedIds()).map((c) => c.id),
+    ).toEqual(["A"]);
+  });
+
+  it("reopening from Admissions (closed in P&W) returns the case to the waitlist", () => {
+    startCaseClosure("A", "Cand A", TODAY);
+    // The Admissions category was never set to Closed.
+    const r = changeAdmissionsCategory({
+      admissionId: "A",
+      admissionName: "Cand A",
+      baselineCategory: "Program Waitlist",
+      expectedCurrentCategory: "Program Waitlist",
+      newCategory: "Referral",
+      comment: "Family re-engaged.",
+      now: TODAY,
+    });
+    expect(r.ok).toBe(true);
+    expect(getCaseClosureData().closures.A).toBeUndefined();
+    expect(
+      getActiveWaitlist([cand("A")], [], closedIds()).map((c) => c.id),
+    ).toEqual(["A"]);
+  });
+
+  it("a finalized closure is never reopened (existing rule)", () => {
+    closeInAdmissions("A");
+    finalizeCaseClosure("A", "Staff", TODAY);
+    expect(reopenCaseClosure("A")).toBe(true);
+    expect(getCaseClosureData().closures.A.state).toBe("finalized");
+    expect(getActiveWaitlist([cand("A")], [], closedIds())).toEqual([]);
+  });
+});
 describe("Transitioning youth (AC31)", () => {
   it("lists current Transitioning residents by move-in date, empty last, then name", () => {
     const plan = (anticipatedMoveInDate?: string) => ({

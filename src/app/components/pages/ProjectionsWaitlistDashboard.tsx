@@ -67,6 +67,7 @@ import {
   buildBedProjections,
   filterWaitlist,
   getActiveWaitlist,
+  withClosureCategory,
   getProjectionMonths,
   getEnrolledLeadIds,
   getProjectionsPermissions,
@@ -336,9 +337,13 @@ export function ProjectionsWaitlistDashboard() {
     [],
   );
 
-  const openCandidate = openId
-    ? (candidates.find((c) => c.id === openId) ?? null)
-    : null;
+  // BA feedback 12/07: the quick edit sees a case in closure as "Closed",
+  // wherever it was closed, so leaving Closed here reopens the closure.
+  const candidateById = (id: string | null) => {
+    const c = id ? candidates.find((x) => x.id === id) : undefined;
+    return c ? withClosureCategory(c, closedCaseIds) : null;
+  };
+  const openCandidate = candidateById(openId);
 
   // ── Anticipated youth ranking (per Program) ──────────────────────────
   const updateRanks = (
@@ -463,7 +468,7 @@ export function ProjectionsWaitlistDashboard() {
     edited: WaitlistCandidate,
     comment?: string,
   ) => {
-    const prev = candidates.find((c) => c.id === edited.id);
+    const prev = candidateById(edited.id);
     if (!prev) return;
     const saved = saveCandidate(prev, edited, comment);
     if (!saved) return;
@@ -473,7 +478,7 @@ export function ProjectionsWaitlistDashboard() {
   const handleCandidateCancelMove = (
     comment: string,
   ): boolean => {
-    const prev = candidates.find((c) => c.id === openId);
+    const prev = candidateById(openId);
     if (!prev) return false;
     const saved = saveCandidate(
       prev,

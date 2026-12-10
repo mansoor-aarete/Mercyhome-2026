@@ -26,9 +26,6 @@ type Group = {
 };
 
 type NavArgs = {
-  /** General > Readmissions (US 20445): Community Care Members and any
-   *  youth with at least one Re-Admittance Request. */
-  showReadmissions?: boolean;
   /** Treatment > Referrals (Constituents page only). */
   showReferrals?: boolean;
   activeTab: string;
@@ -64,7 +61,6 @@ function memberNavGroups({
   setActiveClinicalSection,
   hasPass,
   showReferrals = false,
-  showReadmissions = false,
   onNavigate,
 }: NavArgs): Group[] {
   const tab = (id: string) => activeTab === id;
@@ -116,8 +112,7 @@ function memberNavGroups({
       active:
         tab("overview") ||
         tab("programEnrollment") ||
-        tab("campusRestrictions") ||
-        tab("readmissions"),
+        tab("campusRestrictions"),
       items: [
         {
           key: "details",
@@ -149,16 +144,6 @@ function memberNavGroups({
                 onSelect: go("overview", () =>
                   setActiveOverviewSection("pass"),
                 ),
-              },
-            ]
-          : []),
-        ...(showReadmissions
-          ? [
-              {
-                key: "readmissions",
-                label: "Readmissions",
-                selected: tab("readmissions"),
-                onSelect: go("readmissions"),
               },
             ]
           : []),

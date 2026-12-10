@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { CommunityCareObservationsFeed } from "../pages/CommunityCareObservationsFeed";
 import { getProfileObservations } from "../../data/profileObservations";
 import { CommunityCareFinancialSupport } from "../pages/CommunityCareFinancialSupport";
@@ -18,7 +18,7 @@ import { changeCategoryWithReadmit } from "../../lib/readmissions";
 import {
   AttemptSelect,
   ClinicalAttemptStart,
-  ReadmitChip,
+  ReadmissionChip,
   ReadmitStrip,
   useReadmitAttempt,
   type AttemptView,
@@ -749,8 +749,8 @@ export function LeadDetailView({
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const phoneLayout = useMemberProfileNav && !contentOnly;
   const phone = (cls: string) => (phoneLayout ? ` ${cls}` : "");
-  // US 20445: General > Readmissions — Community Care Members, and any youth
-  // with at least one Re-Admittance Request.
+  // US 20445: Readmissions tab (last Overview tab) — Community Care Members,
+  // and any youth with at least one Re-Admittance Request.
   const readmissionRead = useReadmissionRequests();
   const readmissionOwner = profileConstituent ?? memberConstituent;
   const showReadmissions =
@@ -1197,19 +1197,32 @@ Contact Information:
   // Navigation States
   const openSummaryLink =
     !!initialTransitionSummaryId && !!transitionSummaryYouth;
-  const [activeTab, setActiveTab] = useState(
-    openSummaryLink ? (useMemberProfileNav ? "transitionSummary" : "treatmentPlanning") : (initialTab ?? "overview"),
+  // Readmissions moved from the left nav to the last Overview tab: an old
+  // "readmissions" tab id (deep link or callback) lands on Overview with the
+  // Readmissions tab selected.
+  const requestedTab = openSummaryLink
+    ? (useMemberProfileNav ? "transitionSummary" : "treatmentPlanning")
+    : (initialTab ?? "overview");
+  const legacyReadmissionsTab = requestedTab === "readmissions";
+  const [activeTab, setActiveTabRaw] = useState(
+    legacyReadmissionsTab ? "overview" : requestedTab,
   );
   const [activeOverviewSection, setActiveOverviewSection] =
-    useState<string>(initialOverviewSection);
+    useState<string>(legacyReadmissionsTab ? "readmissions" : initialOverviewSection);
+  const setActiveTab = useCallback((tab: string) => {
+    if (tab === "readmissions") {
+      setActiveTabRaw("overview");
+      setActiveOverviewSection("readmissions");
+    } else {
+      setActiveTabRaw(tab);
+    }
+  }, []);
   // Re-apply the requested section when the URL or the constituent changes
   // while this instance is reused; manual sub-tab switches don't touch these
   // deps, so they are never overridden.
   useEffect(() => {
-    setActiveTab(
-      openSummaryLink ? (useMemberProfileNav ? "transitionSummary" : "treatmentPlanning") : (initialTab ?? "overview"),
-    );
-    setActiveOverviewSection(initialOverviewSection);
+    setActiveTabRaw(legacyReadmissionsTab ? "overview" : requestedTab);
+    setActiveOverviewSection(legacyReadmissionsTab ? "readmissions" : initialOverviewSection);
   }, [initialOverviewSection, lead.id, openSummaryLink, initialTab]);
   // General accordion expansion is independent of the selected sub-section,
   // but re-opens whenever a sub-section is requested (deep link, record
@@ -11251,7 +11264,6 @@ Contact Information:
     activeClinicalSection,
     setActiveClinicalSection,
     hasPass: constituentPassId !== undefined,
-    showReadmissions,
   };
   const memberNavLabel = isCommunityCareMemberNav
     ? "Community Care Member sections"
@@ -11318,8 +11330,17 @@ Contact Information:
                 <h1 className={`text-[20px] font-bold text-[#080707]${phone("max-md:break-words")}`}>
                   {lead.name}
                 </h1>
-                {isAdmissionsModule && (
-                  <ReadmitChip leadId={String(lead.id)} />
+                {/* Readmission chip: "Readmission Requested" while the
+                    youth's role is active, else the Readmit flag. */}
+                {isAdmissionsModule ? (
+                  <ReadmissionChip
+                    youthId={(lead as { youthConstituentId?: number }).youthConstituentId}
+                    leadId={String(lead.id)}
+                  />
+                ) : (
+                  /^\d+$/.test(String(lead.id)) && (
+                    <ReadmissionChip youthId={String(lead.id)} />
+                  )
                 )}
                 <YouthAlertIcons />
                 {/* Community care 001: Suicide Attempt History flag, on
@@ -12623,6 +12644,7 @@ Contact Information:
                           "contact-log",
                           "documents",
                           ...(showMemberExtras ? ["observations"] : []),
+                          ...(showReadmissions ? ["readmissions"] : []),
                         ].includes(activeOverviewSection)
                           ? activeOverviewSection
                           : ""
@@ -12641,6 +12663,8 @@ Contact Information:
                           ["contact-log", "Contact Log"],
                           ["documents", "Documents"],
                           ...(showMemberExtras ? [["observations", "Observations"]] : []),
+                          // US 20445 / BA feedback 12/07: last tab.
+                          ...(showReadmissions ? [["readmissions", "Readmissions"]] : []),
                         ].map(([value, label]) => (
                           <MemberTabsTrigger
                             key={value}
@@ -12681,6 +12705,16 @@ Contact Information:
                         currentUser={getDemoUserName()}
                         pageMemberName={lead.name ?? ""}
                         hideScopeTabs
+                      />
+                    )}
+                  {/* Readmissions (US 20445): last horizontal tab. */}
+                  {useMemberProfileNav &&
+                    showReadmissions &&
+                    readmissionOwner &&
+                    activeOverviewSection === "readmissions" && (
+                      <ProfileReadmissions
+                        key={String(readmissionOwner.id)}
+                        youthId={String(readmissionOwner.id)}
                       />
                     )}
                   {isCommunityCareMemberNav && memberConstituent && (
@@ -13022,13 +13056,6 @@ Contact Information:
                 SUMMARY — Community Care Member + Youth profile menu */}
             {useMemberProfileNav && activeTab === "programEnrollment" && (
               <ProfileProgramEnrollment key={String(lead.id)} ownerId={String(lead.id)} />
-            )}
-            {/* GENERAL > READMISSIONS (US 20445) */}
-            {showReadmissions && activeTab === "readmissions" && readmissionOwner && (
-              <ProfileReadmissions
-                key={String(readmissionOwner.id)}
-                youthId={String(readmissionOwner.id)}
-              />
             )}
             {useMemberProfileNav && activeTab === "admissionsAttempt" && (
               <ProfileAdmissionsAttempts key={String(lead.id)} ownerId={String(lead.id)} />

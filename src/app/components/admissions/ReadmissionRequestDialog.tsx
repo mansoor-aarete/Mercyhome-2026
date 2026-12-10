@@ -4,8 +4,16 @@
 // guard + Discard confirmation, footer buttons. Sections use the dialog
 // section heading of WaitlistCandidateDialog. The same dialog shows a
 // submitted request (or someone else's / a read-only viewer's) read-only.
+//
+// BA feedback 12/07: Connection Level in Community Care follows the paper
+// form (three checkboxes, "None" exclusive) with snapshots of the youth's
+// active relationships and recent connections — the same rows as the
+// profile's Relationships / Connections tabs (shared selectors in
+// OrganizationConstituentDetailPage), added to with the profile's own
+// Create Relationship / Connection dialogs. Rows added here are saved on the
+// request only. Notification is a multi-select.
 
-import { useId, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { Plus, Trash2 } from "@/app/lib/lucide-icons"
 import { toast } from "sonner@2.0.3"
 import {
@@ -15,6 +23,8 @@ import {
   saveReadmissionDraft,
   validateDecision,
   validateReadmission,
+  type ConnectionLevel,
+  type ConnectionSnapshot,
   type DecisionFieldErrors,
   type DecisionInput,
   type PreviousStay,
@@ -22,14 +32,12 @@ import {
   type ReadmissionInput,
   type ReadmissionRequest,
   type ReadmissionStatus,
+  type RelationshipSnapshot,
 } from "../../data/readmissionRequestStore"
+import { getFriendsFirstSessions } from "../../data/friendsFirstSessionStore"
+import { CONSTITUENTS, hasRole } from "../../data/mockConstituents"
 import { CURRENT_USER_NAME } from "../../data/mockProgramsData"
 import { STAFF_DIRECTORY } from "../../lib/admissionShadowReportTask"
-import {
-  activeRelationshipsFor,
-  recentFinalizedConnectionFor,
-} from "../../lib/communityCareEngagement"
-import { formatMdy } from "../../lib/dateFormat"
 import {
   decideReadmissionRequest,
   previousStaysForYouth,
@@ -37,6 +45,17 @@ import {
   submitReadmissionRequest,
   youthName,
 } from "../../lib/readmissions"
+import {
+  connectionSubject,
+  isActiveRelationship,
+  isRecentConnection,
+  orgConnectionRowsFor,
+  orgRelationshipRowsFor,
+  RelationshipFormDialog,
+  type OrgConnRecord,
+} from "../pages/OrganizationConstituentDetailPage"
+import { ConnectionFormDialog } from "./ConnectionFormDialog"
+import { MultiSelect } from "../ui/multi-select"
 import { useUnsavedChangesGuard } from "../../lib/useUnsavedChangesGuard"
 import { Alert, AlertDescription } from "../ui/alert"
 import {
@@ -76,6 +95,8 @@ import {
   TableRow,
 } from "../ui/table"
 import { Textarea } from "../ui/textarea"
+import { useIsMobile } from "../ui/use-mobile"
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList"
 
 export const READMISSION_FORM_TITLE =
   "Former Resident Re-Admittance Request (YC-FORM-100.50)"
@@ -86,11 +107,18 @@ export const READMISSION_STATUS_VARIANT: Record<
   "neutral" | "warning" | "info" | "success" | "error" | "dark"
 > = {
   Draft: "neutral",
+  Recommended: "info",
   "Not Recommended": "warning",
-  Submitted: "info",
   Approved: "success",
   Denied: "error",
   Closed: "dark",
+}
+
+// Data Table cell spec from the Mercy Home design system (as Transitioning),
+// shared with the Readmissions grid.
+export const dsCell = "px-4 py-2.5 text-[13px]"
+export const dsMeta: React.CSSProperties = {
+  color: "var(--slds-g-color-text-weak)",
 }
 
 const EMPTY = "—"
@@ -108,17 +136,169 @@ function Help({ id, children }: { id?: string; children: React.ReactNode }) {
 
 function Section({
   title,
+  action,
   children,
 }: {
   title: string
+  /** Optional control on the title row, at the right (e.g. "+ Add Stay"). */
+  action?: React.ReactNode
   children: React.ReactNode
 }) {
   return (
     <section className="space-y-3">
-      <h3 className="slds-text-4 font-semibold">{title}</h3>
+      {action ? (
+        <div className="flex items-center justify-between gap-2 max-md:flex-wrap">
+          <h3 className="slds-text-4 font-semibold">{title}</h3>
+          {action}
+        </div>
+      ) : (
+        <h3 className="slds-text-4 font-semibold">{title}</h3>
+      )}
       {children}
     </section>
   )
+}
+
+/** A sub-heading inside a section, with an optional control at the right. */
+function SubHeading({
+  title,
+  action,
+}: {
+  title: string
+  action?: React.ReactNode
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2 max-md:flex-wrap">
+      <h4 className="slds-text-3 font-semibold">{title}</h4>
+      {action}
+    </div>
+  )
+}
+
+/** Bordered card around a table, as the Readmissions grid. */
+function TableCard({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="overflow-hidden border border-[var(--slds-g-color-border-base-1)] rounded-[var(--slds-c-card-radius-border)]">
+      {children}
+    </div>
+  )
+}
+
+/** One full-width row with the weak-text empty message. */
+function EmptyRow({ colSpan, children }: { colSpan: number; children: React.ReactNode }) {
+  return (
+    <TableRow hoverable={false}>
+      <TableCell colSpan={colSpan} className={dsCell} style={dsMeta}>
+        {children}
+      </TableCell>
+    </TableRow>
+  )
+}
+
+// ─── Connection Level (paper form YC-FORM-100.50) ───────────────────────────
+
+const CONNECTION_LEVEL_LABEL: Record<ConnectionLevel, string> = {
+  staff:
+    "Working with a Care Manager, Therapist, Vocation Coach, or other CC staff",
+  events: "Attending Drop-ins or Events",
+  none: "None – reached out for readmission",
+}
+const CONNECTION_HELP =
+  "Select all that apply. These are the youth's relationships and connections with Community Care."
+const ENGAGEMENT_LABEL =
+  "Please explain, including length of time engaged with Community Care"
+
+const relationshipSnapshot = (r: {
+  relatedConstituent: string
+  relationship: string
+  startDate: string
+}): RelationshipSnapshot => ({
+  name: r.relatedConstituent,
+  relationship: r.relationship,
+  startDate: r.startDate,
+})
+
+const connectionSnapshot = (c: OrgConnRecord): ConnectionSnapshot => ({
+  type: c.type ?? "",
+  subject: connectionSubject(c),
+  date: c.startDate ?? "",
+  status: c.status ?? "",
+})
+
+/**
+ * Connection Level prefill for a youth: the active rows of their
+ * Relationships tab, the last-180-day rows of their Connections tab, and
+ * the matching checkboxes ("None" when there are neither).
+ */
+function connectionPrefill(
+  youthId: string,
+): Pick<ReadmissionInput, "connectionLevels" | "relationships" | "connections"> {
+  const c = CONSTITUENTS.find((x) => String(x.id) === youthId)
+  if (!c) return { connectionLevels: [], relationships: [], connections: [] }
+  const relationships = orgRelationshipRowsFor(c)
+    .filter((r) => isActiveRelationship(r))
+    .map(relationshipSnapshot)
+  const connections = orgConnectionRowsFor(c, getFriendsFirstSessions())
+    .filter((x) => isRecentConnection(x))
+    .map(connectionSnapshot)
+  const connectionLevels: ConnectionLevel[] = [
+    ...(relationships.length > 0 ? (["staff"] as const) : []),
+    ...(connections.length > 0 ? (["events"] as const) : []),
+  ]
+  return {
+    connectionLevels: connectionLevels.length > 0 ? connectionLevels : ["none"],
+    relationships,
+    connections,
+  }
+}
+
+/** One connection level: the Checkbox + Label pattern of this form. */
+function LevelCheckbox({
+  id,
+  label,
+  checked,
+  disabled,
+  invalid,
+  describedBy,
+  onChange,
+}: {
+  id: string
+  label: string
+  checked: boolean
+  disabled: boolean
+  invalid: boolean
+  describedBy: string
+  onChange: (checked: boolean) => void
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <Checkbox
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        aria-invalid={invalid}
+        aria-describedby={describedBy}
+        onCheckedChange={(v) => onChange(v === true)}
+      />
+      <Label
+        htmlFor={id}
+        className="slds-text-4 font-normal cursor-pointer text-[var(--slds-g-color-text-default)]"
+      >
+        {label}
+      </Label>
+    </div>
+  )
+}
+
+/** Checking "None" unchecks the others; checking another unchecks "None". */
+function toggleLevel(
+  levels: readonly ConnectionLevel[],
+  level: ConnectionLevel,
+  checked: boolean,
+): ConnectionLevel[] {
+  if (!checked) return levels.filter((l) => l !== level)
+  if (level === "none") return ["none"]
+  return [...levels.filter((l) => l !== "none" && l !== level), level]
 }
 
 /** A read-only value under its label. */
@@ -139,12 +319,19 @@ function ReadValue({ label, value }: { label: string; value: React.ReactNode }) 
 const FIELD_ORDER = [
   "youthId",
   "previousStays",
+  "connectionLevels",
   "recommended",
   "notRecommendedReason",
   "summary",
   "goals",
-  "notifyStaffId",
+  "notifyStaffIds",
 ] as const
+
+/** "A", "A and B", "A, B and C". */
+const namesList = (names: readonly string[]) =>
+  names.length <= 1
+    ? (names[0] ?? "")
+    : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
 
 const SUMMARY_HELP =
   "Include the reasons the youth/guardian is asking for readmission, feedback from previous staff, medical/psychiatric concerns, education/vocation and anything else relevant."
@@ -175,6 +362,8 @@ export function ReadmissionRequestDialog({
   onClose,
 }: ReadmissionRequestDialogProps) {
   const base = useId()
+  // Phones (< md): the form's tables as Card rows. Desktop is unchanged.
+  const isMobile = useIsMobile()
   // ─── Decision (US 20446) ───
   const decidable =
     canDecide && !!request && DECIDABLE_STATUSES.includes(request.status)
@@ -231,6 +420,7 @@ export function ReadmissionRequestDialog({
     return {
       ...emptyReadmissionInput(youthId),
       previousStays: youthId ? previousStaysForYouth(youthId) : [],
+      ...(youthId ? connectionPrefill(youthId) : {}),
     }
   })
   const [draft, setDraft] = useState<ReadmissionInput>(initial)
@@ -238,6 +428,10 @@ export function ReadmissionRequestDialog({
   const [saving, setSaving] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [confirmSubmit, setConfirmSubmit] = useState(false)
+  // The profile's own Create Relationship / Connection dialogs.
+  const [relationshipOpen, setRelationshipOpen] = useState(false)
+  const [connectionOpen, setConnectionOpen] = useState(false)
+  const participantIdRef = useRef(100)
   const dirty =
     (editable && JSON.stringify(draft) !== JSON.stringify(initial)) ||
     decisionDirty
@@ -246,13 +440,13 @@ export function ReadmissionRequestDialog({
   const ids = {
     youthId: `${base}-youth`,
     previousStays: `${base}-stays`,
+    connectionLevels: `${base}-connection`,
     recommended: `${base}-recommended`,
     notRecommendedReason: `${base}-reason`,
-    noConnection: `${base}-no-connection`,
     engagementComment: `${base}-engagement`,
     summary: `${base}-summary`,
     goals: `${base}-goals`,
-    notifyStaffId: `${base}-notify`,
+    notifyStaffIds: `${base}-notify`,
   }
 
   const set = <K extends keyof ReadmissionInput>(
@@ -263,18 +457,52 @@ export function ReadmissionRequestDialog({
     setErrors((current) => ({ ...current, [key]: undefined, _form: undefined }))
   }
 
-  // Previous stays belong to the youth: picking another youth reloads them.
+  // Previous stays and the connection level belong to the youth: picking
+  // another youth reloads them.
   const changeYouth = (youthId: string) => {
     if (youthId === draft.youthId) return
     setDraft((current) => ({
       ...current,
       youthId,
       previousStays: previousStaysForYouth(youthId),
+      ...connectionPrefill(youthId),
     }))
     setErrors((current) => ({
       ...current,
       youthId: undefined,
       previousStays: undefined,
+      connectionLevels: undefined,
+      _form: undefined,
+    }))
+  }
+
+  const setLevel = (level: ConnectionLevel, checked: boolean) =>
+    set("connectionLevels", toggleLevel(draft.connectionLevels, level, checked))
+
+  // A relationship / connection created here joins the request's snapshot
+  // and ticks its checkbox (unticking "None").
+  const addRelationship = (r: RelationshipSnapshot) => {
+    setDraft((current) => ({
+      ...current,
+      relationships: [...current.relationships, r],
+      connectionLevels: toggleLevel(current.connectionLevels, "staff", true),
+    }))
+    setErrors((current) => ({
+      ...current,
+      connectionLevels: undefined,
+      _form: undefined,
+    }))
+  }
+  const addConnections = (added: ConnectionSnapshot[]) => {
+    if (added.length === 0) return
+    setDraft((current) => ({
+      ...current,
+      connections: [...current.connections, ...added],
+      connectionLevels: toggleLevel(current.connectionLevels, "events", true),
+    }))
+    setErrors((current) => ({
+      ...current,
+      connectionLevels: undefined,
       _form: undefined,
     }))
   }
@@ -292,6 +520,8 @@ export function ReadmissionRequestDialog({
       const target =
         first === "recommended"
           ? document.getElementById(`${ids.recommended}-yes`)
+          : first === "connectionLevels"
+            ? document.getElementById(`${ids.connectionLevels}-staff`)
           : first === "previousStays"
             ? (document.querySelector<HTMLElement>(
                 `#${CSS.escape(ids.previousStays)} input, #${CSS.escape(ids.previousStays)}-add`,
@@ -351,9 +581,10 @@ export function ReadmissionRequestDialog({
       return
     }
     const name = youthName(result.request.youthId)
+    const notified = result.request.notifyStaffNames
     toast.success(
-      result.request.status === "Submitted"
-        ? `Readmission request submitted for ${name}. ${result.request.notifyStaffName} has a task to review it.`
+      result.request.status === "Recommended"
+        ? `Readmission request for ${name} saved as Recommended. ${namesList(notified)} ${notified.length > 1 ? "each have" : "has"} a task to review it.`
         : `Readmission request for ${name} saved as Not Recommended.`,
     )
     onClose()
@@ -407,16 +638,18 @@ export function ReadmissionRequestDialog({
   }
 
   const youthId = draft.youthId
-  const memberId = Number(youthId)
-  const relationships = youthId ? activeRelationshipsFor(memberId) : []
-  const recentConnection = youthId ? recentFinalizedConnectionFor(memberId) : null
+  const youth = youthId
+    ? CONSTITUENTS.find((c) => String(c.id) === youthId)
+    : undefined
   const status = request?.status ?? "Draft"
   const showSystemFields = !!request && request.status !== "Draft"
-  const staffOptions = STAFF_DIRECTORY.map((s) => ({
-    value: s.id,
-    label: s.name,
-  }))
+  const staffIds = STAFF_DIRECTORY.map((s) => s.id)
+  const staffName = (id: string) =>
+    STAFF_DIRECTORY.find((s) => s.id === id)?.name ?? id
   const recommendedNo = draft.recommended === "No"
+  const levels = draft.connectionLevels
+  const canAddRows = editable && !!youth && !saving
+  const levelErrorIds = `${ids.connectionLevels}-help ${ids.connectionLevels}-err`
 
   return (
     <>
@@ -490,18 +723,117 @@ export function ReadmissionRequestDialog({
               </Section>
 
               {/* b) Previous stays */}
-              <Section title="Previous Stays at Mercy Home">
+              <Section
+                title="Previous Stays at Mercy Home"
+                action={
+                  editable && (
+                    <Button
+                      id={`${ids.previousStays}-add`}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={saving}
+                      onClick={() =>
+                        set("previousStays", [
+                          ...draft.previousStays,
+                          { program: "", moveInDate: "", transitionDate: "" },
+                        ])
+                      }
+                    >
+                      <Plus aria-hidden />
+                      Add Stay
+                    </Button>
+                  )
+                }
+              >
                 <div id={ids.previousStays}>
                   {editable && (
                     <FieldLabel required>Previous Stays</FieldLabel>
                   )}
-                  {draft.previousStays.length === 0 ? (
-                    <p className="slds-text-4 text-[var(--slds-g-color-text-weak)]">
-                      {youthId
-                        ? "No previous stays found in Program Enrollments."
-                        : "Select a youth to load their previous stays."}
-                    </p>
-                  ) : (
+                  <TableCard>
+                    {isMobile ? (
+                      draft.previousStays.length === 0 ? (
+                        <p className={dsCell} style={dsMeta}>
+                          {youthId
+                            ? "No previous stays found in Program Enrollments."
+                            : "Select a youth to load their previous stays."}
+                        </p>
+                      ) : (
+                        <MobileCardList label="Previous Stays">
+                          {draft.previousStays.map((stay, index) =>
+                            editable ? (
+                              <MobileRecordCard
+                                key={index}
+                                title={`Previous stay, row ${index + 1}`}
+                                fields={[
+                                  [
+                                    "Previous Program",
+                                    <Input
+                                      aria-label={`Previous program, row ${index + 1}`}
+                                      value={stay.program}
+                                      disabled={saving}
+                                      onChange={(e) =>
+                                        setStay(index, { program: e.target.value })
+                                      }
+                                    />,
+                                  ],
+                                  [
+                                    "Move-In Date",
+                                    <DateInput
+                                      id={`${ids.previousStays}-in-${index}`}
+                                      value={stay.moveInDate}
+                                      disabled={saving}
+                                      onChange={(v) =>
+                                        setStay(index, { moveInDate: v })
+                                      }
+                                    />,
+                                  ],
+                                  [
+                                    "Transition Date",
+                                    <DateInput
+                                      id={`${ids.previousStays}-out-${index}`}
+                                      value={stay.transitionDate}
+                                      disabled={saving}
+                                      onChange={(v) =>
+                                        setStay(index, { transitionDate: v })
+                                      }
+                                    />,
+                                  ],
+                                ]}
+                                menuLabel={`previous stay, row ${index + 1}`}
+                                menu={
+                                  saving
+                                    ? []
+                                    : [
+                                        {
+                                          label: "Remove",
+                                          icon: <Trash2 aria-hidden />,
+                                          destructive: true,
+                                          onSelect: () =>
+                                            set(
+                                              "previousStays",
+                                              draft.previousStays.filter(
+                                                (_, i) => i !== index,
+                                              ),
+                                            ),
+                                        },
+                                      ]
+                                }
+                              />
+                            ) : (
+                              <MobileRecordCard
+                                key={index}
+                                title={stay.program || EMPTY}
+                                fields={[
+                                  ["Move-In Date", stay.moveInDate || EMPTY],
+                                  ["Transition Date", stay.transitionDate || EMPTY],
+                                ]}
+                              />
+                            ),
+                          )}
+                        </MobileCardList>
+                      )
+                    ) : (
                     <Table>
                       <TableHeader>
                         <TableRow hoverable={false}>
@@ -516,6 +848,13 @@ export function ReadmissionRequestDialog({
                         </TableRow>
                       </TableHeader>
                       <TableBody>
+                        {draft.previousStays.length === 0 && (
+                          <EmptyRow colSpan={editable ? 4 : 3}>
+                            {youthId
+                              ? "No previous stays found in Program Enrollments."
+                              : "Select a youth to load their previous stays."}
+                          </EmptyRow>
+                        )}
                         {draft.previousStays.map((stay, index) => (
                           <TableRow key={index} hoverable={false}>
                             {editable ? (
@@ -585,82 +924,225 @@ export function ReadmissionRequestDialog({
                         ))}
                       </TableBody>
                     </Table>
-                  )}
-                  {editable && (
-                    <Button
-                      id={`${ids.previousStays}-add`}
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="mt-2"
-                      disabled={saving}
-                      onClick={() =>
-                        set("previousStays", [
-                          ...draft.previousStays,
-                          { program: "", moveInDate: "", transitionDate: "" },
-                        ])
-                      }
-                    >
-                      <Plus aria-hidden />
-                      Add Stay
-                    </Button>
-                  )}
+                    )}
+                  </TableCard>
                   <FieldError id={`${ids.previousStays}-err`} role="alert">
                     {errors.previousStays}
                   </FieldError>
                 </div>
               </Section>
 
-              {/* c) Connection Level in Community Care */}
+              {/* c) Connection Level in Community Care (YC-FORM-100.50) */}
               <Section title="Connection Level in Community Care">
-                <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
-                  <ReadValue
-                    label="Active Relationships"
-                    value={
-                      relationships.length > 0 ? (
-                        <ul className="space-y-1">
-                          {relationships.map((r) => (
-                            <li key={r}>{r}</li>
-                          ))}
-                        </ul>
-                      ) : youthId ? (
-                        "None"
-                      ) : (
-                        ""
-                      )
-                    }
-                  />
-                  <ReadValue
-                    label="Recent Connections or Events (last 180 days)"
-                    value={
-                      recentConnection
-                        ? `Finalized Connection attended ${formatMdy(recentConnection)}`
-                        : youthId
-                          ? "None"
-                          : ""
-                    }
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <Checkbox
-                    id={ids.noConnection}
-                    checked={draft.noConnectionReachedOut}
+                <div
+                  role="group"
+                  aria-label="Connection Level in Community Care"
+                  aria-describedby={levelErrorIds}
+                  className="space-y-3"
+                >
+                  <Help id={`${ids.connectionLevels}-help`}>
+                    {CONNECTION_HELP}
+                  </Help>
+
+                  {/* 1. Working with CC staff → Active Relationships */}
+                  <div className="space-y-2">
+                    <LevelCheckbox
+                      id={`${ids.connectionLevels}-staff`}
+                      label={CONNECTION_LEVEL_LABEL.staff}
+                      checked={levels.includes("staff")}
+                      disabled={!editable || saving}
+                      invalid={!!errors.connectionLevels}
+                      describedBy={levelErrorIds}
+                      onChange={(v) => setLevel("staff", v)}
+                    />
+                    {levels.includes("staff") && (
+                      <div className="ml-6 space-y-2">
+                        <SubHeading
+                          title="Active Relationships"
+                          action={
+                            editable && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={!canAddRows}
+                                onClick={() => setRelationshipOpen(true)}
+                              >
+                                <Plus aria-hidden />
+                                Add Relationship
+                              </Button>
+                            )
+                          }
+                        />
+                        <TableCard>
+                          {isMobile ? (
+                            draft.relationships.length === 0 ? (
+                              <p className={dsCell} style={dsMeta}>
+                                No active relationships found in Relationships.
+                              </p>
+                            ) : (
+                              <MobileCardList label="Active Relationships">
+                                {draft.relationships.map((r, index) => (
+                                  <MobileRecordCard
+                                    key={index}
+                                    title={r.name || EMPTY}
+                                    fields={[
+                                      ["Relationship", r.relationship || EMPTY],
+                                      ["Start Date", r.startDate || EMPTY],
+                                    ]}
+                                  />
+                                ))}
+                              </MobileCardList>
+                            )
+                          ) : (
+                          <Table>
+                            <TableHeader>
+                              <TableRow hoverable={false}>
+                                <TableHead variant="slds">Name</TableHead>
+                                <TableHead variant="slds">Relationship</TableHead>
+                                <TableHead variant="slds">Start Date</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {draft.relationships.length === 0 ? (
+                                <EmptyRow colSpan={3}>
+                                  No active relationships found in Relationships.
+                                </EmptyRow>
+                              ) : (
+                                draft.relationships.map((r, index) => (
+                                  <TableRow key={index} hoverable={false}>
+                                    <TableCell className={dsCell}>
+                                      {r.name || EMPTY}
+                                    </TableCell>
+                                    <TableCell className={dsCell} style={dsMeta}>
+                                      {r.relationship || EMPTY}
+                                    </TableCell>
+                                    <TableCell className={dsCell} style={dsMeta}>
+                                      {r.startDate || EMPTY}
+                                    </TableCell>
+                                  </TableRow>
+                                ))
+                              )}
+                            </TableBody>
+                          </Table>
+                          )}
+                        </TableCard>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 2. Attending drop-ins or events → Recent Connections */}
+                  <div className="space-y-2">
+                    <LevelCheckbox
+                      id={`${ids.connectionLevels}-events`}
+                      label={CONNECTION_LEVEL_LABEL.events}
+                      checked={levels.includes("events")}
+                      disabled={!editable || saving}
+                      invalid={!!errors.connectionLevels}
+                      describedBy={levelErrorIds}
+                      onChange={(v) => setLevel("events", v)}
+                    />
+                    {levels.includes("events") && (
+                      <div className="ml-6 space-y-2">
+                        <SubHeading
+                          title="Recent Connections or Events (last 180 days)"
+                          action={
+                            editable && (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={!canAddRows}
+                                onClick={() => setConnectionOpen(true)}
+                              >
+                                <Plus aria-hidden />
+                                Add Connection
+                              </Button>
+                            )
+                          }
+                        />
+                        <TableCard>
+                          {isMobile ? (
+                            draft.connections.length === 0 ? (
+                              <p className={dsCell} style={dsMeta}>
+                                No connections in the last 180 days found in
+                                Connections.
+                              </p>
+                            ) : (
+                              <MobileCardList label="Recent Connections or Events">
+                                {draft.connections.map((c, index) => (
+                                  <MobileRecordCard
+                                    key={index}
+                                    title={c.type || EMPTY}
+                                    fields={[
+                                      ["Subject", c.subject || EMPTY],
+                                      ["Date", c.date || EMPTY],
+                                      ["Status", c.status || EMPTY],
+                                    ]}
+                                  />
+                                ))}
+                              </MobileCardList>
+                            )
+                          ) : (
+                          <Table>
+                            <TableHeader>
+                              <TableRow hoverable={false}>
+                                <TableHead variant="slds">Type</TableHead>
+                                <TableHead variant="slds">Subject</TableHead>
+                                <TableHead variant="slds">Date</TableHead>
+                                <TableHead variant="slds">Status</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {draft.connections.length === 0 ? (
+                                <EmptyRow colSpan={4}>
+                                  No connections in the last 180 days found in
+                                  Connections.
+                                </EmptyRow>
+                              ) : (
+                                draft.connections.map((c, index) => (
+                                  <TableRow key={index} hoverable={false}>
+                                    <TableCell className={dsCell}>
+                                      {c.type || EMPTY}
+                                    </TableCell>
+                                    <TableCell wrap className={dsCell} style={dsMeta}>
+                                      {c.subject || EMPTY}
+                                    </TableCell>
+                                    <TableCell className={dsCell} style={dsMeta}>
+                                      {c.date || EMPTY}
+                                    </TableCell>
+                                    <TableCell className={dsCell} style={dsMeta}>
+                                      {c.status || EMPTY}
+                                    </TableCell>
+                                  </TableRow>
+                                ))
+                              )}
+                            </TableBody>
+                          </Table>
+                          )}
+                        </TableCard>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 3. None — exclusive */}
+                  <LevelCheckbox
+                    id={`${ids.connectionLevels}-none`}
+                    label={CONNECTION_LEVEL_LABEL.none}
+                    checked={levels.includes("none")}
                     disabled={!editable || saving}
-                    onCheckedChange={(v) =>
-                      set("noConnectionReachedOut", v === true)
-                    }
+                    invalid={!!errors.connectionLevels}
+                    describedBy={levelErrorIds}
+                    onChange={(v) => setLevel("none", v)}
                   />
-                  <Label
-                    htmlFor={ids.noConnection}
-                    className="slds-text-4 font-normal cursor-pointer text-[var(--slds-g-color-text-default)]"
-                  >
-                    None: reached out for readmission
-                  </Label>
+                  <FieldError id={`${ids.connectionLevels}-err`} role="alert">
+                    {errors.connectionLevels}
+                  </FieldError>
                 </div>
                 {editable ? (
                   <div>
                     <FieldLabel htmlFor={ids.engagementComment}>
-                      Please explain, including length of time engaged
+                      {ENGAGEMENT_LABEL}
                     </FieldLabel>
                     <Textarea
                       id={ids.engagementComment}
@@ -671,7 +1153,7 @@ export function ReadmissionRequestDialog({
                   </div>
                 ) : (
                   <ReadValue
-                    label="Please explain, including length of time engaged"
+                    label={ENGAGEMENT_LABEL}
                     value={draft.engagementComment}
                   />
                 )}
@@ -802,47 +1284,44 @@ export function ReadmissionRequestDialog({
                   {editable ? (
                     <div className="sm:w-1/2">
                       <FieldLabel
-                        htmlFor={ids.notifyStaffId}
+                        htmlFor={ids.notifyStaffIds}
                         required={draft.recommended === "Yes"}
                       >
                         Who should receive this notification
                       </FieldLabel>
-                      <SearchableSelect
-                        id={ids.notifyStaffId}
-                        value={draft.notifyStaffId}
+                      <MultiSelect
+                        id={ids.notifyStaffIds}
+                        value={draft.notifyStaffIds}
                         disabled={saving}
-                        placeholder="Select a staff member…"
-                        searchPlaceholder="Search staff…"
-                        emptyMessage="No staff found."
-                        options={staffOptions}
-                        aria-invalid={!!errors.notifyStaffId}
-                        aria-describedby={`${ids.notifyStaffId}-help ${ids.notifyStaffId}-err`}
+                        placeholder="Select staff members…"
+                        options={staffIds}
+                        getOptionLabel={staffName}
+                        aria-invalid={!!errors.notifyStaffIds}
+                        aria-describedby={`${ids.notifyStaffIds}-help ${ids.notifyStaffIds}-err`}
                         onValueChange={(value) => {
                           setDraft((current) => ({
                             ...current,
-                            notifyStaffId: value,
-                            notifyStaffName:
-                              STAFF_DIRECTORY.find((s) => s.id === value)
-                                ?.name ?? "",
+                            notifyStaffIds: value,
+                            notifyStaffNames: value.map(staffName),
                           }))
                           setErrors((current) => ({
                             ...current,
-                            notifyStaffId: undefined,
+                            notifyStaffIds: undefined,
                             _form: undefined,
                           }))
                         }}
                       />
-                      <Help id={`${ids.notifyStaffId}-help`}>
-                        Select the Director of Admissions.
+                      <Help id={`${ids.notifyStaffIds}-help`}>
+                        Include the Director of Admissions.
                       </Help>
-                      <FieldError id={`${ids.notifyStaffId}-err`} role="alert">
-                        {errors.notifyStaffId}
+                      <FieldError id={`${ids.notifyStaffIds}-err`} role="alert">
+                        {errors.notifyStaffIds}
                       </FieldError>
                     </div>
                   ) : (
                     <ReadValue
                       label="Who should receive this notification"
-                      value={draft.notifyStaffName}
+                      value={draft.notifyStaffNames.join(", ")}
                     />
                   )}
                 </Section>
@@ -865,8 +1344,8 @@ export function ReadmissionRequestDialog({
                         </Badge>
                       }
                     />
-                    <ReadValue label="Decided By" value={request.decidedBy} />
-                    <ReadValue label="Decided On" value={request.decidedOn} />
+                    <ReadValue label="Reviewed By" value={request.decidedBy} />
+                    <ReadValue label="Reviewed On" value={request.decidedOn} />
                     <ReadValue
                       label="Decision Reason"
                       value={request.decisionReason}
@@ -967,14 +1446,49 @@ export function ReadmissionRequestDialog({
               {/* j) Decision history (read-only) */}
               {request && (request.decisionHistory?.length ?? 0) > 0 && (
                 <Section title="Decision History">
+                  {isMobile ? (
+                    <MobileCardList label="Decision History">
+                      {[...(request.decisionHistory ?? [])]
+                        .reverse()
+                        .map((entry, index) => (
+                          <MobileRecordCard
+                            key={`${entry.at}-${index}`}
+                            title={
+                              <Badge
+                                variant={READMISSION_STATUS_VARIANT[entry.decision]}
+                                bordered
+                              >
+                                {entry.decision}
+                              </Badge>
+                            }
+                            fields={[
+                              [
+                                "Reason",
+                                <span className="whitespace-pre-wrap">
+                                  {entry.reason || EMPTY}
+                                </span>,
+                              ],
+                              [
+                                "Comment on Change",
+                                <span className="whitespace-pre-wrap">
+                                  {entry.comment || EMPTY}
+                                </span>,
+                              ],
+                              ["Reviewed By", entry.by],
+                              ["Reviewed On", stamp(new Date(entry.at))],
+                            ]}
+                          />
+                        ))}
+                    </MobileCardList>
+                  ) : (
                   <Table>
                     <TableHeader>
                       <TableRow hoverable={false}>
                         <TableHead variant="slds">Decision</TableHead>
                         <TableHead variant="slds">Reason</TableHead>
                         <TableHead variant="slds">Comment on Change</TableHead>
-                        <TableHead variant="slds">Decided By</TableHead>
-                        <TableHead variant="slds">Decided On</TableHead>
+                        <TableHead variant="slds">Reviewed By</TableHead>
+                        <TableHead variant="slds">Reviewed On</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1004,6 +1518,7 @@ export function ReadmissionRequestDialog({
                         ))}
                     </TableBody>
                   </Table>
+                  )}
                 </Section>
               )}
             </form>
@@ -1060,7 +1575,7 @@ export function ReadmissionRequestDialog({
             <AlertDialogTitle>Submit this request?</AlertDialogTitle>
             <AlertDialogDescription>
               {draft.recommended === "Yes"
-                ? `The request becomes read-only, ${youthName(draft.youthId) || "the youth"} gets the Readmission Requested role and ${draft.notifyStaffName} gets a task to review it.`
+                ? `The request is saved as Recommended and becomes read-only, ${youthName(draft.youthId) || "the youth"} gets the Readmission Requested role and ${namesList(draft.notifyStaffNames)} ${draft.notifyStaffNames.length > 1 ? "each get" : "gets"} a task to review it.`
                 : "The request is saved as Not Recommended and becomes read-only. No one is notified."}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -1130,6 +1645,45 @@ export function ReadmissionRequestDialog({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* The profile's own dialogs (Relationships / Connections tabs). What
+          is saved here goes on this request only. */}
+      {editable && youth && (
+        <>
+          <RelationshipFormDialog
+            mode={relationshipOpen ? "create" : "none"}
+            record={null}
+            onClose={() => setRelationshipOpen(false)}
+            onSave={(form) => addRelationship(relationshipSnapshot(form))}
+          />
+          <ConnectionFormDialog
+            isOpen={connectionOpen}
+            onOpenChange={setConnectionOpen}
+            editingConnection={null}
+            setEditingConnection={() => {}}
+            connections={[]}
+            // Only new connections are created here: every record handed
+            // back is a new one.
+            setConnections={(next: unknown) =>
+              addConnections(
+                (Array.isArray(next) ? (next as OrgConnRecord[]) : []).map(
+                  connectionSnapshot,
+                ),
+              )
+            }
+            getNextParticipantId={() => ++participantIdRef.current}
+            communityCareMemberContext={
+              youth.type === "Individual" &&
+              hasRole(youth, "Community Care Member")
+            }
+            menteeForIntake={
+              youth.ffMenteeId
+                ? { id: String(youth.id), name: youth.name }
+                : undefined
+            }
+          />
+        </>
+      )}
       {guard}
     </>
   )
@@ -1144,11 +1698,13 @@ function pick(r: Omit<ReadmissionRequest, "previousStays">): Omit<
     youthId: r.youthId,
     recommended: r.recommended,
     notRecommendedReason: r.notRecommendedReason,
-    noConnectionReachedOut: r.noConnectionReachedOut,
+    connectionLevels: [...r.connectionLevels],
+    relationships: r.relationships.map((x) => ({ ...x })),
+    connections: r.connections.map((x) => ({ ...x })),
     engagementComment: r.engagementComment,
     summary: r.summary,
     goals: r.goals,
-    notifyStaffId: r.notifyStaffId,
-    notifyStaffName: r.notifyStaffName,
+    notifyStaffIds: [...r.notifyStaffIds],
+    notifyStaffNames: [...r.notifyStaffNames],
   }
 }

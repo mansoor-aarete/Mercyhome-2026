@@ -2,6 +2,10 @@
 // reopened as Attempt 2 by an approved readmission. Existing ui/* only:
 //   - ReadmitChip: the Badge used for the "Readmit" youth type
 //     (WaitlistQueue YouthTypeBadge — orange; closed = neutral bordered)
+//   - ReadmissionChip (BA feedback 12/07): "Readmission Requested" (warning
+//     Badge) while the youth's role is active, otherwise the ReadmitChip of
+//     the youth's Admissions profile — for any name next to which a youth's
+//     readmission state is shown
 //   - ReadmitStrip: Alert (info) under the profile header
 //   - AttemptSelect: Label + small Select, as the "Viewing as" switch
 //   - ClinicalAttemptStart: how Attempt 2's Clinical Assessments start
@@ -9,8 +13,10 @@
 // The Attempt 1 / Attempt 2 split for Connections (by start date vs the
 // approval date) is in lib/readmissions (connectionAttempt / inAttemptView).
 
-import { useId, useState } from "react"
+import { useId, useState, useSyncExternalStore } from "react"
 import { toast } from "sonner@2.0.3"
+import { subscribeRoleOverrides } from "../../data/constituentRoleOverrideStore"
+import { CONSTITUENTS, hasRole } from "../../data/mockConstituents"
 import {
   READMIT_FLAG_ACTIVE,
   recordClinicalAssessmentChoice,
@@ -26,7 +32,11 @@ import {
 } from "../../data/readmissionRequestStore"
 import { CURRENT_USER_NAME } from "../../data/mockProgramsData"
 import { formatMdy } from "../../lib/dateFormat"
-import { type AttemptView } from "../../lib/readmissions"
+import {
+  admissionsProfileForYouth,
+  READMISSION_REQUESTED_ROLE,
+  type AttemptView,
+} from "../../lib/readmissions"
 import { Alert, AlertDescription } from "../ui/alert"
 import { Badge } from "../ui/badge"
 import { Button } from "../ui/button"
@@ -62,6 +72,45 @@ export function ReadmitChip({ leadId }: { leadId: string }) {
       {flag}
     </Badge>
   )
+}
+
+/** True while the youth (Constituent ID) has the "Readmission Requested"
+ *  role (added on a Recommended submit, ended by the decision). */
+export function isReadmissionRequested(
+  youthId: number | string | null | undefined,
+): boolean {
+  if (youthId === null || youthId === undefined || youthId === "") return false
+  const c = CONSTITUENTS.find((x) => String(x.id) === String(youthId))
+  return !!c && hasRole(c, READMISSION_REQUESTED_ROLE)
+}
+
+/**
+ * The readmission chip next to a youth's name: "Readmission Requested"
+ * while that role is active, otherwise the ReadmitChip ("Readmit (Attempt
+ * 2)" / "Readmit closed") of the given Admissions profile, or of the youth's
+ * linked profile when none is given. Nothing when neither applies.
+ */
+export function ReadmissionChip({
+  youthId,
+  leadId,
+}: {
+  /** Constituent ID of the youth (an Admissions lead's youthConstituentId). */
+  youthId?: number | string | null
+  /** The Admissions profile, when the name belongs to one. */
+  leadId?: string
+}) {
+  const requested = useSyncExternalStore(
+    subscribeRoleOverrides,
+    () => isReadmissionRequested(youthId),
+    () => isReadmissionRequested(youthId),
+  )
+  if (requested) return <Badge variant="warning">{READMISSION_REQUESTED_ROLE}</Badge>
+  const profileId =
+    leadId ??
+    (youthId !== null && youthId !== undefined && youthId !== ""
+      ? admissionsProfileForYouth(String(youthId))?.id
+      : undefined)
+  return profileId ? <ReadmitChip leadId={profileId} /> : null
 }
 
 // ─── Strip ──────────────────────────────────────────────────────────────────

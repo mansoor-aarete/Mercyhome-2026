@@ -49,7 +49,7 @@ import {
 import { getActiveWaitlist } from "../lib/projectionsWaitlist"
 import { connectionAttempt } from "../lib/readmissions"
 
-const REQUEST = "RR-000004" // Emily Johnson (Constituent 1), Submitted
+const REQUEST = "RR-000004" // Emily Johnson (Constituent 1), Recommended
 const YOUTH = 1
 const LEAD = "L-DEMO-20093" // Emily's existing Admissions profile
 const NOW = new Date(2026, 11, 2, 10, 30)
@@ -131,7 +131,7 @@ describe("Deny", () => {
     )
     expect(r.ok).toBe(false)
     if (!r.ok) expect(r.fieldErrors.reason).toBeTruthy()
-    expect(getRequest(REQUEST)!.status).toBe("Submitted")
+    expect(getRequest(REQUEST)!.status).toBe("Recommended")
     expect(tasks()).toHaveLength(0)
   })
 })
@@ -179,12 +179,14 @@ describe("Approve", () => {
       previousStays: [{ program: "Self-Awareness", moveInDate: "01/10/2022", transitionDate: "06/30/2025" }],
       recommended: "Yes",
       notRecommendedReason: "",
-      noConnectionReachedOut: false,
+      connectionLevels: ["none"],
+      relationships: [],
+      connections: [],
       engagementComment: "",
       summary: "Guardian is asking for readmission.",
       goals: "Finish school.",
-      notifyStaffId: "staff-dana-whitfield",
-      notifyStaffName: "Dana Whitfield",
+      notifyStaffIds: ["staff-dana-whitfield"],
+      notifyStaffNames: ["Dana Whitfield"],
     }
     const submitted = submitReadmissionRequest(input, undefined, NOW, {
       addRole: (id) => applyRoleOverride({ constituentId: id, add: [READMISSION_REQUESTED_ROLE] }),
@@ -206,7 +208,7 @@ describe("Approve", () => {
       expect(r.noProfile).toBe(true)
       expect(r.fieldErrors._form).toBe(NO_ADMISSIONS_PROFILE)
     }
-    expect(getRequest(id)!.status).toBe("Submitted")
+    expect(getRequest(id)!.status).toBe("Recommended")
     expect(getRequest(id)!.decisionHistory).toBeUndefined()
     expect(JSON.stringify(roleHistoryFor(9409))).toBe(rolesBefore)
     expect(roleOverrideDecision(9409, READMIT_ROLE)).toBeUndefined()
@@ -223,7 +225,7 @@ describe("Approve", () => {
       removeTask: () => {},
     })
     expect(r.ok).toBe(false)
-    expect(getRequest(REQUEST)!.status).toBe("Submitted")
+    expect(getRequest(REQUEST)!.status).toBe("Recommended")
     expect(getRequest(REQUEST)!.decisionHistory).toBeUndefined()
     expect(roleOverrideDecision(YOUTH, READMISSION_REQUESTED_ROLE)).toBe(true)
     expect(roleOverrideDecision(YOUTH, READMIT_ROLE)).toBeUndefined()

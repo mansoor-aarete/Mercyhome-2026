@@ -130,6 +130,8 @@ export const CONSTITUENTS: Constituent[] = [
     name: "Devin Carter",
     type: "Individual",
     role: "Community Care Member",
+    // Seed readmission RR-000003 is Recommended (role added on submit).
+    additionalRoles: ["Readmission Requested"],
     status: "Active",
     program: "Self-Awareness",
     lastUpdated: "2026-11-03",
@@ -221,6 +223,8 @@ export const CONSTITUENTS: Constituent[] = [
     name: "Emily Johnson",
     type: "Individual",
     role: "Youth",
+    // Seed readmission RR-000004 is Recommended (role added on submit).
+    additionalRoles: ["Readmission Requested"],
     status: "Active",
     program: "Residential Treatment",
     lastUpdated: "2026-04-25",
