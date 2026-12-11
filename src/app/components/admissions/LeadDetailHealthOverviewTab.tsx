@@ -157,6 +157,9 @@ const DIETARY_NEED_TYPES = [
 ];
 
 interface LeadDetailHealthOverviewTabProps {
+  /** Optional (US 20513, phones): view only — no Create New / Add /
+   *  Upload, row menus keep only View, and Medication is view only. */
+  readOnly?: boolean;
   activeHealthSection: any;
   activePhysicalSection: any;
   activeSubstanceUseSection: any;
@@ -272,6 +275,7 @@ export function LeadDetailHealthOverviewTab({
   handleTestSort,
   handleViewMedicalConnection,
   hideOtcDashboard,
+  readOnly = false,
   insurancePolicies,
   keyMedicalDates,
   medicalNeedDialogOpen,
@@ -333,6 +337,9 @@ export function LeadDetailHealthOverviewTab({
 
   // Phones (< md): tables below render as the phase-1 card list instead.
   const isMobile = useIsMobile();
+  // US 20513 (phones): view only keeps a row menu's View action only.
+  const viewMenu = <T extends { label: string }>(items: T[]): T[] =>
+    readOnly ? items.filter((i) => i.label === "View") : items;
 
   // Phones (< md) only: keep the active sub-tab in view in the Physical
   // Health / Substance Use strips (centered), like ui/tabs TabsList. Each
@@ -425,6 +432,7 @@ export function LeadDetailHealthOverviewTab({
                   : undefined
               }
               medicationYouthId={medicationYouthId}
+              readOnly={readOnly}
             />
           )}
           {activeHealthSection === "physical" && (
@@ -1067,6 +1075,7 @@ export function LeadDetailHealthOverviewTab({
                           >
                             Insurance
                           </h3>
+                          {!readOnly && (
                           <Button
                             className="h-7 px-3 rounded-full text-[11px] font-medium text-white"
                             style={{
@@ -1085,6 +1094,7 @@ export function LeadDetailHealthOverviewTab({
                             <Plus className="h-3" />
                             Create New
                           </Button>
+                          )}
                         </div>
 
                         {/* Table */}
@@ -1223,6 +1233,8 @@ export function LeadDetailHealthOverviewTab({
                                                   }
                                                 </span>
                                               </button>
+                                            ) : readOnly ? (
+                                              emptyValue
                                             ) : (
                                               <button
                                                 title="Upload document"
@@ -1249,7 +1261,7 @@ export function LeadDetailHealthOverviewTab({
                                           ],
                                         ]}
                                         menuLabel={policy.type}
-                                        menu={[
+                                        menu={viewMenu([
                                           {
                                             label: "View",
                                             icon: <Eye aria-hidden="true" />,
@@ -1267,7 +1279,7 @@ export function LeadDetailHealthOverviewTab({
                                             onSelect: () =>
                                               setInsEditPolicy(policy),
                                           },
-                                        ]}
+                                        ])}
                                       />
                                     );
                                   },
@@ -2006,6 +2018,7 @@ export function LeadDetailHealthOverviewTab({
                           <h3 className="text-[13px] font-semibold text-[#080707]">
                             Medical & Physical Needs
                           </h3>
+                          {!readOnly && (
                           <Button
                             onClick={handleAddMedicalNeed}
                             className="h-8 px-3 rounded-full text-[13px]"
@@ -2017,6 +2030,7 @@ export function LeadDetailHealthOverviewTab({
                             <Plus className="w-4 h-4 mr-1" />
                             Add
                           </Button>
+                          )}
                         </div>
                         {isMobile ? (
                           medicalNeeds.length === 0 ? (
@@ -2035,7 +2049,7 @@ export function LeadDetailHealthOverviewTab({
                                 return (
                                   <MobileRecordCard
                                     key={need.id}
-                                    title={
+                                    title={readOnly ? needName : (
                                       <button
                                         type="button"
                                         className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none text-[#145F33]"
@@ -2049,7 +2063,7 @@ export function LeadDetailHealthOverviewTab({
                                       >
                                         {needName}
                                       </button>
-                                    }
+                                    )}
                                     fields={[
                                       ["Allergy Type", need.allergyType || "—"],
                                       ["Start Date", need.startDate],
@@ -2057,7 +2071,7 @@ export function LeadDetailHealthOverviewTab({
                                       ["Details", need.details],
                                     ]}
                                     menuLabel={needName}
-                                    menu={[
+                                    menu={viewMenu([
                                       {
                                         label: "Edit",
                                         icon: <Pencil aria-hidden="true" />,
@@ -2075,7 +2089,7 @@ export function LeadDetailHealthOverviewTab({
                                           ),
                                         destructive: true,
                                       },
-                                    ]}
+                                    ])}
                                   />
                                 );
                               })}
@@ -2304,6 +2318,7 @@ export function LeadDetailHealthOverviewTab({
                           <h3 className="text-[13px] font-semibold text-[#080707]">
                             Dietary Needs
                           </h3>
+                          {!readOnly && (
                           <Button
                             onClick={handleAddDietaryNeed}
                             className="h-8 px-3 rounded-full text-[13px]"
@@ -2315,6 +2330,7 @@ export function LeadDetailHealthOverviewTab({
                             <Plus className="w-4 h-4 mr-1" />
                             Add
                           </Button>
+                          )}
                         </div>
                         {isMobile ? (
                           medicalNeeds.filter(
@@ -2338,7 +2354,7 @@ export function LeadDetailHealthOverviewTab({
                                   return (
                                     <MobileRecordCard
                                       key={need.id}
-                                      title={
+                                      title={readOnly ? needName : (
                                         <button
                                           type="button"
                                           className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none text-[#145F33]"
@@ -2352,7 +2368,7 @@ export function LeadDetailHealthOverviewTab({
                                         >
                                           {needName}
                                         </button>
-                                      }
+                                      )}
                                       fields={[
                                         [
                                           "Allergy",
@@ -2366,7 +2382,7 @@ export function LeadDetailHealthOverviewTab({
                                         ["Details", need.details],
                                       ]}
                                       menuLabel={needName}
-                                      menu={[
+                                      menu={viewMenu([
                                         {
                                           label: "Edit",
                                           icon: <Pencil aria-hidden="true" />,
@@ -2384,7 +2400,7 @@ export function LeadDetailHealthOverviewTab({
                                             ),
                                           destructive: true,
                                         },
-                                      ]}
+                                      ])}
                                     />
                                   );
                                 })}

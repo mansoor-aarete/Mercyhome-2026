@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
+import { EmptyState } from "../ui/empty-state";
 import {
   Upload,
   FileText,
@@ -900,6 +901,17 @@ export function DocumentsSection({
 
         {/* Table */}
         {isMobile ? (
+          // Phones: an empty list shows the empty state (US 20513).
+          sortedDocuments.length === 0 ? (
+            <div className="p-4">
+              <EmptyState
+                icon={FileText}
+                title="No documents"
+                description="No documents have been uploaded for this constituent."
+                className="py-6"
+              />
+            </div>
+          ) : (
           <>
             {/* The table's sortable headers, as a Sort control. */}
             <div className="px-4 pt-4">
@@ -990,6 +1002,7 @@ export function DocumentsSection({
               })}
             </MobileCardList>
           </>
+          )
         ) : (
         <div className="overflow-x-auto">
           <table

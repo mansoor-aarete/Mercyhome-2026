@@ -10,10 +10,13 @@ import {
   ChevronUp,
   FileText,
   Lock,
+  RefreshCw,
   Upload,
 } from "@/app/lib/lucide-icons";
+import { toast } from "sonner";
 import { useSearchParams } from "react-router";
 import { Alert, AlertDescription } from "../../ui/alert";
+import { Badge } from "../../ui/badge";
 import { Button } from "../../ui/button";
 import { ColumnFilter } from "../../ui/column-filter";
 import { EmptyState } from "../../ui/empty-state";
@@ -199,7 +202,11 @@ export function YouthDocumentsArea({
   scope,
   youthName,
   initialViewDocumentId,
+  renewOnPhone = false,
 }: {
+  /** Optional (US 20513): the phone card's ⋯ menu offers "Click to renew"
+   *  on Release of Information and Consent documents. */
+  renewOnPhone?: boolean;
   /** Verified Youth Constituent id (never a name or an Admissions id). */
   youthId?: string | null;
   /** Resolved owner scope (preferred). */
@@ -259,6 +266,7 @@ export function YouthDocumentsArea({
       scope={resolved}
       youthName={youthName ?? ""}
       initialViewDocumentId={initialViewDocumentId ?? null}
+      renewOnPhone={renewOnPhone}
     />
   );
 }
@@ -295,14 +303,25 @@ function LegacyDocuments({ youthId }: { youthId: string }) {
   );
 }
 
+// US 20513 (phones, Constituent Profile): "Click to renew" for Release of
+// Information and Consent documents. PROTOTYPE: no portal or email — the
+// document store has no status / history field, so the "Renewal requested"
+// flag is kept in memory for the session only.
+const isRenewable = (documentType: string) =>
+  documentType === "Release of Information" ||
+  documentType.startsWith("Consent/Agreement");
+const renewalRequested = new Set<string>();
+
 function VerifiedYouthDocuments({
   scope,
   youthName,
   initialViewDocumentId,
+  renewOnPhone,
 }: {
   scope: DocumentOwnerScope;
   youthName: string;
   initialViewDocumentId: string | null;
+  renewOnPhone: boolean;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const isMobile = useIsMobile();
@@ -327,6 +346,15 @@ function VerifiedYouthDocuments({
     busy: false,
   });
   const linkRefs = useRef(new Map<string, HTMLButtonElement>());
+  // US 20513: documents with a renewal requested this session.
+  const [renewed, setRenewed] = useState(
+    () => new Set(renewalRequested),
+  );
+  const requestRenewal = (id: string) => {
+    renewalRequested.add(id);
+    setRenewed(new Set(renewalRequested));
+    toast.success(`Renewal request sent to ${youthName}'s portal`);
+  };
   const tableId = `youth-documents-table-${ownerKey.replace(/[^A-Za-z0-9_-]/g, "_")}`;
 
   // Reads go through the service; a failure shows an error with Retry.
@@ -738,6 +766,25 @@ function VerifiedYouthDocuments({
                           isoToMdy(d.expirationDate),
                         ],
                       ]}
+                      badges={
+                        renewed.has(d.id) && (
+                          <Badge variant="info">Renewal requested</Badge>
+                        )
+                      }
+                      menuLabel={d.documentName}
+                      menu={
+                        renewOnPhone &&
+                        isRenewable(d.documentType) &&
+                        !renewed.has(d.id)
+                          ? [
+                              {
+                                label: "Click to renew",
+                                icon: <RefreshCw aria-hidden="true" />,
+                                onSelect: () => requestRenewal(d.id),
+                              },
+                            ]
+                          : undefined
+                      }
                     />
                   ))}
                 </Fragment>

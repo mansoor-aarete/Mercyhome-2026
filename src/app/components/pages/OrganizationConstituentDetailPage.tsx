@@ -385,8 +385,12 @@ export function mentorContactSeed(c: Constituent) {
 
 export function OrgconstituentDetailsView({
   constituent,
+  readOnly = false,
 }: {
   constituent: Constituent;
+  /** Optional (US 20513, phones): view only — every field disabled, no
+   *  Add / Edit / Remove / Save. */
+  readOnly?: boolean;
 }) {
   const [orgName, setOrgName] = useState(
     constituent.orgName ?? constituent.name,
@@ -568,8 +572,8 @@ export function OrgconstituentDetailsView({
     </div>
   );
 
-  return (
-    <div className="space-y-6">
+  const content = (
+    <>
       {/* General Information */}
       <div
         className="overflow-hidden"
@@ -1483,11 +1487,12 @@ export function OrgconstituentDetailsView({
         <CommunityCareSection
           key={constituent.id}
           constituentId={String(constituent.id)}
+          readOnly={readOnly}
         />
       )}
 
       {/* Save / Cancel */}
-      {(dirty || notesDirty || staffDirty || birthNameDirty) && (
+      {!readOnly && (dirty || notesDirty || staffDirty || birthNameDirty) && (
         <div className="flex justify-end gap-2">
           <Button
             variant="outline"
@@ -1515,7 +1520,16 @@ export function OrgconstituentDetailsView({
           </Button>
         </div>
       )}
-    </div>
+    </>
+  );
+  // US 20513 (phones): view only — the same layout inside a disabled
+  // fieldset (the US 20446 Attempt 1 pattern), so no field can change.
+  return readOnly ? (
+    <fieldset disabled className="space-y-6 min-w-0">
+      {content}
+    </fieldset>
+  ) : (
+    <div className="space-y-6">{content}</div>
   );
 }
 

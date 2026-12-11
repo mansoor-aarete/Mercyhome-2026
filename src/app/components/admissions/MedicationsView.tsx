@@ -253,7 +253,16 @@ function ReadOnlyField({
   );
 }
 
-export function MedicationsView() {
+export function MedicationsView({
+  readOnly = false,
+}: {
+  /** Optional (US 20513, phones): view only — no Create Medication; row
+   *  menus keep only their View actions. */
+  readOnly?: boolean;
+} = {}) {
+  // US 20513 (phones): view only keeps a row menu's View actions only.
+  const viewMenu = <T extends { label: string }>(items: T[]): T[] =>
+    readOnly ? items.filter((i) => i.label.startsWith("View")) : items;
   const [activeTab, setActiveTab] = useState<
     "current" | "pending" | "archived"
   >("current");
@@ -2482,6 +2491,7 @@ export function MedicationsView() {
                 </option>
               </select>
             </div>
+            {!readOnly && (
             <Button
               onClick={() => setCreateDialogOpen(true)}
               className="h-8 px-4 text-[13px] font-medium rounded-full"
@@ -2493,6 +2503,7 @@ export function MedicationsView() {
               <Plus className="w-4 h-4" />
               Create Medication
             </Button>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -2574,7 +2585,7 @@ export function MedicationsView() {
                     ]}
                     moreFields={[["Packaging", medication.packaging]]}
                     menuLabel={formatMedicationName(medication)}
-                    menu={[
+                    menu={viewMenu([
                       {
                         label: "View Medication",
                         icon: <Eye aria-hidden="true" />,
@@ -2616,7 +2627,7 @@ export function MedicationsView() {
                             },
                           ]
                         : []),
-                    ]}
+                    ])}
                   />
                 );
               })}

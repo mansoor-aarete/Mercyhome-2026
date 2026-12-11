@@ -235,7 +235,16 @@ const INITIAL_MOCK_DISPENSATIONS: DispensationRecord[] = [
   },
 ];
 
-export function StandardOTCView() {
+export function StandardOTCView({
+  readOnly = false,
+}: {
+  /** Optional (US 20513, phones): view only — no Create New OTC Consent;
+   *  row menus keep only their View actions. */
+  readOnly?: boolean;
+} = {}) {
+  // US 20513 (phones): view only keeps a row menu's View actions only.
+  const viewMenu = <T extends { label: string }>(items: T[]): T[] =>
+    readOnly ? items.filter((i) => i.label.startsWith("View")) : items;
   const [consentHistory, setConsentHistory] = useState<ConsentRecord[]>(INITIAL_MOCK_CONSENTS);
   const [dispensationHistory, setDispensationHistory] = useState<DispensationRecord[]>(INITIAL_MOCK_DISPENSATIONS);
   const [selectedConsentForView, setSelectedConsentForView] = useState<ConsentRecord | null>(null);
@@ -526,6 +535,7 @@ export function StandardOTCView() {
               Program-supplied over the counter medications approved based on active consent.
             </p>
           </div>
+          {!readOnly && (
           <Button
             onClick={handleCreateNewConsent}
             className="gap-2 flex-shrink-0"
@@ -534,6 +544,7 @@ export function StandardOTCView() {
             <Plus className="h-4 w-4" />
             Create New OTC Consent
           </Button>
+          )}
         </div>
 
         {/* OTC Medications Grid */}
@@ -738,7 +749,7 @@ export function StandardOTCView() {
                       ["Executed Date", formatDate(consent.executedDate)],
                     ]}
                     menuLabel={`consent starting ${formatDate(consent.startDate)}`}
-                    menu={[
+                    menu={viewMenu([
                       {
                         label: "View Record Details",
                         icon: <Eye aria-hidden="true" />,
@@ -764,7 +775,7 @@ export function StandardOTCView() {
                             },
                           ]
                         : []),
-                    ]}
+                    ])}
                   />
                 ))}
               </MobileCardList>

@@ -89,7 +89,11 @@ import {
   type FeedObservation,
 } from "./CommunityCareObservationsFeed"
 import { getDemoUserName } from "../../lib/demoIdentity"
-import { MEMBER_ROWS } from "../../data/communityCareMemberRows"
+import {
+  MEMBER_ROWS,
+  getMemberGoals,
+  saveMemberGoals,
+} from "../../data/communityCareMemberRows"
 import {
   connectionMember,
   useCommunityCareConnectionFilters,
@@ -595,237 +599,6 @@ export function getUnfinalizedCommunityCareConnections(): Connection[] {
 // Session-only store (prototype): page member id → observations.
 const observationCache = new Map<string, FeedObservation[]>()
 
-/** YYYY-MM-DD `days` from today (keeps overdue mock goals overdue). */
-function isoDaysFromToday(days: number): string {
-  const d = new Date()
-  d.setDate(d.getDate() + days)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
-}
-
-// Member Goals & Progress (Community care 001): seed goals for a few My
-// Members rows, keyed by MEMBER_ROWS id. Same goal shape as the Program Log
-// youth goals; kept separate from them. Other members start empty.
-const MEMBER_GOALS_SEED: Record<number, any[]> = {
-  1: [
-    // Maya Patel
-    {
-      id: 1,
-      goal: "Secure Stable Long-Term Housing",
-      targetDate: "2027-02-28",
-      progress: 60,
-      status: "On Track",
-      category: "Housing",
-      parentId: null,
-      goalText:
-        "Move from transitional housing into a stable long-term lease with a manageable monthly rent.",
-      enrollee: "Maya Patel",
-      comments: [
-        {
-          id: 1,
-          author: "Staff User",
-          date: "10/28/2026",
-          time: "2:10 PM",
-          text: "Housing application submitted; waiting on landlord reference check.",
-        },
-      ],
-    },
-    {
-      id: 2,
-      goal: "Build a Monthly Budget",
-      targetDate: "2026-12-15",
-      progress: 30,
-      status: "In Progress",
-      category: "Financial",
-      parentId: null,
-      goalText:
-        "Create and follow a monthly budget that covers rent, utilities and savings.",
-      enrollee: "Maya Patel",
-      comments: [],
-    },
-  ],
-  2: [
-    // Dr. Samuel Brooks
-    {
-      id: 3,
-      goal: "Complete Job Readiness Program",
-      targetDate: "2027-01-31",
-      progress: 100,
-      status: "Achieved",
-      category: "Employment",
-      parentId: null,
-      goalText:
-        "Finish all job readiness sessions, including resume writing and interview practice.",
-      enrollee: "Dr. Samuel Brooks",
-      comments: [
-        {
-          id: 1,
-          author: "Staff User",
-          date: "11/02/2026",
-          time: "10:45 AM",
-          text: "Completed the final mock interview session.",
-        },
-      ],
-    },
-  ],
-  3: [
-    // Jordan Ellis
-    {
-      id: 4,
-      goal: "Attend Weekly Support Group",
-      targetDate: "2027-03-31",
-      progress: 45,
-      status: "In Progress",
-      category: "Wellness",
-      parentId: null,
-      goalText:
-        "Attend the weekly community support group for at least three months.",
-      enrollee: "Jordan Ellis",
-      comments: [],
-    },
-    // Overdue (target date before today) — shows under "At risk".
-    {
-      id: 5,
-      goal: "Complete Resume Workshop",
-      targetDate: isoDaysFromToday(-20),
-      progress: 10,
-      status: "In Progress",
-      category: "Employment",
-      parentId: null,
-      goalText: "Finish the four-session resume workshop and submit a final resume.",
-      enrollee: "Jordan Ellis",
-      comments: [],
-    },
-  ],
-  5: [
-    // Carlos Mendoza
-    {
-      id: 6,
-      goal: "Finish GED",
-      targetDate: isoDaysFromToday(40),
-      progress: 85,
-      status: "On Track",
-      category: "Education",
-      parentId: null,
-      goalText: "Pass the remaining GED subject tests.",
-      enrollee: "Carlos Mendoza",
-      comments: [
-        {
-          id: 1,
-          author: "Staff User",
-          date: "11/03/2026",
-          time: "1:15 PM",
-          text: "Passed the math section; science test scheduled.",
-        },
-      ],
-    },
-    {
-      id: 7,
-      goal: "Build a Monthly Budget",
-      targetDate: isoDaysFromToday(-40),
-      progress: 100,
-      status: "Achieved",
-      category: "Financial",
-      parentId: null,
-      goalText: "Create a budget covering rent, utilities and savings.",
-      enrollee: "Carlos Mendoza",
-      comments: [],
-    },
-    // Overdue (target date before today) — shows under "At risk".
-    {
-      id: 8,
-      goal: "Apply to 5 Jobs",
-      targetDate: isoDaysFromToday(-10),
-      progress: 20,
-      status: "In Progress",
-      category: "Employment",
-      parentId: null,
-      goalText: "Submit applications to five entry-level positions.",
-      enrollee: "Carlos Mendoza",
-      comments: [
-        {
-          id: 1,
-          author: "Staff User",
-          date: "10/28/2026",
-          time: "3:40 PM",
-          text: "One application submitted; follow-up planned.",
-        },
-      ],
-    },
-  ],
-  7: [
-    // Kevin O'Brien
-    {
-      id: 9,
-      goal: "Secure a Housing Voucher",
-      targetDate: isoDaysFromToday(75),
-      progress: 30,
-      status: "In Progress",
-      category: "Housing",
-      parentId: null,
-      goalText: "Complete the voucher application and attend the intake interview.",
-      enrollee: "Kevin O'Brien",
-      comments: [],
-    },
-  ],
-  4: [
-    // Rachel Nguyen
-    {
-      id: 10,
-      goal: "Enroll in Parenting Class",
-      targetDate: isoDaysFromToday(60),
-      progress: 0,
-      status: "Active",
-      category: "Family",
-      parentId: null,
-      goalText: "Register for and start the community parenting class.",
-      enrollee: "Rachel Nguyen",
-      comments: [],
-    },
-    {
-      id: 11,
-      goal: "Schedule a Health Check-up",
-      targetDate: isoDaysFromToday(20),
-      progress: 50,
-      status: "On Track",
-      category: "Wellness",
-      parentId: null,
-      goalText: "Book and attend an annual check-up with a primary care provider.",
-      enrollee: "Rachel Nguyen",
-      comments: [],
-    },
-  ],
-  9: [
-    // Tasha Coleman
-    {
-      id: 12,
-      goal: "Earn Food Handler Certificate",
-      targetDate: isoDaysFromToday(-15),
-      progress: 100,
-      status: "Achieved",
-      category: "Employment",
-      parentId: null,
-      goalText: "Complete the food handler course and pass the exam.",
-      enrollee: "Tasha Coleman",
-      comments: [],
-    },
-    {
-      id: 13,
-      goal: "Open a Savings Account",
-      targetDate: isoDaysFromToday(30),
-      progress: 90,
-      status: "On Track",
-      category: "Financial",
-      parentId: null,
-      goalText: "Open a savings account and set up an automatic deposit.",
-      enrollee: "Tasha Coleman",
-      comments: [],
-    },
-  ],
-}
-
-// Session-only store (prototype): member goals survive tab/page switches.
-let memberGoalsCache: Record<number, any[]> | null = null
-
 /**
  * Supervisor "Viewing" selection (Community care 001; moved to the page
  * header by US 20293): "My Members" or the members of anyone who reports to
@@ -1262,10 +1035,10 @@ export function CommunityCareMemberPage({
   // Member Goals & Progress (Community care 001): the shared Goals modal,
   // with its own goals keyed by member id (never the youth goals).
   const memberGoals = useGoalsProgress<{ id: number; name: string }>(
-    memberGoalsCache ?? MEMBER_GOALS_SEED,
+    getMemberGoals(),
   )
   useEffect(() => {
-    memberGoalsCache = memberGoals.goalsData
+    saveMemberGoals(memberGoals.goalsData)
   }, [memberGoals.goalsData])
   // Goals dashboard "+ New Goal": the modal first asks for the member.
   const [goalsPickingMember, setGoalsPickingMember] = useState(false)

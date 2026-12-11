@@ -1097,11 +1097,26 @@ interface YouthAcademicsViewProps {
   /** Youth's stable Constituent ID. School Transportation Details are saved
    *  against it (per term); without it they stay in local state only. */
   constituentId?: number;
+  /** Optional (US 20513, phones): view only — the transportation fields
+   *  are disabled and Grade Assignment & Matriculation, Save and Assign
+   *  Courses are hidden. */
+  readOnly?: boolean;
 }
 
 export function YouthAcademicsView({
   constituentId,
+  readOnly = false,
 }: YouthAcademicsViewProps = {}) {
+  // US 20513 (phones): view only — fields inside a disabled fieldset (the
+  // US 20446 Attempt 1 pattern).
+  const viewOnly = (fields: React.ReactNode) =>
+    readOnly ? (
+      <fieldset disabled className="min-w-0 space-y-4">
+        {fields}
+      </fieldset>
+    ) : (
+      fields
+    );
   // Opening Academics selects the first term in the table by default.
   const [selectedTermId, setSelectedTermId] = useState<
     number | null
@@ -1354,6 +1369,7 @@ export function YouthAcademicsView({
             >
               Select Terms
             </Button>
+            {!readOnly && (
             <Button
               className="h-8 rounded-full slds-text-4 text-white shadow-none"
               style={{
@@ -1365,6 +1381,7 @@ export function YouthAcademicsView({
             >
               Grade Assignment &amp; Matriculation
             </Button>
+            )}
             <Button
               className="h-8 rounded-full slds-text-4 text-white shadow-none"
               style={{
@@ -1557,6 +1574,7 @@ export function YouthAcademicsView({
               </p>
             </div>
 
+            {viewOnly(<>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label
@@ -1658,7 +1676,9 @@ export function YouthAcademicsView({
                 placeholder="Enter transportation notes"
               />
             </div>
+            </>)}
 
+            {!readOnly && (
             <div className="flex justify-end">
               <Button
                 className="h-9 rounded-full slds-text-4 text-white shadow-none"
@@ -1684,6 +1704,7 @@ export function YouthAcademicsView({
                 Save
               </Button>
             </div>
+            )}
           </div>
         )}
       </div>
@@ -1741,6 +1762,7 @@ export function YouthAcademicsView({
               </p>
             )}
           </div>
+          {!readOnly && (
           <Button
             className="h-9 rounded-full slds-text-4 text-white shadow-none flex-shrink-0"
             style={{
@@ -1769,6 +1791,7 @@ export function YouthAcademicsView({
           >
             Assign Courses
           </Button>
+          )}
         </div>
 
         {/* Courses content */}
@@ -1795,6 +1818,7 @@ export function YouthAcademicsView({
               No courses have been assigned to this academic
               term.
             </p>
+            {!readOnly && (
             <Button
               className="h-9 rounded-full slds-text-4 text-white shadow-none"
               style={{ backgroundColor: "#145F33" }}
@@ -1810,6 +1834,7 @@ export function YouthAcademicsView({
             >
               Assign Courses
             </Button>
+            )}
           </div>
         ) : (
           <table className="w-full border-collapse">

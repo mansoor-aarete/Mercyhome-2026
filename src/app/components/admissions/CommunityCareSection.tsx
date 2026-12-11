@@ -107,8 +107,12 @@ export function discardCommunityCareNotes(
  */
 export function CommunityCareSection({
   constituentId,
+  readOnly = false,
 }: {
   constituentId: string;
+  /** Optional (US 20513, phones): view only — no Add / Edit / Remove and
+   *  the notes can't be changed. */
+  readOnly?: boolean;
 }) {
   const record = useCommunityCare(constituentId);
 
@@ -269,14 +273,16 @@ export function CommunityCareSection({
         >
           Community Care
         </h3>
-        <Button
-          variant="outline-primary"
-          size="sm"
-          onClick={openAdd}
-        >
-          <Plus aria-hidden="true" />
-          Add Community Need
-        </Button>
+        {!readOnly && (
+          <Button
+            variant="outline-primary"
+            size="sm"
+            onClick={openAdd}
+          >
+            <Plus aria-hidden="true" />
+            Add Community Need
+          </Button>
+        )}
       </div>
 
       <div className="p-4 space-y-6">
@@ -285,7 +291,11 @@ export function CommunityCareSection({
           <EmptyState
             icon={HeartHandshake}
             title="No Community Needs"
-            description="Add a Community Need to track Community Care services for this constituent."
+            description={
+              readOnly
+                ? undefined
+                : "Add a Community Need to track Community Care services for this constituent."
+            }
             className="py-6"
           />
         ) : (
@@ -300,12 +310,14 @@ export function CommunityCareSection({
                     Start Date
                   </TableHead>
                   <TableHead variant="slds">End Date</TableHead>
-                  <TableHead
-                    variant="slds"
-                    className="text-right"
-                  >
-                    Actions
-                  </TableHead>
+                  {!readOnly && (
+                    <TableHead
+                      variant="slds"
+                      className="text-right"
+                    >
+                      Actions
+                    </TableHead>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -324,6 +336,7 @@ export function CommunityCareSection({
                         ? formatMdy(`${a.endDate}T00:00:00`)
                         : "—"}
                     </TableCell>
+                    {!readOnly && (
                     <TableCell className="px-4 text-right">
                       <Button
                         variant="ghost-primary"
@@ -342,6 +355,7 @@ export function CommunityCareSection({
                         <Trash2 aria-hidden="true" />
                       </Button>
                     </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -364,6 +378,7 @@ export function CommunityCareSection({
             rows={6}
             className="min-h-32"
             value={notesValue}
+            readOnly={readOnly}
             onChange={(e) =>
               storeNotesDraft(constituentId, e.target.value)
             }

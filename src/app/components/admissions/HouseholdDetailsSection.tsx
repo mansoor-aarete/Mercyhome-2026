@@ -34,7 +34,12 @@ interface HouseholdDetail {
   annualIncome: string;
 }
 
-export function HouseholdDetailsSection() {
+export function HouseholdDetailsSection({
+  readOnly = false,
+}: {
+  /** Optional (US 20513, phones): view only — no Edit. */
+  readOnly?: boolean;
+} = {}) {
   const isMobile = useIsMobile();
   // Current household details
   const [householdId] = useState("HH-2024-001");
@@ -321,6 +326,7 @@ export function HouseholdDetailsSection() {
             Household Details
           </h3>
           <div className="flex items-center gap-2">
+            {!readOnly && (
             <button
               className="px-2 py-1 bg-transparent font-medium flex items-center gap-1.5 bh-outlined-primary"
               onClick={handleEditHousehold}
@@ -334,6 +340,7 @@ export function HouseholdDetailsSection() {
             >
               <Pencil className="h-3 w-auto" /> Edit
             </button>
+            )}
           </div>
         </div>
         <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">

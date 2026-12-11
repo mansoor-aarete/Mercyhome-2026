@@ -1,6 +1,18 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { CommunityCareObservationsFeed } from "../pages/CommunityCareObservationsFeed";
-import { getProfileObservations } from "../../data/profileObservations";
+import {
+  addProfileObservation,
+  getProfileObservations,
+} from "../../data/profileObservations";
+import { CommunityCareObservationSheet } from "../pages/CommunityCareObservationSheet";
+import {
+  MEMBER_ROWS,
+  getMemberGoals,
+  saveMemberGoals,
+} from "../../data/communityCareMemberRows";
+import { useGoalsProgress } from "../goals/useGoalsProgress";
+import { GoalsProgressDialog } from "../goals/GoalsProgressDialog";
+import { EmptyState } from "../ui/empty-state";
 import { CommunityCareFinancialSupport } from "../pages/CommunityCareFinancialSupport";
 // Members column on the profile's read-only Referrals (Community Care staff).
 const PROFILE_REFERRAL_MEMBERS = [
@@ -34,6 +46,7 @@ import {
 import {
   ChevronRight,
   Plus,
+  Target,
   User,
   Users,
   Building2,
@@ -140,7 +153,11 @@ import {
 } from "./CommunityCareMemberProfileNav";
 import { useIsMobile } from "../ui/use-mobile";
 import { PHONE_ONE_COLUMN, PHONE_TAP_TARGETS } from "../ui/utils";
-import { MobileSectionsSheet } from "../pages/CommunityCareMobileList";
+import {
+  MobileCardList,
+  MobileRecordCard,
+  MobileSectionsSheet,
+} from "../pages/CommunityCareMobileList";
 import { addIncidentReportRecord } from "../../data/incidentReportStore";
 import type { SubmittedIncident } from "./ConstituentCreateIncidentDialog";
 import {
@@ -11270,6 +11287,61 @@ Contact Information:
     : "Youth sections";
   const phoneNav = phoneLayout && isMobile;
 
+  // US 20513 (phones): Goals for a Community Care Member with a My Members
+  // row — the same goals store and Goals & Progress modal as the My Members
+  // "Update goal" button. Profiles without one get no Goals tab.
+  const goalsMember = memberConstituent
+    ? MEMBER_ROWS.find((r) => r.constituentId === memberConstituent.id)
+    : undefined;
+  const memberGoals = useGoalsProgress<{ id: number; name: string }>(
+    getMemberGoals(),
+  );
+  const loadedGoals = useRef(memberGoals.goalsData);
+  useEffect(() => {
+    if (memberGoals.goalsData !== loadedGoals.current)
+      saveMemberGoals(memberGoals.goalsData);
+  }, [memberGoals.goalsData]);
+  // US 20513 (phones): Add Observation on the Observations tab — the My
+  // Members observation form, saved to this profile's observations.
+  const [observing, setObserving] = useState<{
+    id: number;
+    name: string;
+    program: string;
+    profileId: number | string | null;
+  } | null>(null);
+  const [, setObservationsSaved] = useState(0);
+
+  // US 20513 (phones): the Constituent Details tabs in scope, in ticket
+  // order (filtered like PHONE_HIDDEN_SECTIONS in My Members). CPI, Contact
+  // Log and Readmissions are hidden; Goals is phone-only.
+  const phoneOverviewTabs: [string, string][] = [
+    ["constituent-details", "Constituent Details"],
+    ["relationships", "Relationships"],
+    ["connections", "Connections"],
+    ...(goalsMember ? [["goals", "Goals"] as [string, string]] : []),
+    ...(showMemberExtras
+      ? [["observations", "Observations"] as [string, string]]
+      : []),
+    ["documents", "Documents"],
+  ];
+  // A hidden section or tab open when the screen becomes phone width:
+  // show Constituent Details.
+  useEffect(() => {
+    if (!phoneNav) return;
+    const inScope =
+      activeTab === "overview"
+        ? phoneOverviewTabs.some(([v]) => v === activeOverviewSection)
+        : memberNavCurrentLabel({ ...memberNavArgs, phone: true }) !==
+          "Sections";
+    if (!inScope) {
+      setActiveTab("overview");
+      setActiveOverviewSection("constituent-details");
+    }
+  }, [phoneNav, activeTab, activeOverviewSection, activeHealthSection, goalsMember, showMemberExtras]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Phones: Constituent Details, Education and Vocation, Health Overview
+  // and Campus Restrictions are view only.
+  const phoneReadOnly = phoneNav;
+
   return (
     <div
       className={`h-full flex flex-col overflow-hidden animate-in fade-in slide-in-from-right-4${phone(`max-md:overflow-y-auto ${PHONE_TAP_TARGETS}`)}`}
@@ -11502,8 +11574,10 @@ Contact Information:
               </div>
             </div>
           </div>
-          {/* Phones: the actions sit full width under the name. */}
-          <div className={`flex flex-wrap gap-2${phone("max-md:w-full max-md:flex-col")}`}>
+          {/* Phones: the actions sit full width under the name. US 20513:
+              with "+ New Log" hidden a constituent profile has none left,
+              so the empty row is hidden too. */}
+          <div className={`flex flex-wrap gap-2${phone(`max-md:w-full max-md:flex-col${hideStatusSelect && hideConvertButton && !isAdmissionsModule ? " max-md:hidden" : ""}`)}`}>
             {!hideStatusSelect && (
               <>
                 {/* Feature A: Pipeline Stage dropdown — controls Pipeline Progress */}
@@ -11635,9 +11709,10 @@ Contact Information:
                 )}
               </>
             )}
+            {/* US 20513: no "+ New Log" on phones. */}
             <Button
               variant="outline"
-              className={phoneLayout ? "max-md:w-full" : undefined}
+              className={phoneLayout ? "max-md:hidden" : undefined}
               onMouseEnter={(e) => {
                 e.currentTarget.style.backgroundColor =
                   "var(--slds-g-color-background-row-hover)";
@@ -12433,20 +12508,57 @@ Contact Information:
               <div className="mb-3">
                 <MobileSectionsSheet
                   title={memberNavLabel}
-                  current={memberNavCurrentLabel(memberNavArgs)}
+                  current={memberNavCurrentLabel({
+                    ...memberNavArgs,
+                    phone: true,
+                  })}
                   open={sectionsOpen}
                   onOpenChange={setSectionsOpen}
                 >
-                  {/* The same navigation as the sidebar. */}
+                  {/* The same navigation as the sidebar, in-scope
+                      sections only (US 20513). */}
                   <div data-leave-guard className="px-4 pb-12">
                     <CommunityCareMemberProfileNav
                       ariaLabel={memberNavLabel}
                       {...memberNavArgs}
+                      phone
                       onNavigate={() => setSectionsOpen(false)}
                     />
                   </div>
                 </MobileSectionsSheet>
               </div>
+            )}
+            {/* US 20513 (phones): the quick-add dialogs — the same Goals &
+                Progress modal and observation form as My Members. */}
+            {phoneNav && goalsMember && (
+              <GoalsProgressDialog
+                open={memberGoals.open}
+                onOpenChange={memberGoals.setOpen}
+                person={memberGoals.viewingPerson}
+                onClose={() => memberGoals.setViewingPerson(null)}
+                title="Member Goals & Progress"
+                state={memberGoals}
+              />
+            )}
+            {phoneNav && showMemberExtras && (
+              <CommunityCareObservationSheet
+                member={observing}
+                onOpenChange={(open) => {
+                  if (!open) setObserving(null);
+                }}
+                onSave={(obs) => {
+                  addProfileObservation(String(lead.id), lead.name ?? "", {
+                    ...obs,
+                    author: getDemoUserName(),
+                    memberName: lead.name ?? "",
+                  });
+                  setObservationsSaved((n) => n + 1);
+                  setObserving(null);
+                  toast.success(
+                    `Observation saved for ${lead.name ?? "the member"}.`,
+                  );
+                }}
+              />
             )}
             {/* OVERVIEW TAB */}
             {activeTab === "overview" && (
@@ -12636,7 +12748,9 @@ Contact Information:
                   >
                     <MemberTabs
                       value={
-                        [
+                        (phoneNav
+                          ? phoneOverviewTabs.map(([v]) => v)
+                          : [
                           "constituent-details",
                           "cpi",
                           "relationships",
@@ -12645,7 +12759,7 @@ Contact Information:
                           "documents",
                           ...(showMemberExtras ? ["observations"] : []),
                           ...(showReadmissions ? ["readmissions"] : []),
-                        ].includes(activeOverviewSection)
+                        ]).includes(activeOverviewSection)
                           ? activeOverviewSection
                           : ""
                       }
@@ -12655,7 +12769,8 @@ Contact Information:
                         variant="underline"
                         aria-label="Constituent Details sections"
                       >
-                        {[
+                        {/* US 20513: phones list only the in-scope tabs. */}
+                        {(phoneNav ? phoneOverviewTabs : [
                           ["constituent-details", "Constituent Details"],
                           ["cpi", "CPI"],
                           ["relationships", "Relationships"],
@@ -12665,7 +12780,7 @@ Contact Information:
                           ...(showMemberExtras ? [["observations", "Observations"]] : []),
                           // US 20445 / BA feedback 12/07: last tab.
                           ...(showReadmissions ? [["readmissions", "Readmissions"]] : []),
-                        ].map(([value, label]) => (
+                        ]).map(([value, label]) => (
                           <MemberTabsTrigger
                             key={value}
                             value={value}
@@ -12695,6 +12810,111 @@ Contact Information:
                 >
                   {/* Observations (Youth / Community Care Member profiles):
                       only this member's observations. */}
+                  {/* US 20513 (phones): Add Observation, as on My Members. */}
+                  {phoneNav &&
+                    showMemberExtras &&
+                    activeOverviewSection === "observations" && (
+                      <div className="mb-3">
+                        <Button
+                          className="w-full max-md:h-11"
+                          onClick={() =>
+                            setObserving({
+                              id: goalsMember?.id ?? (Number(lead.id) || 0),
+                              name: lead.name ?? "",
+                              program:
+                                goalsMember?.program ??
+                                memberConstituent?.program ??
+                                "",
+                              profileId: String(lead.id),
+                            })
+                          }
+                        >
+                          <Plus aria-hidden="true" />
+                          Add Observation
+                        </Button>
+                      </div>
+                    )}
+                  {/* US 20513 (phones): the member's goals, updated in the
+                      same Goals & Progress modal as My Members. */}
+                  {phoneNav &&
+                    goalsMember &&
+                    activeOverviewSection === "goals" && (
+                      <div className="space-y-3">
+                        <Button
+                          className="w-full max-md:h-11"
+                          onClick={() =>
+                            memberGoals.openGoals({
+                              id: goalsMember.id,
+                              name: goalsMember.name,
+                            })
+                          }
+                        >
+                          <Target aria-hidden="true" />
+                          Update goal
+                        </Button>
+                        {(() => {
+                          const goals = (
+                            (memberGoals.goalsData[goalsMember.id] ??
+                              []) as {
+                              id: number;
+                              goal: string;
+                              progress: number;
+                              category?: string;
+                              targetDate?: string;
+                              parentId: number | null;
+                            }[]
+                          ).filter((g) => g.parentId === null);
+                          if (goals.length === 0)
+                            return (
+                              <EmptyState
+                                icon={Target}
+                                title="No goals added yet"
+                                className="py-6"
+                              />
+                            );
+                          // Status as the Goals modal shows it.
+                          const status = (p: number) =>
+                            p === 100
+                              ? "Achieved"
+                              : p >= 50
+                                ? "On Track"
+                                : "In Progress";
+                          return (
+                            <MobileCardList label="Goals">
+                              {goals.map((g) => (
+                                <MobileRecordCard
+                                  key={g.id}
+                                  title={g.goal}
+                                  badges={
+                                    <Badge
+                                      variant={
+                                        status(g.progress) === "Achieved"
+                                          ? "success"
+                                          : status(g.progress) === "On Track"
+                                            ? "info"
+                                            : "neutral"
+                                      }
+                                    >
+                                      {status(g.progress)}
+                                    </Badge>
+                                  }
+                                  fields={[
+                                    ["Progress", `${g.progress}%`],
+                                    [
+                                      "Target Date",
+                                      g.targetDate
+                                        ? isoToMdy(g.targetDate.slice(0, 10))
+                                        : "—",
+                                    ],
+                                    ["Category", g.category || "—"],
+                                  ]}
+                                />
+                              ))}
+                            </MobileCardList>
+                          );
+                        })()}
+                      </div>
+                    )}
                   {showMemberExtras &&
                     activeOverviewSection === "observations" && (
                       <CommunityCareObservationsFeed
@@ -12724,6 +12944,7 @@ Contact Information:
                         <OrgconstituentDetailsView
                           key={memberConstituent.id}
                           constituent={memberConstituent}
+                          readOnly={phoneReadOnly}
                         />
                       )}
                       {activeOverviewSection === "relationships" && (
@@ -12752,6 +12973,7 @@ Contact Information:
                     activeOverviewSection ===
                     "constituent-details" && (
                     <ConstituentDetailsSection
+                      readOnly={phoneReadOnly}
                       // Remount per person so a draft never carries over.
                       key={
                         isAdmissionsModule
@@ -12832,6 +13054,7 @@ Contact Information:
                         scope={documentScope}
                         youthName={documentOwnerName}
                         initialViewDocumentId={initialViewDocumentId}
+                        renewOnPhone={phoneNav}
                       />
                     ) : youthConstituentId !== null ? (
                       <DocumentsSection
@@ -13450,6 +13673,7 @@ Contact Information:
 
             {/* HEALTH OVERVIEW TAB */}
             <LeadDetailHealthOverviewTab
+              readOnly={phoneReadOnly}
               youthConstituentId={youthConstituentId}
               medicationYouthId={linkedYouth?.id ?? null}
               activeHealthSection={activeHealthSection}
@@ -13771,6 +13995,7 @@ Contact Information:
 
             {/* CAMPUS RESTRICTIONS TAB */}
             <LeadDetailCampusRestrictionsTab
+              readOnly={phoneReadOnly}
               MHGB_STAFF={MHGB_STAFF}
               RESTRICTION_TYPES={RESTRICTION_TYPES}
               YOUTH_CONSTITUENTS={YOUTH_CONSTITUENTS}
@@ -13883,6 +14108,7 @@ Contact Information:
               <div className="w-full">
                 <YouthAcademicsView
                   constituentId={youthConstituentId ?? undefined}
+                  readOnly={phoneReadOnly}
                 />
               </div>
             )}

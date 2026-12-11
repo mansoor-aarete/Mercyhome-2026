@@ -7,6 +7,7 @@ import { FieldError, FieldLabel } from "../ui/field";
 import { DateInput } from "../ui/date-input";
 import { Textarea } from "../ui/textarea";
 import { RadioGroup, RadioGroupItem } from "../ui/radio-group";
+import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
 import {
   Select,
   SelectContent,
@@ -47,6 +48,9 @@ interface LeadDetailCampusRestrictionsTabProps {
   openCrModify: any;
   /** True when saved restrictions could not be read (not the same as empty). */
   restrictionsReadFailed?: boolean;
+  /** Optional (US 20513, phones): view only — no Modify / Add; the
+   *  restrictions are listed as cards. */
+  readOnly?: boolean;
   s: any;
   saveCrForm: any;
   setCrDialogOpen: any;
@@ -68,7 +72,7 @@ const COLUMNS = [
 // Radix Select cannot hold "" as an item value: this clears an optional field.
 const NONE = "__none__";
 
-export function LeadDetailCampusRestrictionsTab({ MHGB_STAFF, RESTRICTION_TYPES, YOUTH_CONSTITUENTS, activeTab, campusRestrictions, crDialogOpen, crEditingId, crForm, crSelectedId, openCrAdd, openCrModify, restrictionsReadFailed = false, saveCrForm, setCrDialogOpen, setCrForm, setCrSelectedId }: LeadDetailCampusRestrictionsTabProps) {
+export function LeadDetailCampusRestrictionsTab({ MHGB_STAFF, RESTRICTION_TYPES, YOUTH_CONSTITUENTS, activeTab, campusRestrictions, crDialogOpen, crEditingId, crForm, crSelectedId, openCrAdd, openCrModify, restrictionsReadFailed = false, readOnly = false, saveCrForm, setCrDialogOpen, setCrForm, setCrSelectedId }: LeadDetailCampusRestrictionsTabProps) {
   if (activeTab !== "campusRestrictions") return null;
 
   const set = (field: string, value: string) =>
@@ -157,6 +161,7 @@ export function LeadDetailCampusRestrictionsTab({ MHGB_STAFF, RESTRICTION_TYPES,
               <Badge variant="success">{campusRestrictions.length}</Badge>
             )}
           </div>
+          {!readOnly && (
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
@@ -174,6 +179,7 @@ export function LeadDetailCampusRestrictionsTab({ MHGB_STAFF, RESTRICTION_TYPES,
               + Add
             </Button>
           </div>
+          )}
         </div>
 
         {restrictionsReadFailed ? null : campusRestrictions.length === 0 ? (
@@ -181,10 +187,31 @@ export function LeadDetailCampusRestrictionsTab({ MHGB_STAFF, RESTRICTION_TYPES,
             <EmptyState
               icon={Ban}
               title="No campus restrictions found"
-              description='Click "Add" to create one.'
+              description={readOnly ? undefined : 'Click "Add" to create one.'}
               className="py-6"
             />
           </div>
+        ) : readOnly ? (
+          // Phones, view only: the table's columns as cards.
+          <MobileCardList label="Campus Restrictions">
+            {campusRestrictions.map((r: any) => (
+              <MobileRecordCard
+                key={r.id}
+                title={r.type}
+                fields={[
+                  ["Youth", r.youth],
+                  ["Start Date", r.startDate],
+                  ["End Date", r.endDate || "—"],
+                  ["Implemented By", r.implementedBy || "—"],
+                ]}
+                moreFields={[
+                  ["Campus Contact", r.campusContact || "—"],
+                  ["Restorative Measures", r.restorativeMeasureDetails || "—"],
+                  ["Ended By", r.endedBy || "—"],
+                ]}
+              />
+            ))}
+          </MobileCardList>
         ) : (
           <>
             <div className="overflow-x-auto">

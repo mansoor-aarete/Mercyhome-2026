@@ -11,7 +11,7 @@ import {
   READMISSION_REQUESTED_ROLE,
   READMIT_ROLE,
 } from "../../lib/readmissions";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Checkbox } from "../ui/checkbox";
 import { Label } from "../ui/label";
 import { Button } from "../ui/button";
@@ -165,7 +165,11 @@ function StatusBadge({ status }: { status: string }) {
 export function ConstituentDetailsSection({
   constituentId,
   birthNameOwner,
+  readOnly = false,
 }: {
+  /** Optional (US 20513, phones): view only — fields disabled, no New /
+   *  Add / Edit / Delete / Save. */
+  readOnly?: boolean;
   /** Constituent ID; when set, the shared Community Care subsection renders. */
   constituentId?: string;
   /** Owner of Birth Name / Maiden Name (US 20161). Set for Admissions and
@@ -782,9 +786,21 @@ export function ConstituentDetailsSection({
     toast.success("Attribute deleted successfully");
   };
 
+  // US 20513 (phones): view only — a card's fields inside a disabled
+  // fieldset (the US 20446 Attempt 1 pattern).
+  const viewOnly = (card: ReactNode) =>
+    readOnly ? (
+      <fieldset disabled className="min-w-0">
+        {card}
+      </fieldset>
+    ) : (
+      card
+    );
+
   return (
     <div className="space-y-6 w-full">
       {/* CONSOLIDATED: Basic Information Section */}
+      {viewOnly(
       <div
         className="overflow-hidden"
         style={{
@@ -1321,6 +1337,7 @@ export function ConstituentDetailsSection({
           </div>
         </div>
       </div>
+      )}
 
       {/* Addresses Section */}
       <div
@@ -1344,6 +1361,7 @@ export function ConstituentDetailsSection({
           <h3 className="text-[13px] font-semibold text-[#080707]">
             Constituent Addresses
           </h3>
+          {!readOnly && (
           <button
             className="px-2 py-1 bg-transparent font-medium flex items-center gap-1.5 bh-outlined-primary"
             onClick={handleAddAddress}
@@ -1356,6 +1374,7 @@ export function ConstituentDetailsSection({
           >
             <Plus className="h-3 w-auto" /> New
           </button>
+          )}
         </div>
         <div className="overflow-x-auto">
           {addresses.length > 0 ? (
@@ -1378,7 +1397,7 @@ export function ConstituentDetailsSection({
                       ["Type", address.type],
                       ["Is Primary", address.isPrimary ? "Yes" : "No"],
                     ]}
-                    menu={[
+                    menu={readOnly ? undefined : [
                       {
                         label: "Edit",
                         icon: <Pencil aria-hidden="true" />,
@@ -1682,6 +1701,7 @@ export function ConstituentDetailsSection({
       </div>
 
       {/* Contact Preference */}
+      {viewOnly(
       <div
         className="overflow-hidden"
         style={{
@@ -1762,6 +1782,7 @@ export function ConstituentDetailsSection({
           </div>
         </div>
       </div>
+      )}
 
       {/* CONSOLIDATED: Contact Information (Emails + Phones) */}
       <div
@@ -1799,6 +1820,7 @@ export function ConstituentDetailsSection({
               >
                 Email Addresses
               </h4>
+              {!readOnly && (
               <button
                 className="px-2 py-1 bg-transparent font-medium flex items-center gap-1.5 bh-outlined-primary"
                 onClick={handleAddEmail}
@@ -1812,6 +1834,7 @@ export function ConstituentDetailsSection({
               >
                 <Plus className="h-3 w-auto" /> Add Email
               </button>
+              )}
             </div>
             <div className="overflow-x-auto">
               {emails.length > 0 ? (
@@ -1830,7 +1853,7 @@ export function ConstituentDetailsSection({
                             email.doNotTieToAddress ? "Yes" : "No",
                           ],
                         ]}
-                        menu={[
+                        menu={readOnly ? undefined : [
                           {
                             label: "Edit",
                             icon: <Pencil aria-hidden="true" />,
@@ -2047,6 +2070,7 @@ export function ConstituentDetailsSection({
               >
                 Phone Numbers
               </h4>
+              {!readOnly && (
               <button
                 className="px-2 py-1 bg-transparent font-medium flex items-center gap-1.5 bh-outlined-primary"
                 onClick={handleAddPhone}
@@ -2060,6 +2084,7 @@ export function ConstituentDetailsSection({
               >
                 <Plus className="h-3 w-auto" /> Add Phone
               </button>
+              )}
             </div>
             <div className="overflow-x-auto">
               {phones.length > 0 ? (
@@ -2082,7 +2107,7 @@ export function ConstituentDetailsSection({
                             getAddressDisplayName(phone.tieToAddress),
                           ],
                         ]}
-                        menu={[
+                        menu={readOnly ? undefined : [
                           {
                             label: "Edit",
                             icon: <Pencil aria-hidden="true" />,
@@ -2343,6 +2368,7 @@ export function ConstituentDetailsSection({
               >
                 Websites
               </h4>
+              {!readOnly && (
               <button
                 className="px-2 py-1 bg-transparent font-medium flex items-center gap-1.5 bh-outlined-primary"
                 onClick={handleAddWebsite}
@@ -2356,6 +2382,7 @@ export function ConstituentDetailsSection({
               >
                 <Plus className="h-3 w-auto" /> Add Website
               </button>
+              )}
             </div>
             <div className="overflow-x-auto">
               {websites.length > 0 ? (
@@ -2380,7 +2407,7 @@ export function ConstituentDetailsSection({
                           ["Description", website.description || "-"],
                           ["Type", website.type],
                         ]}
-                        menu={[
+                        menu={readOnly ? undefined : [
                           {
                             label: "Edit",
                             icon: <Pencil aria-hidden="true" />,
@@ -2645,6 +2672,7 @@ export function ConstituentDetailsSection({
           <h3 className="text-[13px] font-semibold text-[#080707]">
             Roles
           </h3>
+          {!readOnly && (
           <button
             className="px-2 py-1 bg-transparent font-medium flex items-center gap-1.5 bh-outlined-primary"
             onClick={handleAddRole}
@@ -2657,6 +2685,7 @@ export function ConstituentDetailsSection({
           >
             <Plus className="h-3 w-auto" /> New
           </button>
+          )}
         </div>
         <div className="overflow-x-auto">
           {roles.length > 0 ||
@@ -2674,7 +2703,7 @@ export function ConstituentDetailsSection({
                       ["End Date", role.endDate],
                       ["Details", role.details],
                     ]}
-                    menu={[
+                    menu={readOnly ? undefined : [
                       {
                         label: "Edit",
                         icon: <Pencil aria-hidden="true" />,
@@ -2957,7 +2986,7 @@ export function ConstituentDetailsSection({
       </div>
 
       {/* Household Details Section */}
-      <HouseholdDetailsSection />
+      <HouseholdDetailsSection readOnly={readOnly} />
 
       {/* Address Dialog */}
       <Dialog
@@ -3890,11 +3919,13 @@ export function ConstituentDetailsSection({
           <CommunityCareSection
             key={constituentId}
             constituentId={constituentId}
+            readOnly={readOnly}
           />
         </div>
       )}
 
-      {/* Action Buttons */}
+      {/* Action Buttons — none when view only (US 20513, phones) */}
+      {!readOnly && (
       <div className="flex items-center justify-end gap-3 mt-4">
         <Button
           variant="outline"
@@ -3938,6 +3969,7 @@ export function ConstituentDetailsSection({
           Save
         </Button>
       </div>
+      )}
     </div>
   );
 }

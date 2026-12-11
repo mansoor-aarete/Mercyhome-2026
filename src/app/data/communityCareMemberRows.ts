@@ -64,3 +64,250 @@ export const MEMBER_ROWS = [
 }))
 // `program` holds the member's Community Need (COMMUNITY_NEED_OPTIONS),
 // shown as "Community Need" (Community care 001, PROTOTYPE values).
+
+// Member Goals & Progress, moved as-is from
+// components/pages/CommunityCareMemberPage.tsx so the member's Constituent
+// Profile can use the same goals without importing a page component.
+
+/** YYYY-MM-DD `days` from today (keeps overdue mock goals overdue). */
+function isoDaysFromToday(days: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() + days)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+}
+
+// Member Goals & Progress (Community care 001): seed goals for a few My
+// Members rows, keyed by MEMBER_ROWS id. Same goal shape as the Program Log
+// youth goals; kept separate from them. Other members start empty.
+export const MEMBER_GOALS_SEED: Record<number, any[]> = {
+  1: [
+    // Maya Patel
+    {
+      id: 1,
+      goal: "Secure Stable Long-Term Housing",
+      targetDate: "2027-02-28",
+      progress: 60,
+      status: "On Track",
+      category: "Housing",
+      parentId: null,
+      goalText:
+        "Move from transitional housing into a stable long-term lease with a manageable monthly rent.",
+      enrollee: "Maya Patel",
+      comments: [
+        {
+          id: 1,
+          author: "Staff User",
+          date: "10/28/2026",
+          time: "2:10 PM",
+          text: "Housing application submitted; waiting on landlord reference check.",
+        },
+      ],
+    },
+    {
+      id: 2,
+      goal: "Build a Monthly Budget",
+      targetDate: "2026-12-15",
+      progress: 30,
+      status: "In Progress",
+      category: "Financial",
+      parentId: null,
+      goalText:
+        "Create and follow a monthly budget that covers rent, utilities and savings.",
+      enrollee: "Maya Patel",
+      comments: [],
+    },
+  ],
+  2: [
+    // Dr. Samuel Brooks
+    {
+      id: 3,
+      goal: "Complete Job Readiness Program",
+      targetDate: "2027-01-31",
+      progress: 100,
+      status: "Achieved",
+      category: "Employment",
+      parentId: null,
+      goalText:
+        "Finish all job readiness sessions, including resume writing and interview practice.",
+      enrollee: "Dr. Samuel Brooks",
+      comments: [
+        {
+          id: 1,
+          author: "Staff User",
+          date: "11/02/2026",
+          time: "10:45 AM",
+          text: "Completed the final mock interview session.",
+        },
+      ],
+    },
+  ],
+  3: [
+    // Jordan Ellis
+    {
+      id: 4,
+      goal: "Attend Weekly Support Group",
+      targetDate: "2027-03-31",
+      progress: 45,
+      status: "In Progress",
+      category: "Wellness",
+      parentId: null,
+      goalText:
+        "Attend the weekly community support group for at least three months.",
+      enrollee: "Jordan Ellis",
+      comments: [],
+    },
+    // Overdue (target date before today) — shows under "At risk".
+    {
+      id: 5,
+      goal: "Complete Resume Workshop",
+      targetDate: isoDaysFromToday(-20),
+      progress: 10,
+      status: "In Progress",
+      category: "Employment",
+      parentId: null,
+      goalText: "Finish the four-session resume workshop and submit a final resume.",
+      enrollee: "Jordan Ellis",
+      comments: [],
+    },
+  ],
+  5: [
+    // Carlos Mendoza
+    {
+      id: 6,
+      goal: "Finish GED",
+      targetDate: isoDaysFromToday(40),
+      progress: 85,
+      status: "On Track",
+      category: "Education",
+      parentId: null,
+      goalText: "Pass the remaining GED subject tests.",
+      enrollee: "Carlos Mendoza",
+      comments: [
+        {
+          id: 1,
+          author: "Staff User",
+          date: "11/03/2026",
+          time: "1:15 PM",
+          text: "Passed the math section; science test scheduled.",
+        },
+      ],
+    },
+    {
+      id: 7,
+      goal: "Build a Monthly Budget",
+      targetDate: isoDaysFromToday(-40),
+      progress: 100,
+      status: "Achieved",
+      category: "Financial",
+      parentId: null,
+      goalText: "Create a budget covering rent, utilities and savings.",
+      enrollee: "Carlos Mendoza",
+      comments: [],
+    },
+    // Overdue (target date before today) — shows under "At risk".
+    {
+      id: 8,
+      goal: "Apply to 5 Jobs",
+      targetDate: isoDaysFromToday(-10),
+      progress: 20,
+      status: "In Progress",
+      category: "Employment",
+      parentId: null,
+      goalText: "Submit applications to five entry-level positions.",
+      enrollee: "Carlos Mendoza",
+      comments: [
+        {
+          id: 1,
+          author: "Staff User",
+          date: "10/28/2026",
+          time: "3:40 PM",
+          text: "One application submitted; follow-up planned.",
+        },
+      ],
+    },
+  ],
+  7: [
+    // Kevin O'Brien
+    {
+      id: 9,
+      goal: "Secure a Housing Voucher",
+      targetDate: isoDaysFromToday(75),
+      progress: 30,
+      status: "In Progress",
+      category: "Housing",
+      parentId: null,
+      goalText: "Complete the voucher application and attend the intake interview.",
+      enrollee: "Kevin O'Brien",
+      comments: [],
+    },
+  ],
+  4: [
+    // Rachel Nguyen
+    {
+      id: 10,
+      goal: "Enroll in Parenting Class",
+      targetDate: isoDaysFromToday(60),
+      progress: 0,
+      status: "Active",
+      category: "Family",
+      parentId: null,
+      goalText: "Register for and start the community parenting class.",
+      enrollee: "Rachel Nguyen",
+      comments: [],
+    },
+    {
+      id: 11,
+      goal: "Schedule a Health Check-up",
+      targetDate: isoDaysFromToday(20),
+      progress: 50,
+      status: "On Track",
+      category: "Wellness",
+      parentId: null,
+      goalText: "Book and attend an annual check-up with a primary care provider.",
+      enrollee: "Rachel Nguyen",
+      comments: [],
+    },
+  ],
+  9: [
+    // Tasha Coleman
+    {
+      id: 12,
+      goal: "Earn Food Handler Certificate",
+      targetDate: isoDaysFromToday(-15),
+      progress: 100,
+      status: "Achieved",
+      category: "Employment",
+      parentId: null,
+      goalText: "Complete the food handler course and pass the exam.",
+      enrollee: "Tasha Coleman",
+      comments: [],
+    },
+    {
+      id: 13,
+      goal: "Open a Savings Account",
+      targetDate: isoDaysFromToday(30),
+      progress: 90,
+      status: "On Track",
+      category: "Financial",
+      parentId: null,
+      goalText: "Open a savings account and set up an automatic deposit.",
+      enrollee: "Tasha Coleman",
+      comments: [],
+    },
+  ],
+}
+
+// Session-only store (prototype): member goals survive tab/page switches.
+// Shared by the My Members Goals button and the member's Constituent
+// Profile (US 20513, phones), so both read and update the same goals.
+let memberGoalsCache: Record<number, any[]> | null = null
+
+/** The member goals (session cache, else the seed), keyed by MEMBER_ROWS id. */
+export function getMemberGoals(): Record<number, any[]> {
+  return memberGoalsCache ?? MEMBER_GOALS_SEED
+}
+
+/** Saves the member goals for the session. */
+export function saveMemberGoals(goals: Record<number, any[]>): void {
+  memberGoalsCache = goals
+}

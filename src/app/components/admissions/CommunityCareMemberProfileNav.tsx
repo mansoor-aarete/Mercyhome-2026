@@ -43,10 +43,67 @@ type NavArgs = {
   hasPass: boolean;
   /** Called after an item is chosen (phones: closes the Sections sheet). */
   onNavigate?: () => void;
+  /** Phones (US 20513): only the in-scope sections, see PHONE_HIDDEN_*. */
+  phone?: boolean;
 };
 
+// US 20513 (phones only): the Sections sheet lists only the in-scope
+// sections. The same groups and items as the sidebar, filtered; Campus
+// Restrictions moves to the end of the list. Desktop / tablet unchanged.
+const PHONE_HIDDEN_GROUPS = new Set([
+  "treatment",
+  "incidents",
+  "testing",
+  "admissions",
+]);
+const PHONE_HIDDEN_ITEMS = new Set([
+  // General: Program Enrollment is in the header; Pass is not in scope.
+  "programEnrollment",
+  "pass",
+  // Education and Vocation: only Academics and Classes.
+  "educationVocation",
+  "employment",
+  "financialLiteracy",
+  "postSecondaryOptions",
+  "specialty",
+  "tutorMatches",
+  "tutorScheduledSessions",
+  "financialSupport",
+  // Health Overview: only Medication and Physical Health.
+  "mental",
+  "substance",
+]);
+
+function phoneGroups(groups: Group[]): Group[] {
+  const visible = groups
+    .filter((g) => !PHONE_HIDDEN_GROUPS.has(g.key))
+    .map((g) => ({
+      ...g,
+      items: g.items?.filter((it) => !PHONE_HIDDEN_ITEMS.has(it.key)),
+    }));
+  const general = visible.find((g) => g.key === "general");
+  const campus = general?.items?.find((it) => it.key === "campusRestrictions");
+  if (!general || !campus) return visible;
+  general.items = general.items?.filter((it) => it !== campus);
+  general.active = general.items?.some((it) => it.selected) ?? false;
+  return [
+    ...visible,
+    {
+      key: "campusRestrictions",
+      label: campus.label,
+      active: campus.selected,
+      direct: { active: campus.selected, onSelect: campus.onSelect },
+    },
+  ];
+}
+
 /** The navigation's groups and items, with their selected state. */
-function memberNavGroups({
+function memberNavGroups(args: NavArgs): Group[] {
+  const groups = allMemberNavGroups(args);
+  return args.phone ? phoneGroups(groups) : groups;
+}
+
+function allMemberNavGroups({
   activeTab,
   setActiveTab,
   activeOverviewSection,

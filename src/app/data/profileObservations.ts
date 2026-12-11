@@ -36,3 +36,12 @@ export function getProfileObservations(memberId: string, memberName: string): Fe
   cache.set(memberId, rows)
   return rows
 }
+
+/** Adds an observation to this member's profile list (session only). */
+export function addProfileObservation(
+  memberId: string,
+  memberName: string,
+  observation: FeedObservation,
+): void {
+  cache.set(memberId, [...getProfileObservations(memberId, memberName), observation])
+}

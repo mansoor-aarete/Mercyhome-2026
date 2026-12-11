@@ -198,7 +198,18 @@ function MedicationRow({
   );
 }
 
-export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { activeSubTab?: string }) {
+export function MedicationsTabContent({
+  activeSubTab = "prescriptions",
+  readOnly = false,
+}: {
+  activeSubTab?: string;
+  /** Optional (US 20513, phones): view only — row menus keep only their
+   *  View actions. */
+  readOnly?: boolean;
+}) {
+  // US 20513 (phones): view only keeps a row menu's View actions only.
+  const viewMenu = <T extends { label: string }>(items: T[]): T[] =>
+    readOnly ? items.filter((i) => i.label.startsWith("View")) : items;
   // Phones (< md): the tables below render as the phase-1 card list instead.
   const isMobile = useIsMobile();
 
@@ -1745,7 +1756,7 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
                         ["Executed Date", consent.executedDate],
                       ]}
                       menuLabel={consent.startDate}
-                      menu={[
+                      menu={viewMenu([
                         {
                           label: "View Consent Document",
                           icon: <Eye aria-hidden="true" />,
@@ -1771,7 +1782,7 @@ export function MedicationsTabContent({ activeSubTab = "prescriptions" }: { acti
                           ),
                           onSelect: () => console.log(`Initiating renewal for consent: ${consent.id}`),
                         },
-                      ]}
+                      ])}
                     />
                   ))}
                 </MobileCardList>

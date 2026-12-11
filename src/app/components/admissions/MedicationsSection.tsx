@@ -18,8 +18,14 @@ export function MedicationsSection({
   youthId,
   medicationYouthId = null,
   youthDisplayName,
+  readOnly = false,
 }: {
   hideOtcDashboard?: boolean;
+  /** Optional (US 20513, phones): view only — the record views only
+   *  (Medications, OTCs, Overview, Medication History), with no Add /
+   *  Edit; the Pack Meds, Count, Log and OTC Dashboard workflows are
+   *  hidden. */
+  readOnly?: boolean;
   youthId?: string;
   medicationYouthId?: string | null;
   /** Name shown on Pack Med labels/checklists when no youthId is known. */
@@ -38,10 +44,8 @@ export function MedicationsSection({
     const keys = [
       "medications",
       "otcs",
-      ...(hideOtcDashboard ? [] : ["otc-dashboard"]),
-      "packmeds",
-      "count",
-      "log",
+      ...(hideOtcDashboard || readOnly ? [] : ["otc-dashboard"]),
+      ...(readOnly ? [] : ["packmeds", "count", "log"]),
       "overview",
       "history",
     ];
@@ -52,7 +56,17 @@ export function MedicationsSection({
     const l = strip.getBoundingClientRect();
     const a = active.getBoundingClientRect();
     strip.scrollLeft += a.left - l.left - (l.width - a.width) / 2;
-  }, [activeMedicationSection, hideOtcDashboard]);
+  }, [activeMedicationSection, hideOtcDashboard, readOnly]);
+  // US 20513: a workflow sub-tab open when the view becomes view only.
+  useEffect(() => {
+    if (
+      readOnly &&
+      ["otc-dashboard", "packmeds", "count", "log"].includes(
+        activeMedicationSection,
+      )
+    )
+      setActiveMedicationSection("history");
+  }, [readOnly, activeMedicationSection]);
 
   // Mock consent data for dashboard - In production this would come from API
   const mockDashboardConsents = [
@@ -223,7 +237,7 @@ export function MedicationsSection({
           OTCs
         </button>
         {/* AC8: OTC Dashboard Tab */}
-        {!hideOtcDashboard && (
+        {!hideOtcDashboard && !readOnly && (
           <button
             onClick={() =>
               setActiveMedicationSection("otc-dashboard")
@@ -245,6 +259,7 @@ export function MedicationsSection({
             OTC Dashboard
           </button>
         )}
+        {!readOnly && (<>
         <button
           onClick={() => setActiveMedicationSection("packmeds")}
           className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
@@ -299,6 +314,7 @@ export function MedicationsSection({
         >
           Log
         </button>
+        </>)}
         <button
           onClick={() => setActiveMedicationSection("overview")}
           className={`px-4 py-3 text-[13px] font-medium transition-colors relative whitespace-nowrap max-md:shrink-0 ${
@@ -346,9 +362,9 @@ export function MedicationsSection({
         }
       >
         {activeMedicationSection === "medications" ? (
-          <MedicationsView />
+          <MedicationsView readOnly={readOnly} />
         ) : activeMedicationSection === "otcs" ? (
-          <StandardOTCView />
+          <StandardOTCView readOnly={readOnly} />
         ) : activeMedicationSection === "otc-dashboard" &&
           !hideOtcDashboard ? (
           <OTCConsentDashboard
@@ -378,6 +394,7 @@ export function MedicationsSection({
               >
                 Medication History
               </h2>
+              {!readOnly && (
               <button
                 className="flex items-center h-7 rounded-full slds-text-4 font-medium text-white transition-colors px-[12px] py-[0px]"
                 style={{ backgroundColor: "#145F33" }}
@@ -396,11 +413,13 @@ export function MedicationsSection({
                 <Plus className="h-3 w-4" />
                 Add
               </button>
+              )}
             </div>
-            <MedicationsTabContent activeSubTab="history" />
+            <MedicationsTabContent activeSubTab="history" readOnly={readOnly} />
           </div>
         ) : (
           <MedicationsTabContent
+            readOnly={readOnly}
             activeSubTab={
               activeMedicationSection || "medications"
             }
