@@ -708,7 +708,13 @@ export function CommunityCareMyTasks() {
                         onValueChange={(v) => v && setPlQuick(v as PlQuick)}
                       >
                         {PL_QUICK_FILTERS.map((q) => (
-                          <ToggleGroupItem key={q.key} value={q.key}>
+                          <ToggleGroupItem
+                            key={q.key}
+                            value={q.key}
+                            // US 20512: on phones each filter keeps its full
+                            // label (the row scrolls) and a 44px tap target.
+                            className="max-md:h-11 max-md:min-w-fit"
+                          >
                             {q.label}
                           </ToggleGroupItem>
                         ))}

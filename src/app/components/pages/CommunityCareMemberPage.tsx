@@ -9,7 +9,7 @@ import { GoalsProgressDialog } from "../goals/GoalsProgressDialog"
 import { CommunityCareMemberGoals } from "./CommunityCareMemberGoals"
 import { useGoalsProgress } from "../goals/useGoalsProgress"
 import { OverflowList } from "../ui/overflow-list"
-import { useNavigate, useParams } from "react-router"
+import { useLocation, useNavigate, useParams } from "react-router"
 import {
   CalendarDays,
   CheckCircle2,
@@ -125,6 +125,9 @@ const SECTIONS = [
   "Referral",
   "Financial Support",
 ]
+// US 20512: sections left out of the phone section Select (the desktop
+// section list still shows all of them).
+const PHONE_HIDDEN_SECTIONS = new Set(["Observations", "Goals", "Relationships"])
 
 const STATS = [
   {
@@ -885,6 +888,7 @@ export function CommunityCareMemberPage({
   viewingStaffId?: number
 } = {}) {
   const navigate = useNavigate()
+  const location = useLocation()
   const params = useParams()
   const id = memberId != null ? String(memberId) : params.id
   const member = CONSTITUENTS.find(
@@ -911,6 +915,13 @@ export function CommunityCareMemberPage({
   // Phones (< md): the section list becomes a full-width Select above the
   // content and tables re-stack as Card rows. Desktop/tablet unchanged.
   const isMobile = useIsMobile()
+  // US 20512: if a phone-hidden section is open when the screen becomes
+  // phone width, show My Members.
+  useEffect(() => {
+    if (isMobile && PHONE_HIDDEN_SECTIONS.has(SECTIONS[section].trim())) {
+      setSection(0)
+    }
+  }, [isMobile, section])
   const [role, setRole] = useState("all")
   const [program, setProgram] = useState("all")
   const [query, setQuery] = useState("")
@@ -1074,14 +1085,37 @@ export function CommunityCareMemberPage({
       </span>
     )
   }
-  const memberName = (r: MemberRow) => (
+  // US 20512: the member name opens the Constituent profile (same link button
+  // as the Community Care tab) when the row has a Constituent record;
+  // otherwise it stays plain text.
+  const memberName = (r: MemberRow) => {
+    const constituent = CONSTITUENTS.find((c) => c.name === r.name)
+    return constituent ? (
+      <button
+        type="button"
+        onClick={() =>
+          navigate(`/constituents/${constituent.id}`, {
+            state: {
+              backTo: `${location.pathname}${location.search}`,
+              backLabel: "My Members",
+            },
+          })
+        }
+        className="max-md:min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none"
+        style={{ color: "var(--color-link-blue)", fontSize: "inherit" }}
+        title={`View profile for ${r.name}`}
+      >
+        {r.name}
+      </button>
+    ) : (
     <span
       className="inline-flex items-center gap-1.5 min-w-0"
       style={{ color: "var(--slds-g-color-text-default)" }}
     >
       <span className="truncate max-md:whitespace-normal max-md:break-words">{r.name}</span>
     </span>
-  )
+    )
+  }
   const memberActions = (r: MemberRow) => (
     <div className="flex flex-wrap gap-2">
       <Button
@@ -1090,7 +1124,7 @@ export function CommunityCareMemberPage({
         className="rounded-full border-[#145F33] text-[#145F33] max-md:h-11"
         onClick={() => memberGoals.openGoals({ id: r.id, name: r.name })}
       >
-        Goals
+        {isMobile ? "Update goal" : "Goals"}
       </Button>
       <Button
         variant="outline"
@@ -1107,7 +1141,7 @@ export function CommunityCareMemberPage({
           })
         }}
       >
-        Observation
+        {isMobile ? "Add observation" : "Observation"}
       </Button>
       <Button
         variant="outline"
@@ -1118,7 +1152,7 @@ export function CommunityCareMemberPage({
           setConnectionFor(r)
         }}
       >
-        Add Connection
+        {isMobile ? "Add connection" : "Add Connection"}
       </Button>
     </div>
   )
@@ -1436,7 +1470,7 @@ export function CommunityCareMemberPage({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {SECTIONS.map((label, i) => (
+                  {SECTIONS.map((label, i) => PHONE_HIDDEN_SECTIONS.has(label.trim()) ? null : (
                     <SelectItem key={i} value={String(i)} className="min-h-11">
                       {label.trim()}
                     </SelectItem>
@@ -1829,7 +1863,7 @@ export function CommunityCareMemberPage({
             </section>
           ) : (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 max-md:hidden">
                 {STATS.map((s, i) => {
                   const content = (
                     <StatCardContent

@@ -2,6 +2,17 @@ import { ChevronDown, Pencil } from "@/app/lib/lucide-icons"
 import { cn } from "../../lib/utils"
 import { useState, useRef, useEffect } from "react"
 import { createPortal } from "react-dom"
+import { useIsMobile } from "../ui/use-mobile"
+
+// US 20512: on phones Community Care shows only Community Care, My Members
+// and My Tasks. These tabs are hidden there (max-md:hidden); their pages
+// still open from a direct URL.
+const PHONE_HIDDEN_TABS = new Set([
+  "CC Compliance",
+  "CC Team",
+  "CC Transitioning",
+  "CC Readmissions",
+])
 
 // `id` is the stable identifier used for matching/routing; `label` is only
 // ever rendered as display text. They're equal for every pre-existing item
@@ -273,6 +284,7 @@ interface NavbarProps {
 
 export function Navbar({ activeTab, onTabChange }: NavbarProps) {
   const [selectedModule, setSelectedModule] = useState<string>("admissions")
+  const isMobile = useIsMobile()
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
   const [tabDropdownOpen, setTabDropdownOpen] = useState<string | null>(null)
   const dropdownRef = useRef<HTMLDivElement>(null)
@@ -406,6 +418,12 @@ export function Navbar({ activeTab, onTabChange }: NavbarProps) {
     setSelectedModule(moduleValue)
     setIsDropdownOpen(false)
 
+    // US 20512: entering Community Care on a phone opens My Members.
+    if (isMobile && moduleValue === "community-care") {
+      onTabChange("CC My Members")
+      return
+    }
+
     // Switch to the first tab of the selected module
     const firstTabOfModule = NAV_ITEMS.find(
       (item) => item.module === moduleValue,
@@ -521,7 +539,13 @@ export function Navbar({ activeTab, onTabChange }: NavbarProps) {
         const isDropdownOpenForThisTab = tabDropdownOpen === item.id
 
         return (
-          <li key={item.id} className="h-full relative">
+          <li
+            key={item.id}
+            className={cn(
+              "h-full relative",
+              PHONE_HIDDEN_TABS.has(item.id) && "max-md:hidden",
+            )}
+          >
             <button
               ref={(el) => {
                 if (el) {

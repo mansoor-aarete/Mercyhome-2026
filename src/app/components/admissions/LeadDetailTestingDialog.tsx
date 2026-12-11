@@ -315,7 +315,9 @@ export function LeadDetailTestingDialog(
         onOpenChange={setTestingDialogOpen}
       >
         <DialogContent
-          className="sm:max-w-4xl max-h-[calc(100vh-32px)] flex flex-col gap-0 p-0"
+          // US 20512: phones get 44px native selects (Test, Examiner, topic
+          // status), like the other form fields.
+          className="sm:max-w-4xl max-h-[calc(100vh-32px)] flex flex-col gap-0 p-0 max-md:[&_select]:min-h-11"
           style={{
             backgroundColor:
               "var(--slds-g-color-background-base)",

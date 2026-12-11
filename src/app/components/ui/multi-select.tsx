@@ -148,6 +148,8 @@ function MultiSelect({
                     key={option}
                     value={option}
                     onSelect={() => toggle(option)}
+                    // Phones (< md): 44px option rows, same as SelectItem.
+                    className="max-md:min-h-11"
                     aria-selected={value.includes(option)}
                     aria-checked={
                       inline
