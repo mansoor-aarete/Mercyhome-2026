@@ -9,7 +9,7 @@ import { GoalsProgressDialog } from "../goals/GoalsProgressDialog"
 import { CommunityCareMemberGoals } from "./CommunityCareMemberGoals"
 import { useGoalsProgress } from "../goals/useGoalsProgress"
 import { OverflowList } from "../ui/overflow-list"
-import { useLocation, useNavigate, useParams } from "react-router"
+import { useNavigate, useParams } from "react-router"
 import {
   CalendarDays,
   CheckCircle2,
@@ -888,7 +888,6 @@ export function CommunityCareMemberPage({
   viewingStaffId?: number
 } = {}) {
   const navigate = useNavigate()
-  const location = useLocation()
   const params = useParams()
   const id = memberId != null ? String(memberId) : params.id
   const member = CONSTITUENTS.find(
@@ -1099,8 +1098,8 @@ export function CommunityCareMemberPage({
         onClick={() =>
           navigate(`/constituents/${constituent.id}`, {
             state: {
-              backTo: `${location.pathname}${location.search}`,
-              backLabel: "My Members",
+              backTo: "/community-care",
+              backLabel: "Community Care",
             },
           })
         }
