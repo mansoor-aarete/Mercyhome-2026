@@ -1187,6 +1187,10 @@ export function AdmissionsDashboard() {
                               "var(--slds-c-card-radius-border)",
                             boxShadow: "var(--slds-g-shadow-3)",
                           }}
+                          // Keep focus in the search box while pressing a
+                          // result (or its scrollbar): otherwise the box's
+                          // blur closes the list before the click lands.
+                          onMouseDown={(e) => e.preventDefault()}
                         >
                           {searchFilteredLeads.length > 0 ? (
                             <>
@@ -1250,8 +1254,10 @@ export function AdmissionsDashboard() {
                                           }}
                                         >
                                           {lead.name
-                                            .split(" ")
-                                            .map((n) => n[0])
+                                            .split(/\s+/)
+                                            .filter(Boolean)
+                                            .slice(0, 2)
+                                            .map((w) => w[0]!.toUpperCase())
                                             .join("")}
                                         </div>
                                         <div className="flex-1 min-w-0">
