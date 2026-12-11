@@ -1086,10 +1086,13 @@ export function CommunityCareMemberPage({
     )
   }
   // US 20512: the member name opens the Constituent profile (same link button
-  // as the Community Care tab) when the row has a Constituent record;
-  // otherwise it stays plain text.
+  // as the Community Care tab) when the row has a Constituent record
+  // (`constituentId`); otherwise it stays plain text.
   const memberName = (r: MemberRow) => {
-    const constituent = CONSTITUENTS.find((c) => c.name === r.name)
+    const constituent =
+      r.constituentId != null
+        ? CONSTITUENTS.find((c) => c.id === r.constituentId)
+        : undefined
     return constituent ? (
       <button
         type="button"

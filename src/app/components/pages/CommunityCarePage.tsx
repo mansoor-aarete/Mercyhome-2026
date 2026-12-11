@@ -88,6 +88,7 @@ import {
   qualifiesForCommunityCare,
 } from "../../lib/communityCareEngagement"
 import { CURRENT_COMMUNITY_CARE_STAFF_ID } from "../../data/communityCareTeam"
+import { MEMBER_ROWS } from "../../data/communityCareMemberRows"
 // Brings constituents created from Mentor Applications into CONSTITUENTS,
 // exactly as the Constituents page does (side-effect import).
 import "../../data/ffMentorApplicationStore"
@@ -105,10 +106,13 @@ const MY_MEMBERS_PAGE_ID = MY_MEMBERS_PAGE_MEMBER_ID
 // 180 days): lib/communityCareEngagement.ts, shared with the Re-Admittance
 // Request form (US 20445).
 // DOB column (Community care 001), MM/DD/YYYY as in My Members. Uses the
-// record's own DOB when it has one (mentor-created records); otherwise a
+// record's own DOB when it has one (mentor-created records), then the My
+// Members row's DOB (US 20512, linked by constituentId); otherwise a
 // stable mock derived from the id, like the other mocks on this page.
 function dobFor(c: { id: number; mentorDetails?: { dob: string } }): string {
   if (c.mentorDetails?.dob) return c.mentorDetails.dob
+  const memberRowDob = MEMBER_ROWS.find((r) => r.constituentId === c.id)?.dob
+  if (memberRowDob) return memberRowDob
   const pad = (n: number) => String(n).padStart(2, "0")
   const month = ((c.id * 7) % 12) + 1
   const day = ((c.id * 13) % 28) + 1
