@@ -240,6 +240,9 @@ export function seriesPeriod(occurrences: OccurrenceLike[]): string {
 const startKey = (o: { startDate: string; startTime: string }) =>
   (dayNumber(o.startDate) ?? 0) * 1440 + (minutesOf(o.startTime) ?? 0);
 
+/** Minutes since the epoch day of an occurrence's start (wall clock). */
+export const occurrenceStartKey = startKey;
+
 /** "Now" as the same key (local wall clock). */
 export function nowKey(now: Date = new Date()): number {
   return (

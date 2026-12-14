@@ -29,6 +29,11 @@ import {
 } from "./transitionSummaryStore";
 import { transitionDeadlines } from "../lib/transitionDeadlines";
 import {
+  getRecurringOccurrences,
+  isUnfinalizedOccurrence,
+  occurrenceStartIso,
+} from "./recurringConnectionOccurrences";
+import {
   getSummaryTasks,
   isSummaryTaskOverdue,
 } from "./transitionSummaryTaskStore";
@@ -587,7 +592,9 @@ export function getUnfinalizedIncidentsForProgram(
 // Same Program → Youth linkage and module-store convention as above.
 
 export interface ConnectionRecord {
-  id: number;
+  /** Number for these mock records; a recurring occurrence's own id
+   *  (e.g. "20507-5") for saved occurrences (US 20507). */
+  id: number | string;
   constituentIds: number[];
   /** ISO local date-time "YYYY-MM-DDTHH:MM:SS" */
   startDateTime: string;
@@ -950,19 +957,40 @@ export function setSubstanceTestsData(
 }
 
 /** Program → active Youth → Connections started in the last 30 days whose
- *  Status is not Finalized, newest first. */
+ *  Status is not Finalized, newest first. Also the youths' saved recurring
+ *  occurrences (US 20507), each judged on its own: started in the last 30
+ *  days and not Submitted/Finalized or Cancelled. */
 export function getUnfinalizedConnectionsForProgram(
   programId: number,
 ): ConnectionRecord[] {
   const youthIds = activeYouthIds(programId);
   const from = `${daysFromToday(-30)}T00:00:00`;
-  return getConnections()
+  const occurrences: ConnectionRecord[] = getRecurringOccurrences()
     .filter(
+      ({ ownerId, occurrence }) =>
+        youthIds.has(Number(ownerId)) &&
+        isUnfinalizedOccurrence(occurrence) &&
+        occurrenceStartIso(occurrence) >= from,
+    )
+    .map(({ ownerId, occurrence: o }) => ({
+      id: o.id,
+      constituentIds: [Number(ownerId)],
+      startDateTime: occurrenceStartIso(o),
+      status: o.status ?? "Scheduled",
+      isFinalized: false,
+      connectionType: o.type,
+      staff: "—",
+      notes: "",
+    }));
+  return [
+    ...getConnections().filter(
       (c) =>
         c.status !== FINALIZED_STATUS &&
         c.startDateTime >= from &&
         c.constituentIds.some((id) => youthIds.has(id)),
-    )
+    ),
+    ...occurrences,
+  ]
     .sort((a, b) =>
       b.startDateTime.localeCompare(a.startDateTime),
     );

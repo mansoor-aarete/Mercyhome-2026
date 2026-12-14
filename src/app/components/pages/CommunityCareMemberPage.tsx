@@ -110,6 +110,13 @@ import {
 } from "./CommunityCareMobileList"
 import { COMMUNITY_NEED_OPTIONS } from "../../data/communityNeedsStore"
 import { connectionSubType } from "../../lib/connectionSubType"
+import {
+  getRecurringOccurrences,
+  isUnfinalizedOccurrence,
+  isUpcomingOccurrence,
+  type OwnedOccurrence,
+} from "../../data/recurringConnectionOccurrences"
+import { useAllYouthConnections } from "../../data/youthConnectionStore"
 import { Label } from "../ui/label"
 import {
   COMMUNITY_CARE_TEAM,
@@ -563,6 +570,32 @@ export function saveMemberConnections(
 /** Page member whose My Members view the Community Care page embeds. */
 export const MY_MEMBERS_PAGE_MEMBER_ID = 9301
 
+/** A Community Care Member's name by Constituent ID ("" when not one). */
+function communityCareMemberName(id: string): string {
+  return (
+    CONSTITUENTS.find(
+      (c) =>
+        String(c.id) === id &&
+        c.type === "Individual" &&
+        hasRole(c, "Community Care Member"),
+    )?.name ?? ""
+  )
+}
+
+/** US 20507: Community Care Members' saved recurring occurrences, as this
+ *  page's Connection rows (the member shown as the row's member). */
+function communityCareOccurrences(
+  keep: (o: OwnedOccurrence["occurrence"]) => boolean,
+  list: OwnedOccurrence[] = getRecurringOccurrences(),
+): Connection[] {
+  return list.flatMap(({ ownerId, occurrence }) => {
+    const memberName = communityCareMemberName(ownerId)
+    return memberName && keep(occurrence)
+      ? [{ ...occurrence, memberName } as unknown as Connection]
+      : []
+  })
+}
+
 /** Sortable key for a connection's start: MM/DD/YYYY + "h:mm AM/PM". */
 function connectionStartKey(c: Connection): string {
   const d = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(c.startDate || "")
@@ -583,6 +616,8 @@ export function getUnfinalizedCommunityCareConnections(): Connection[] {
   const lists = [
     getMemberConnections(MY_MEMBERS_PAGE_MEMBER_ID),
     ...connectionCache.values(),
+    // US 20507: members' recurring occurrences that have started.
+    communityCareOccurrences((o) => isUnfinalizedOccurrence(o)),
   ]
   for (const list of lists)
     for (const c of list) if (!byId.has(String(c.id))) byId.set(String(c.id), c)
@@ -983,6 +1018,13 @@ export function CommunityCareMemberPage({
   const eventCount = statConnections.filter(
     (c) => c.type === "Community Care Event",
   ).length
+  // US 20507: viewed members' upcoming recurring occurrences (each one
+  // future + Scheduled) also count as Upcoming Connection.
+  const savedYouthConnections = useAllYouthConnections()
+  const upcomingOccurrenceCount = communityCareOccurrences(
+    (o) => o.type !== "Community Care Event" && isUpcomingOccurrence(o),
+    getRecurringOccurrences(savedYouthConnections),
+  ).filter((c) => viewedNames.has(connectionMember(c))).length
   // Upcoming Birthdays (Community care 001): all viewed members (not the
   // filtered rows) whose birthday falls today through today + 30 days.
   const upcomingBirthdayIds = new Set(
@@ -995,7 +1037,7 @@ export function CommunityCareMemberPage({
     label === "UPCOMING EVENTS"
       ? eventCount
       : label === "UPCOMING CONNECTION"
-        ? statConnections.length - eventCount
+        ? statConnections.length - eventCount + upcomingOccurrenceCount
         : label === "UPCOMING BIRTHDAYS"
           ? upcomingBirthdayIds.size
           : label === "MY MEMBERS" && !viewingSelf

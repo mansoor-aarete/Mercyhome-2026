@@ -33,6 +33,13 @@ import {
 } from "../ui/select";
 import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
+import {
+  getRecurringOccurrences,
+  isUpcomingOccurrence,
+  occurrenceStartIso,
+} from "../../data/recurringConnectionOccurrences";
+import { useAllYouthConnections } from "../../data/youthConnectionStore";
+import { CONSTITUENTS } from "../../data/mockConstituents";
 
 // ── Types ───────────────────────────────────────────────────────────────
 type TaskStatus =
@@ -804,9 +811,37 @@ export function UtilityBar({
     ...new Set(tasks.map((t) => t.relatedTo).filter(Boolean)),
   ].sort();
 
+  // US 20507: saved recurring occurrences that are upcoming (future +
+  // Scheduled) are offered too, after the existing ones, soonest first.
+  const savedYouthConnections = useAllYouthConnections();
+  const availableConnections = useMemo<AvailableConnection[]>(
+    () => [
+      ...AVAILABLE_CONNECTIONS,
+      ...getRecurringOccurrences(savedYouthConnections)
+        .filter(({ occurrence }) => isUpcomingOccurrence(occurrence))
+        .sort((a, b) =>
+          occurrenceStartIso(a.occurrence).localeCompare(
+            occurrenceStartIso(b.occurrence),
+          ),
+        )
+        .map(({ ownerId, occurrence: o }) => {
+          const name =
+            CONSTITUENTS.find((c) => String(c.id) === ownerId)?.name ??
+            "";
+          return {
+            id: `occ-${o.id}`,
+            subject: `${o.type} — ${name} (${o.startDate})`,
+            dueDate: o.startDate,
+            relatedTo: name,
+          };
+        }),
+    ],
+    [savedYouthConnections],
+  );
+
   // AC11: add a future connection as a task
   function addConnections() {
-    const toAdd = AVAILABLE_CONNECTIONS.filter(
+    const toAdd = availableConnections.filter(
       (c) =>
         selectedConnections.has(c.id) &&
         !addedConnectionIds.has(c.id),
@@ -2057,7 +2092,7 @@ export function UtilityBar({
                 task view.
               </p>
               <div className="space-y-2 max-h-64 overflow-y-auto">
-                {AVAILABLE_CONNECTIONS.filter(
+                {availableConnections.filter(
                   (c) => !addedConnectionIds.has(c.id),
                 ).map((c) => (
                   <label
@@ -2111,7 +2146,7 @@ export function UtilityBar({
                     </div>
                   </label>
                 ))}
-                {AVAILABLE_CONNECTIONS.filter(
+                {availableConnections.filter(
                   (c) => !addedConnectionIds.has(c.id),
                 ).length === 0 && (
                   <p

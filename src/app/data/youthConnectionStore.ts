@@ -72,6 +72,12 @@ export function useAllYouthConnections(): Record<
   );
 }
 
+/** Every youth's saved list right now (non-reactive readers, e.g. the
+ *  compliance queries; US 20507). */
+export function getAllYouthConnections(): Record<string, unknown[]> {
+  return connectionsByYouth;
+}
+
 /** Test-only reset. */
 export function resetYouthConnectionStore(): void {
   connectionsByYouth = {};

@@ -154,7 +154,12 @@ describe("Program filter, Program on each item, de-duplication", () => {
 
 describe("Program record cards keep their queries", () => {
   it("Unfinalized Connections is the same query (now also the 2 demo appointments)", () => {
-    const ids = (pid: number) => getUnfinalizedConnectionsForProgram(pid).map((c) => c.id);
+    // Mock rows only; recurring occurrences (string ids, US 20507) are
+    // covered in recurringConnectionOccurrences.test.ts.
+    const ids = (pid: number) =>
+      getUnfinalizedConnectionsForProgram(pid)
+        .map((c) => c.id)
+        .filter((id) => typeof id === "number");
     expect(ids(1).sort()).toEqual([203, 206]);
     expect(ids(3).sort()).toEqual([201, 208]);
     expect(getConnections().length).toBe(9);
