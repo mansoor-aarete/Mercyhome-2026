@@ -12,6 +12,7 @@ import {
 } from "../ui/table";
 import {
   ConnectionFormDialog,
+  EXTERNAL_TRANSITION_PLAN_CONNECTION_TYPES,
   type Connection,
 } from "./ConnectionFormDialog";
 import {
@@ -27,7 +28,15 @@ import {
 import { TransitionPlanCalendar } from "./TransitionPlanCalendar";
 import { isoToMdy } from "../../lib/dateFormat";
 import { removePlanConnection } from "../../lib/transitionPlanCalendar";
-import type { PlanConnection } from "../../data/transitionSummaryStore";
+import type {
+  PlanConnection,
+  TransitionSummaryType,
+} from "../../data/transitionSummaryStore";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileRecordCard,
+} from "../pages/CommunityCareMobileList";
 
 // Internal Transition Summary → Plan (US 20101). Reuses the existing
 // Connection form in "transition-summary" mode (three types, participants
@@ -36,6 +45,37 @@ import type { PlanConnection } from "../../data/transitionSummaryStore";
 // persisted until the summary itself is saved. The shared youth
 // connection store is in-memory only, so Plan connections are stored in
 // the summary record (one persisted copy).
+//
+// External Transition Summary → Plan (US 20532): the same Plan, switched by
+// `summaryType`. External offers only EXTERNAL_TRANSITION_PLAN_CONNECTION_TYPES
+// and has no Service Coordination (form, grid). Internal is unchanged.
+
+/** The types a Plan's Connection popup offers. External: its two types,
+ *  plus an edited record's own saved type when it is another one (so an
+ *  older External connection can still be saved). Internal: the form's own
+ *  transition-summary list (no override). */
+export function planTypeOptions(
+  summaryType: TransitionSummaryType,
+  editing: { type?: string } | null | undefined,
+): string[] | undefined {
+  if (summaryType !== "External") return undefined;
+  const saved = editing?.type;
+  return saved && !EXTERNAL_TRANSITION_PLAN_CONNECTION_TYPES.includes(saved)
+    ? [...EXTERNAL_TRANSITION_PLAN_CONNECTION_TYPES, saved]
+    : EXTERNAL_TRANSITION_PLAN_CONNECTION_TYPES;
+}
+
+/** The Plan grid's columns (External: no Service Coordination). */
+export function planColumns(summaryType: TransitionSummaryType): string[] {
+  return [
+    "Type",
+    "Start Date",
+    "End Date",
+    "Location",
+    ...(summaryType === "External" ? [] : ["Service Coordination"]),
+    "Participants",
+  ];
+}
 
 export interface PlanDialogState {
   /** null = adding a new connection. */
@@ -57,6 +97,7 @@ export function TransitionPlanSection({
   onChange,
   youthName = "",
   summaryId = "",
+  summaryType = "Internal",
 }: {
   connections: PlanConnection[];
   readOnly: boolean;
@@ -66,8 +107,22 @@ export function TransitionPlanSection({
   /** US 20274: shown on the printed calendar. */
   youthName?: string;
   summaryId?: string;
+  /** US 20532: "External" → two types, no Service Coordination. Default
+   *  "Internal" keeps today's Plan. */
+  summaryType?: TransitionSummaryType;
 }) {
   const [deleting, setDeleting] = useState<PlanConnection | null>(null);
+  const isExternal = summaryType === "External";
+  const columns = planColumns(summaryType);
+  // Phones (< md): the grid as cards. Desktop / tablet unchanged.
+  const isMobile = useIsMobile();
+  const participantsText = (c: PlanConnection) =>
+    c.participantList
+      .map((p) =>
+        p.role ? `${p.participant} (${p.role})` : p.participant,
+      )
+      .filter(Boolean)
+      .join(", ") || "—";
   // Adapter for the form's list setter. Rows the form adds get a stable
   // Plan id; existing rows keep theirs.
   const setConnections: React.Dispatch<
@@ -118,6 +173,7 @@ export function TransitionPlanSection({
             type="button"
             variant="outline-primary"
             size="sm"
+            className="max-md:h-11"
             onClick={() => onDialogChange({ editing: null })}
           >
             <Plus />
@@ -126,17 +182,58 @@ export function TransitionPlanSection({
         )}
       </div>
       <Card variant="container">
+        {isMobile ? (
+          connections.length === 0 ? (
+            <p className="p-4 slds-text-4 text-[var(--slds-g-color-text-weak)]">
+              No connections added.
+            </p>
+          ) : (
+            <MobileCardList label="Connections">
+              {connections.map((c) => (
+                <MobileRecordCard
+                  key={c.id}
+                  title={c.type}
+                  fields={[
+                    ["Start Date", isoToMdy(c.startDate) || "—"],
+                    ["End Date", isoToMdy(c.endDate) || "—"],
+                    ["Location", (c.location as string) || "—"],
+                    ...(isExternal
+                      ? []
+                      : ([
+                          [
+                            "Service Coordination",
+                            c.serviceCoordination ? "Yes" : "No",
+                          ],
+                        ] as [string, string][])),
+                    ["Participants", participantsText(c)],
+                  ]}
+                  menuLabel={`${c.type} connection`}
+                  menu={
+                    readOnly
+                      ? undefined
+                      : [
+                          {
+                            label: "Modify",
+                            icon: <Pencil aria-hidden="true" />,
+                            onSelect: () => onDialogChange({ editing: c }),
+                          },
+                          {
+                            label: "Delete",
+                            icon: <Trash2 aria-hidden="true" />,
+                            onSelect: () => setDeleting(c),
+                            destructive: true,
+                          },
+                        ]
+                  }
+                />
+              ))}
+            </MobileCardList>
+          )
+        ) : (
         <Table aria-labelledby="its-plan-heading">
           <TableHeader>
             <TableRow hoverable={false}>
-              {[
-                "Type",
-                "Start Date",
-                "End Date",
-                "Location",
-                "Service Coordination",
-                "Participants",
-              ].map((h) => (
+              {columns.map((h) => (
                 <TableHead key={h} variant="slds">
                   {h}
                 </TableHead>
@@ -153,7 +250,7 @@ export function TransitionPlanSection({
               <TableRow hoverable={false}>
                 <TableCell
                   tone="muted"
-                  colSpan={readOnly ? 6 : 7}
+                  colSpan={columns.length + (readOnly ? 0 : 1)}
                 >
                   No connections added.
                 </TableCell>
@@ -171,19 +268,12 @@ export function TransitionPlanSection({
                 <TableCell wrap>
                   {(c.location as string) || "—"}
                 </TableCell>
-                <TableCell>
-                  {c.serviceCoordination ? "Yes" : "No"}
-                </TableCell>
-                <TableCell wrap>
-                  {c.participantList
-                    .map((p) =>
-                      p.role
-                        ? `${p.participant} (${p.role})`
-                        : p.participant,
-                    )
-                    .filter(Boolean)
-                    .join(", ") || "—"}
-                </TableCell>
+                {!isExternal && (
+                  <TableCell>
+                    {c.serviceCoordination ? "Yes" : "No"}
+                  </TableCell>
+                )}
+                <TableCell wrap>{participantsText(c)}</TableCell>
                 {!readOnly && (
                   <TableCell>
                     <Button
@@ -213,6 +303,7 @@ export function TransitionPlanSection({
             ))}
           </TableBody>
         </Table>
+        )}
       </Card>
 
       {!readOnly && (
@@ -230,6 +321,11 @@ export function TransitionPlanSection({
           getNextParticipantId={nextParticipantId}
           initialStartDate={dialog?.startDate}
           mode="transition-summary"
+          typeOptionsOverride={planTypeOptions(
+            summaryType,
+            dialog?.editing,
+          )}
+          omitServiceCoordination={isExternal || undefined}
         />
       )}
       <AlertDialog

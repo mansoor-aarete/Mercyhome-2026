@@ -901,6 +901,7 @@ function ExternalSummaryView({
                 onChange={setPlan}
                 youthName={resolveYouthConstituent(youthId)?.name ?? ""}
                 summaryId={record.id}
+                summaryType="External"
               />
               {saveBar}
             </TabsContent>

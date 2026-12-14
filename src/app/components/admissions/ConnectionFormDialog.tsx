@@ -421,6 +421,14 @@ export const TRANSITION_SUMMARY_CONNECTION_TYPES = [
   "Therapy Session",
 ];
 
+/** External Transition Summary → Plan (US 20532): the only types offered
+ *  for a new External Plan connection (passed as typeOptionsOverride). The
+ *  same existing types the Internal Plan uses; no Transition Shadow. */
+export const EXTERNAL_TRANSITION_PLAN_CONNECTION_TYPES = [
+  "Post-Transition Contact",
+  "Transition Meeting",
+];
+
 export type ConnectionsMode =
   | "default"
   | "physical-health"
@@ -1108,6 +1116,10 @@ export interface ConnectionFormDialogProps {
    *  this order) and accepts only them on save. Omitted everywhere except
    *  the Community Care member page, so other callers are unchanged. */
   typeOptionsOverride?: string[];
+  /** Optional, additive (US 20532, External Transition Summary Plan): no
+   *  Service Coordination field. A new record saves it as false; an edited
+   *  record keeps its stored value. Omitted everywhere else. */
+  omitServiceCoordination?: boolean;
   /** Optional, additive: display text for a Type value (the stored value is
    *  unchanged), e.g. "Community Care File Request" shown as "File Request". */
   typeOptionLabels?: Record<string, string>;
@@ -1191,6 +1203,7 @@ export function ConnectionFormDialog({
   communityCareMemberContext = false,
   referralOrganization,
   typeOptionsOverride,
+  omitServiceCoordination = false,
   typeOptionLabels,
   newConnectionTitle,
   memberOptions,
@@ -3050,8 +3063,9 @@ export function ConnectionFormDialog({
         // Transition summary Plan: participants (with their Constituent
         // IDs) are saved with the record.
         ...(isTransitionSummary && {
-          serviceCoordination:
-            !!connectionFormData.serviceCoordination,
+          serviceCoordination: omitServiceCoordination
+            ? !!editingConnection?.serviceCoordination
+            : !!connectionFormData.serviceCoordination,
           participantList: connectionParticipants,
           participants: connectionParticipants
             .map((p) => p.participant)
@@ -3303,8 +3317,9 @@ export function ConnectionFormDialog({
         // Transition summary Plan: participants (with their Constituent
         // IDs) are saved with the record.
         ...(isTransitionSummary && {
-          serviceCoordination:
-            !!connectionFormData.serviceCoordination,
+          serviceCoordination: omitServiceCoordination
+            ? false
+            : !!connectionFormData.serviceCoordination,
           participantList: connectionParticipants,
           participants: connectionParticipants
             .map((p) => p.participant)
@@ -5972,7 +5987,9 @@ export function ConnectionFormDialog({
                             {/* AC15: Service Coordination - For Therapy Session, Milieu Meeting, Advocate Meeting, and Parent / Family Contact */}
                             {/* Not shown in Physical Health mode (US 20075) */}
                             {/* Also offered for every transition-summary Plan type (US 20101) */}
-                            {((!isPhysicalHealth &&
+                            {/* Not on the External Transition Summary Plan (US 20532) */}
+                            {!omitServiceCoordination &&
+                              ((!isPhysicalHealth &&
                               (connectionFormData.type ===
                                 "Therapy Session" ||
                                 connectionFormData.type ===

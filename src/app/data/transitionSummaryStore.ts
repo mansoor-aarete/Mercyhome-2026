@@ -786,6 +786,44 @@ export function transitionSummariesForYouth(
   );
 }
 
+/** A saved External Plan connection with the summary that owns it. */
+export interface ExternalPlanConnection {
+  summaryId: string;
+  youthId: string;
+  summaryStatus: TransitionSummaryRecord["status"];
+  connection: PlanConnection;
+}
+
+/**
+ * External Transition Summary → Plan (US 20532): the saved Plan connections
+ * of External summaries — one youth's, or every youth's when youthId is
+ * omitted. Read from the summary records (the one copy; never copied into
+ * the youth's connection list), saved content only (an unsaved Plan draft is
+ * not listed), each connection id once. Internal Plans are not included.
+ */
+export function externalPlanConnections(
+  s: Readonly<Snapshot>,
+  youthId?: string,
+): ExternalPlanConnection[] {
+  const seen = new Set<string>();
+  const out: ExternalPlanConnection[] = [];
+  for (const r of Object.values(s.records)) {
+    if (r.type !== "External") continue;
+    if (youthId !== undefined && r.youthId !== youthId) continue;
+    for (const c of r.content.planConnections ?? []) {
+      if (!c?.id || seen.has(c.id)) continue;
+      seen.add(c.id);
+      out.push({
+        summaryId: r.id,
+        youthId: r.youthId,
+        summaryStatus: r.status,
+        connection: c,
+      });
+    }
+  }
+  return out;
+}
+
 // ─── Writes ─────────────────────────────────────────────────────────────────
 
 /** A fresh summary id. Reserve it when a form opens and reuse it on retry. */

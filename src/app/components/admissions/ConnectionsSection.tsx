@@ -52,6 +52,11 @@ import {
   useYouthConnections,
 } from "../../data/youthConnectionStore";
 import {
+  externalPlanConnections,
+  getTransitionSummarySnapshot,
+  useTransitionSummarySnapshot,
+} from "../../data/transitionSummaryStore";
+import {
   allTutorConnections,
   getTutorMatchSnapshot,
   tutorConnectionsForYouth,
@@ -866,6 +871,44 @@ function getStatusBadgeStyle(
 /** Stable empty list (outside overall mode) — avoids render loops. */
 const NO_CONNECTIONS: Connection[] = [];
 
+/** US 20532: shown where an External Transition Summary Plan connection
+ *  would offer Edit / Remove — it is managed in its summary's Plan tab. */
+export const EXTERNAL_PLAN_MANAGED_TEXT =
+  "Managed in the External Transition Summary";
+
+/** The External summary that owns a listed row (US 20532), if any. */
+export const externalPlanSummaryOf = (c: unknown): string | undefined =>
+  (c as { externalPlanSummaryId?: string } | null)?.externalPlanSummaryId;
+
+/**
+ * External Transition Summary Plan connections (US 20532) as rows of this
+ * list: one youth's (or every youth's for Overall Connections), read from
+ * the summary records — the one copy. Rows whose id is already listed are
+ * skipped, so nothing appears twice. Read-only here.
+ */
+export function externalPlanConnectionRows(
+  snapshot: ReturnType<typeof getTransitionSummarySnapshot>,
+  youthId: string | undefined,
+  listedIds: ReadonlySet<string>,
+): Connection[] {
+  return externalPlanConnections(snapshot, youthId)
+    .filter(({ connection }) => !listedIds.has(connection.id))
+    .map(({ connection, summaryId }) => {
+      const c = connection as Record<string, unknown>;
+      return {
+        ...c,
+        startTime: (c.startTime as string | undefined) ?? "",
+        endTime: (c.endTime as string | undefined) ?? "",
+        participants: (c.participants as string | undefined) ?? "",
+        programs: (c.programs as string | undefined) ?? "",
+        attended: !!c.attended,
+        homeVisit: !!c.homeVisit,
+        status: (c.status as ConnectionStatus | undefined) ?? "Scheduled",
+        externalPlanSummaryId: summaryId,
+      } as unknown as Connection;
+    });
+}
+
 const mockConnections: Connection[] = [
   {
     id: "157013",
@@ -1322,12 +1365,37 @@ export function ConnectionsSection({
       ? storeSetConnections
       : setLocalConnections;
   useAutomaticConnectionStatus(connections, setConnections);
+  // External Transition Summary Plan connections (US 20532): listed from the
+  // summary records, read-only. Never part of `connections`, so the dialog,
+  // the status automation and the store setters can't copy or change them.
+  // Youth profile (not Admissions) and Overall Connections only.
+  const transitionSnapshot = useTransitionSummarySnapshot();
+  const externalPlanRows = useMemo(
+    () =>
+      isPhysicalHealth || admissionProfileId || (!isGlobal && !youthId)
+        ? NO_CONNECTIONS
+        : externalPlanConnectionRows(
+            transitionSnapshot,
+            isGlobal ? undefined : youthId,
+            new Set(connections.map((c) => c.id)),
+          ),
+    [
+      isPhysicalHealth,
+      admissionProfileId,
+      isGlobal,
+      youthId,
+      transitionSnapshot,
+      connections,
+    ],
+  );
   // What this section lists: Physical Health shows only its own types.
   const sectionConnections = isPhysicalHealth
     ? connections.filter((c) =>
         PHYSICAL_HEALTH_CONNECTION_TYPES.includes(c.type),
       )
-    : connections;
+    : externalPlanRows.length
+      ? [...connections, ...externalPlanRows]
+      : connections;
   const [isConnectionDialogOpen, setIsConnectionDialogOpen] =
     useState(false);
   const [editingConnection, setEditingConnection] =
@@ -1486,6 +1554,10 @@ export function ConnectionsSection({
   };
 
   const handleEditConnection = (conn: Connection) => {
+    if (externalPlanSummaryOf(conn)) {
+      toast.info(EXTERNAL_PLAN_MANAGED_TEXT);
+      return;
+    }
     if (
       isGlobal &&
       !isFriendsFirstSessionType(conn.type) &&
@@ -1585,6 +1657,10 @@ export function ConnectionsSection({
   };
 
   const handleDeleteConnection = (id: string) => {
+    if (externalPlanRows.some((c) => c.id === id)) {
+      toast.info(EXTERNAL_PLAN_MANAGED_TEXT);
+      return;
+    }
     if (isGlobal) {
       toast.info(
         isFriendsFirstSessionType(
@@ -1950,6 +2026,7 @@ export function ConnectionsSection({
           >
             <Eye className="h-3.5 w-3.5" />
           </button>
+          {externalPlanSummaryOf(conn) ? null : (<>
           <button
             onClick={() =>
               handleEditConnection(conn)
@@ -1994,6 +2071,7 @@ export function ConnectionsSection({
             <Trash2 className="h-3.5 w-3.5" />
           </button>
           )}
+          </>)}
         </div>
       </td>
     </tr>
@@ -2075,6 +2153,8 @@ export function ConnectionsSection({
             icon: <Eye aria-hidden="true" />,
             onSelect: () => handleViewConnection(conn),
           },
+          // External Transition Summary Plan rows (US 20532): View only.
+          ...(externalPlanSummaryOf(conn) ? [] : [
           {
             label: "Edit",
             icon: <Pencil aria-hidden="true" />,
@@ -2093,6 +2173,7 @@ export function ConnectionsSection({
                 onSelect: () => handleDeleteConnection(conn.id),
                 destructive: true,
               },
+          ]),
         ]}
       />
     );
@@ -3338,6 +3419,9 @@ export function ConnectionsSection({
                       </Label>
                     </div>
                   )}
+                  {/* No Service Coordination on External
+                      Transition Summary Plan connections (US 20532). */}
+                  {!externalPlanSummaryOf(viewingConnection) && (
                   <div className="flex items-center gap-2">
                     <input
                       type="checkbox"
@@ -3351,6 +3435,7 @@ export function ConnectionsSection({
                       Service Coordination
                     </Label>
                   </div>
+                  )}
                   {/* Care Planning Meeting → Details "Add Transitioning
                       Role" (Transitioning, Step 01), read-only here. */}
                   {viewingConnection.type ===
@@ -3386,6 +3471,12 @@ export function ConnectionsSection({
             >
               Close
             </Button>
+            {externalPlanSummaryOf(viewingConnection) ? (
+              // US 20532: edited in the summary's Plan tab, not here.
+              <p className="slds-text-3 text-[var(--slds-g-color-text-weak)] self-center">
+                {EXTERNAL_PLAN_MANAGED_TEXT}
+              </p>
+            ) : (
             <Button
               onClick={() => {
                 if (viewingConnection) {
@@ -3398,6 +3489,7 @@ export function ConnectionsSection({
             >
               Edit
             </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
