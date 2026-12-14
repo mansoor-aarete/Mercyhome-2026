@@ -43,6 +43,25 @@ import { MultiSelect } from "../ui/multi-select";
 import { useCommunityCareTableFilters } from "./useCommunityCareConnectionFilters";
 import { useIsMobile } from "../ui/use-mobile";
 import { MobileCardList, MobileRecordCard, MobileSortControl } from "./CommunityCareMobileList";
+import {
+  PAYMENT_SCHEDULES,
+  compareMdy,
+  isMdy,
+  loanDueDates,
+  loanOptionLabel,
+  loanOutstanding,
+  loanPaymentAmount,
+  loanReminderDates,
+  loanReminderEmails,
+  loanRemainingAmount,
+  normalizePaymentSchedule,
+  round2,
+  withGracePeriod,
+  type LoanReminderEmail,
+} from "@/app/lib/financialSupportLoans";
+import { getDemoUserName } from "@/app/lib/demoIdentity";
+import { CONSTITUENTS } from "../../data/mockConstituents";
+import { MEMBER_ROWS } from "../../data/communityCareMemberRows";
 
 const TRANSACTION_TYPES = ["Gift", "Loan", "Repayment"] as const;
 type TransactionType = (typeof TRANSACTION_TYPES)[number];
@@ -59,13 +78,9 @@ const RESOURCE_CATEGORIES = [
 ] as const;
 type ResourceCategory = (typeof RESOURCE_CATEGORIES)[number];
 
-const PAYMENT_SCHEDULES = [
-  "Weekly",
-  "Bi-weekly",
-  "Monthly",
-  "Quarterly",
-  "One-time",
-] as const;
+// Validation messages (US 20506).
+const REQUIRED_MSG = "Please complete the required fields.";
+const AMOUNT_MSG = "Amount must be greater than 0.";
 
 type SupportRecord = {
   id: number;
@@ -80,6 +95,44 @@ type SupportRecord = {
   paymentSchedule?: string;
   emailPaymentReminders?: boolean;
   repaymentPlanNotes?: string;
+  // Loan (US 20506): the 3 months grace period, the date the user entered
+  // before it, the due dates, and the reminders scheduled 3 days before each
+  // (PROTOTYPE: stored only, no email is sent).
+  gracePeriod?: boolean;
+  originalRepaymentDate?: string;
+  dueDates?: string[];
+  reminderDates?: string[];
+  reminderEmails?: LoanReminderEmail[];
+  createdBy?: string;
+  // Repayment (US 20506): the loan it pays toward.
+  loanId?: number;
+};
+
+/** "Maya Patel (Housing Coordinator)" → her email: the Constituent record,
+ *  else the My Members row. "" when there is none. */
+const memberEmailOf = (label: string) => {
+  const name = label.replace(/\s*\([^)]*\)\s*$/, "").trim();
+  return (
+    CONSTITUENTS.find((c) => c.name === name && c.email)?.email ||
+    MEMBER_ROWS.find((r) => r.name === name)?.email ||
+    ""
+  );
+};
+
+/** Loans: current Payment Schedule names (old saved values mapped) and their
+ *  due / reminder dates. */
+const withLoanSchedule = (r: SupportRecord): SupportRecord => {
+  if (r.transactionType !== "Loan") return r;
+  const paymentSchedule = normalizePaymentSchedule(r.paymentSchedule);
+  const dueDates = r.expectedRepaymentDate
+    ? loanDueDates(r.date, r.expectedRepaymentDate, paymentSchedule)
+    : [];
+  return {
+    ...r,
+    paymentSchedule,
+    dueDates,
+    reminderDates: r.emailPaymentReminders ? loanReminderDates(dueDates) : [],
+  };
 };
 
 const PAGE_SIZE = 10;
@@ -127,6 +180,7 @@ function mockRecords(): SupportRecord[] {
       amount: 10,
       transactionType: "Repayment",
       notes: "Monthly repayment installment.",
+      loanId: 2,
     },
     {
       id: 2,
@@ -173,11 +227,15 @@ export function CommunityCareFinancialSupport({
   /** Community Care My Members: MEMBER column + Members multi-select. */
   memberOptions?: string[];
 }) {
-  const [records, setRecords] = useState<SupportRecord[]>(() =>
-    mockRecords().map((r, i) =>
-      memberOptions ? { ...r, member: memberOptions[i % memberOptions.length] } : r,
-    ),
-  );
+  const [records, setRecords] = useState<SupportRecord[]>(() => {
+    const rows = mockRecords().map((r, i) =>
+      withLoanSchedule(memberOptions ? { ...r, member: memberOptions[i % memberOptions.length] } : r),
+    );
+    // A repayment belongs to the same member as the loan it pays toward.
+    return rows.map((r) =>
+      r.loanId != null ? { ...r, member: rows.find((l) => l.id === r.loanId)?.member ?? r.member } : r,
+    );
+  });
 
   const [draftMembers, setDraftMembers] = useState<string[]>([]);
   const [range, setRange] = useState<Range>("all");
@@ -202,6 +260,11 @@ export function CommunityCareFinancialSupport({
   const [draftPaymentSchedule, setDraftPaymentSchedule] = useState("");
   const [draftEmailReminders, setDraftEmailReminders] = useState(false);
   const [draftRepaymentNotes, setDraftRepaymentNotes] = useState("");
+  const [draftGrace, setDraftGrace] = useState(false);
+  // The Expected Repayment Date the user entered before ticking the grace
+  // period; unticking restores it.
+  const [draftOriginalRepaymentDate, setDraftOriginalRepaymentDate] = useState("");
+  const [draftLoanId, setDraftLoanId] = useState<number | null>(null);
 
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -311,9 +374,12 @@ export function CommunityCareFinancialSupport({
 
     setDraftRepaymentDate(rec?.expectedRepaymentDate ?? todayStr());
     setDraftPaymentAmount(rec?.paymentAmount && rec.paymentAmount > 0 ? rec.paymentAmount.toFixed(2) : "");
-    setDraftPaymentSchedule(rec?.paymentSchedule ?? "");
+    setDraftPaymentSchedule(rec?.paymentSchedule ? normalizePaymentSchedule(rec.paymentSchedule) : "");
     setDraftEmailReminders(rec?.emailPaymentReminders ?? false);
     setDraftRepaymentNotes(rec?.repaymentPlanNotes ?? "");
+    setDraftGrace(rec?.gracePeriod ?? false);
+    setDraftOriginalRepaymentDate(rec?.originalRepaymentDate ?? rec?.expectedRepaymentDate ?? todayStr());
+    setDraftLoanId(rec?.loanId ?? null);
 
     setErrors({});
     setDialog({ mode, id: rec?.id });
@@ -323,27 +389,99 @@ export function CommunityCareFinancialSupport({
   const isLoan = draftTransactionType === "Loan";
   const isRepayment = draftTransactionType === "Repayment";
 
+  // Repayment → Loan: the selected member(s)' open loans (still owed > 0).
+  // Balances use saved repayments only, leaving out the one being edited.
+  const editingId = dialog?.mode !== "add" ? dialog?.id : undefined;
+  const savedRepayments = records.filter((r) => r.transactionType === "Repayment");
+  const membersOf = (r: SupportRecord) => (r.member ? r.member.split(", ") : []);
+  const loanMembersMissing = !!memberOptions && draftMembers.length === 0;
+  const loanChoices = loanMembersMissing
+    ? []
+    : records.filter(
+        (r) =>
+          r.transactionType === "Loan" &&
+          (!memberOptions || membersOf(r).some((m) => draftMembers.includes(m))) &&
+          // The loan this repayment is already linked to stays listed (View/Edit).
+          (loanOutstanding(r, savedRepayments, editingId) > 0 || r.id === draftLoanId),
+      );
+  const selectedLoan = loanChoices.find((l) => l.id === draftLoanId);
+  const remainingAmount = selectedLoan
+    ? loanRemainingAmount(selectedLoan, savedRepayments, editingId)
+    : null;
+
+  // Loan → Payment Amount recalculates when Amount, Date, Payment Schedule,
+  // Expected Repayment Date or the grace period changes (US 20506 rule 4).
+  // A hand-edited Payment Amount stays until one of those changes again.
+  const recalcPaymentAmount = (next: {
+    amount?: string;
+    date?: string;
+    repaymentDate?: string;
+    schedule?: string;
+  }) => {
+    const amt = parseFloat(next.amount ?? draftAmount);
+    const schedule = next.schedule ?? draftPaymentSchedule;
+    const value = loanPaymentAmount(
+      isNaN(amt) ? 0 : amt,
+      next.date ?? draftDate,
+      next.repaymentDate ?? draftRepaymentDate,
+      schedule ? normalizePaymentSchedule(schedule) : "",
+    );
+    if (value != null) {
+      setDraftPaymentAmount(value.toFixed(2));
+      setErrors(({ paymentAmount: _pa, ...rest }) => rest);
+    }
+  };
+
+  const setRepaymentDate = (value: string) => {
+    setDraftRepaymentDate(value);
+    setErrors(({ expectedRepaymentDate: _rd, ...rest }) => rest);
+    recalcPaymentAmount({ repaymentDate: value });
+  };
+
+  const toggleGrace = (checked: boolean) => {
+    setDraftGrace(checked);
+    if (checked) {
+      setDraftOriginalRepaymentDate(draftRepaymentDate);
+      setRepaymentDate(isMdy(draftRepaymentDate) ? withGracePeriod(draftRepaymentDate) : draftRepaymentDate);
+    } else {
+      setRepaymentDate(draftOriginalRepaymentDate || draftRepaymentDate);
+    }
+  };
+
   const save = () => {
     const e: Record<string, string> = {};
     if (memberOptions && draftMembers.length === 0) e.member = "Select at least one member.";
     if (!/^\d{2}\/\d{2}\/\d{4}$/.test(draftDate)) e.date = "Enter a valid date (MM/DD/YYYY).";
     const parsedAmt = parseFloat(draftAmount);
     if (!draftAmount.trim() || isNaN(parsedAmt) || parsedAmt <= 0) {
-      e.amount = "Enter an amount greater than 0.";
+      e.amount = isLoan || isRepayment ? AMOUNT_MSG : "Enter an amount greater than 0.";
     }
     if (!draftTransactionType) e.transactionType = "Select a transaction type.";
-    if (!isRepayment && !draftResourceCategory) e.resourceCategory = "Select a resource category.";
+    if (!isRepayment && !draftResourceCategory) {
+      e.resourceCategory = isLoan ? REQUIRED_MSG : "Select a resource category.";
+    }
+
+    // Loan reminders go to each member's email.
+    const reminderMembers = memberOptions ? draftMembers : [memberName];
 
     if (isLoan) {
-      if (!/^\d{2}\/\d{2}\/\d{4}$/.test(draftRepaymentDate)) {
-        e.expectedRepaymentDate = "Enter a valid repayment date (MM/DD/YYYY).";
+      if (!isMdy(draftRepaymentDate)) {
+        e.expectedRepaymentDate = REQUIRED_MSG;
+      } else if (isMdy(draftDate) && compareMdy(draftRepaymentDate, draftDate) <= 0) {
+        e.expectedRepaymentDate = "Expected repayment date must be after the loan date.";
       }
       const parsedPay = parseFloat(draftPaymentAmount);
-      if (!draftPaymentAmount.trim() || isNaN(parsedPay) || parsedPay <= 0) {
+      if (!draftPaymentAmount.trim()) {
+        e.paymentAmount = REQUIRED_MSG;
+      } else if (isNaN(parsedPay) || parsedPay <= 0) {
         e.paymentAmount = "Enter a payment amount greater than 0.";
       }
-      if (!draftPaymentSchedule) e.paymentSchedule = "Select a payment schedule.";
+      if (!draftPaymentSchedule) e.paymentSchedule = REQUIRED_MSG;
+      if (draftEmailReminders && reminderMembers.some((m) => !memberEmailOf(m))) {
+        e.emailReminders = "Member has no email address. Add one or untick reminders.";
+      }
     }
+    if (isRepayment && !selectedLoan) e.loan = "Please select a loan.";
 
     setErrors(e);
     if (Object.keys(e).length) return;
@@ -351,22 +489,68 @@ export function CommunityCareFinancialSupport({
     const cleanAmt = Math.round(parsedAmt * 100) / 100;
     const txType = draftTransactionType as TransactionType;
     const resCat = (draftResourceCategory || undefined) as ResourceCategory | undefined;
+    const existing = editingId != null ? records.find((r) => r.id === editingId) : undefined;
 
-    const loanFields = isLoan
-      ? {
-          expectedRepaymentDate: draftRepaymentDate,
-          paymentAmount: Math.round(parseFloat(draftPaymentAmount) * 100) / 100,
-          paymentSchedule: draftPaymentSchedule,
-          emailPaymentReminders: draftEmailReminders,
-          repaymentPlanNotes: draftRepaymentNotes.trim() || undefined,
-        }
-      : {
+    let reminderCount = 0;
+    const loanFields = (() => {
+      if (!isLoan) {
+        return {
           expectedRepaymentDate: undefined,
           paymentAmount: undefined,
           paymentSchedule: undefined,
           emailPaymentReminders: undefined,
           repaymentPlanNotes: undefined,
+          gracePeriod: undefined,
+          originalRepaymentDate: undefined,
+          dueDates: undefined,
+          reminderDates: undefined,
+          reminderEmails: undefined,
+          createdBy: undefined,
         };
+      }
+      const schedule = normalizePaymentSchedule(draftPaymentSchedule);
+      const paymentAmount = round2(parseFloat(draftPaymentAmount));
+      const createdBy = existing?.createdBy ?? getDemoUserName();
+      const dueDates = loanDueDates(draftDate, draftRepaymentDate, schedule);
+      // Saving a loan records the loan only (no payment). PROTOTYPE: the
+      // reminders are stored, not sent.
+      const reminderDates = draftEmailReminders ? loanReminderDates(dueDates) : [];
+      reminderCount = reminderDates.length;
+      return {
+        expectedRepaymentDate: draftRepaymentDate,
+        paymentAmount,
+        paymentSchedule: schedule,
+        emailPaymentReminders: draftEmailReminders,
+        repaymentPlanNotes: draftRepaymentNotes.trim() || undefined,
+        gracePeriod: draftGrace,
+        originalRepaymentDate: draftGrace ? draftOriginalRepaymentDate : undefined,
+        dueDates,
+        reminderDates,
+        reminderEmails: reminderMembers.flatMap((m) =>
+          loanReminderEmails(
+            {
+              memberName: m,
+              memberEmail: memberEmailOf(m),
+              creator: createdBy,
+              loanDate: draftDate,
+              loanAmount: cleanAmt,
+              expectedRepaymentDate: draftRepaymentDate,
+              paymentAmount,
+              schedule,
+            },
+            draftEmailReminders,
+          ),
+        ),
+        createdBy,
+      };
+    })();
+    const repaymentFields = { loanId: isRepayment ? selectedLoan?.id : undefined };
+    const reminderToast =
+      reminderCount > 0
+        ? {
+            description: `${reminderCount} payment ${reminderCount === 1 ? "reminder" : "reminders"} scheduled (3 days before each due date).`,
+          }
+        : undefined;
 
     if (dialog?.mode === "edit" && dialog.id != null) {
       setRecords((rs) =>
@@ -381,11 +565,12 @@ export function CommunityCareFinancialSupport({
                 transactionType: txType,
                 resourceCategory: resCat,
                 ...loanFields,
+                ...repaymentFields,
               }
             : r,
         ),
       );
-      toast.success("Financial support updated.");
+      toast.success("Financial support updated.", reminderToast);
     } else {
       setRecords((rs) => [
         ...rs,
@@ -398,9 +583,10 @@ export function CommunityCareFinancialSupport({
           transactionType: txType,
           resourceCategory: resCat,
           ...loanFields,
+          ...repaymentFields,
         },
       ]);
-      toast.success(`Financial support recorded for ${memberName}.`);
+      toast.success(`Financial support recorded for ${memberName}.`, reminderToast);
     }
     setDialog(null);
   };
@@ -773,6 +959,7 @@ export function CommunityCareFinancialSupport({
                     onChange={(v) => {
                       setDraftDate(v);
                       setErrors(({ date: _d, ...rest }) => rest);
+                      if (isLoan) recalcPaymentAmount({ date: v });
                     }}
                     disabled={readOnly}
                     aria-invalid={!!errors.date}
@@ -796,6 +983,7 @@ export function CommunityCareFinancialSupport({
                       onChange={(e) => {
                         setDraftAmount(e.target.value);
                         setErrors(({ amount: _a, ...rest }) => rest);
+                        if (isLoan) recalcPaymentAmount({ amount: e.target.value });
                       }}
                       onBlur={() => {
                         const n = parseFloat(draftAmount);
@@ -813,7 +1001,8 @@ export function CommunityCareFinancialSupport({
                     value={draftTransactionType}
                     onValueChange={(v) => {
                       setDraftTransactionType(v as TransactionType);
-                      setErrors(({ transactionType: _t, resourceCategory: _c, ...rest }) => rest);
+                      setErrors(({ transactionType: _t, resourceCategory: _c, loan: _l, ...rest }) => rest);
+                      if (v === "Loan") recalcPaymentAmount({});
                     }}
                     disabled={readOnly}
                   >
@@ -829,6 +1018,55 @@ export function CommunityCareFinancialSupport({
                   {errors.transactionType && <FieldError>{errors.transactionType}</FieldError>}
                 </div>
               </div>
+
+              {isRepayment && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <FieldLabel required htmlFor="fs-loan" error={!!errors.loan}>Loan</FieldLabel>
+                    <Select
+                      value={selectedLoan ? String(selectedLoan.id) : ""}
+                      onValueChange={(v) => {
+                        setDraftLoanId(Number(v));
+                        setErrors(({ loan: _l, ...rest }) => rest);
+                      }}
+                      disabled={readOnly || loanChoices.length === 0}
+                    >
+                      <SelectTrigger
+                        id="fs-loan"
+                        surface="base"
+                        valueOverflow={isMobile ? "wrap" : undefined}
+                        aria-invalid={!!errors.loan || undefined}
+                      >
+                        <SelectValue
+                          placeholder={!loanMembersMissing && loanChoices.length === 0 ? "No open loans" : "Please Select"}
+                        />
+                      </SelectTrigger>
+                      <SelectContent wrapOptions={isMobile}>
+                        {loanChoices.map((loan) => (
+                          <SelectItem key={loan.id} value={String(loan.id)}>{loanOptionLabel(loan)}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {errors.loan && <FieldError>{errors.loan}</FieldError>}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <FieldLabel htmlFor="fs-remaining-amount">Remaining Amount</FieldLabel>
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-[13px] z-10" style={{ color: "var(--slds-g-color-text-weak)" }} aria-hidden="true">$</span>
+                      <Input
+                        id="fs-remaining-amount"
+                        surface="base"
+                        className="pl-7 tabular-nums"
+                        placeholder="0.00"
+                        value={remainingAmount != null ? remainingAmount.toFixed(2) : ""}
+                        readOnly
+                        disabled
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="space-y-1.5">
                 <FieldLabel
@@ -883,14 +1121,23 @@ export function CommunityCareFinancialSupport({
                       <DateInput
                         id="fs-repayment-date"
                         value={draftRepaymentDate}
-                        onChange={(v) => {
-                          setDraftRepaymentDate(v);
-                          setErrors(({ expectedRepaymentDate: _rd, ...rest }) => rest);
-                        }}
+                        onChange={setRepaymentDate}
                         disabled={readOnly}
                         aria-invalid={!!errors.expectedRepaymentDate}
                       />
                       {errors.expectedRepaymentDate && <FieldError>{errors.expectedRepaymentDate}</FieldError>}
+                      <label className="flex items-center gap-2 text-[13px] cursor-pointer select-none max-md:min-h-11">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 rounded border-border accent-[var(--color-brand-primary)]"
+                          checked={draftGrace}
+                          onChange={(e) => toggleGrace(e.target.checked)}
+                          disabled={readOnly}
+                        />
+                        <span style={{ color: "var(--slds-g-color-text-default)" }}>
+                          3 months grace period
+                        </span>
+                      </label>
                     </div>
 
                     <div className="space-y-1.5">
@@ -930,6 +1177,7 @@ export function CommunityCareFinancialSupport({
                       onValueChange={(v) => {
                         setDraftPaymentSchedule(v);
                         setErrors(({ paymentSchedule: _ps, ...rest }) => rest);
+                        recalcPaymentAmount({ schedule: v });
                       }}
                       disabled={readOnly}
                     >
@@ -945,18 +1193,25 @@ export function CommunityCareFinancialSupport({
                     {errors.paymentSchedule && <FieldError>{errors.paymentSchedule}</FieldError>}
                   </div>
 
-                  <label className="flex items-center gap-2 text-[13px] cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 rounded border-border accent-[var(--color-brand-primary)]"
-                      checked={draftEmailReminders}
-                      onChange={(e) => setDraftEmailReminders(e.target.checked)}
-                      disabled={readOnly}
-                    />
-                    <span style={{ color: "var(--slds-g-color-text-default)" }}>
-                      Send email payment reminders
-                    </span>
-                  </label>
+                  <div className="space-y-1.5">
+                    <label className="flex items-center gap-2 text-[13px] cursor-pointer select-none max-md:min-h-11">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-border accent-[var(--color-brand-primary)]"
+                        checked={draftEmailReminders}
+                        onChange={(e) => {
+                          setDraftEmailReminders(e.target.checked);
+                          setErrors(({ emailReminders: _er, ...rest }) => rest);
+                        }}
+                        disabled={readOnly}
+                        aria-invalid={!!errors.emailReminders || undefined}
+                      />
+                      <span style={{ color: "var(--slds-g-color-text-default)" }}>
+                        Send email payment reminders
+                      </span>
+                    </label>
+                    {errors.emailReminders && <FieldError>{errors.emailReminders}</FieldError>}
+                  </div>
 
                   <div className="space-y-1.5">
                     <FieldLabel htmlFor="fs-repayment-notes" note="Optional">Repayment Plan Notes</FieldLabel>
