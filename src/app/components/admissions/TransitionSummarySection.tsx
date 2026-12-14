@@ -1,4 +1,4 @@
-import { ArrowLeft, Sparkles } from "@/app/lib/lucide-icons";
+import { ArrowLeft, Pencil, Sparkles } from "@/app/lib/lucide-icons";
 import { toast } from "sonner";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -12,6 +12,11 @@ import {
 } from "../ui/card";
 import { Separator } from "../ui/separator";
 import { PHONE_TAP_TARGETS } from "../ui/utils";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileRecordCard,
+} from "../pages/CommunityCareMobileList";
 import {
   Table,
   TableBody,
@@ -21,10 +26,16 @@ import {
   TableRow,
 } from "../ui/table";
 import type { TransitionSummary } from "../../data/mockTransitionSummary";
+import type { ExternalTransitionSummaryContent } from "../../data/transitionSummaryStore";
 
 // Treatment Planning > Transition Summary — read-only view of one saved
 // External Transition Summary. Every value comes from the `summary` prop
 // (the selected youth-owned record); there is no fallback report.
+//
+// US 20531 (Summary tab) section order: header, Youth Primary Contact
+// Information, Key Contacts, Program History, Key Staff History, Reason for
+// Transition + Recommendations, Summary of Care, Review assignment,
+// buttons. The editor passes the editable sections as slots.
 
 function MetaField({
   label,
@@ -49,10 +60,13 @@ function HistoryTable({
   title,
   columns,
   rows,
+  phoneCards,
 }: {
   title: string;
   columns: string[];
-  rows: string[][];
+  rows: React.ReactNode[][];
+  /** US 20531: cards on phones (first column is the card title). */
+  phoneCards?: boolean;
 }) {
   return (
     <Card variant="container">
@@ -61,6 +75,25 @@ function HistoryTable({
       </CardHeader>
       <CardContent size="sm" className="pt-0">
         <Card variant="container">
+          {phoneCards ? (
+            rows.length === 0 ? (
+              <p className="p-4 slds-text-4 text-[var(--slds-g-color-text-weak)]">
+                No entries recorded.
+              </p>
+            ) : (
+              <MobileCardList label={title}>
+                {rows.map((row, i) => (
+                  <MobileRecordCard
+                    key={i}
+                    title={row[0]}
+                    fields={columns
+                      .slice(1)
+                      .map((c, j) => [c, row[j + 1]])}
+                  />
+                ))}
+              </MobileCardList>
+            )
+          ) : (
           <Table>
             <TableHeader>
               <TableRow>
@@ -102,11 +135,23 @@ function HistoryTable({
               ))}
             </TableBody>
           </Table>
+          )}
         </Card>
       </CardContent>
     </Card>
   );
 }
+
+/** Wraps an editor-owned section in the report's container card. */
+function SlotCard({ children }: { children: React.ReactNode }) {
+  return (
+    <Card variant="container">
+      <CardContent size="sm">{children}</CardContent>
+    </Card>
+  );
+}
+
+type ContactField = "phone" | "email" | "address";
 
 export function TransitionSummarySection({
   summary,
@@ -117,8 +162,13 @@ export function TransitionSummarySection({
   staffHistory,
   narratives,
   footer,
+  onEditContact,
+  keyContacts,
+  reasonAndRecommendations,
+  reviewAssignment,
 }: {
-  summary: TransitionSummary;
+  summary: TransitionSummary &
+    Pick<ExternalTransitionSummaryContent, "youthPrimaryContact">;
   onBack: () => void;
   /** Optional slots used by the External editor (US 20103); when omitted
    *  the report renders read-only exactly as before. */
@@ -130,8 +180,35 @@ export function TransitionSummarySection({
   staffHistory?: React.ReactNode;
   narratives?: React.ReactNode;
   footer?: React.ReactNode;
+  /** US 20531: Youth Primary Contact edit (Phone / Email / Address). */
+  onEditContact?: (field: ContactField) => void;
+  /** US 20531: Key Contacts, Reason for Transition + Recommendations and
+   *  Review assignment sections (owned by the editor). */
+  keyContacts?: React.ReactNode;
+  reasonAndRecommendations?: React.ReactNode;
+  reviewAssignment?: React.ReactNode;
 }) {
+  const isMobile = useIsMobile();
   const isFinalized = summary.status === "Finalized";
+  const yc = summary.youthPrimaryContact;
+  // Name is read-only; Phone / Email / Address open the profile's modal.
+  const contactCell = (field: ContactField, label: string) => (
+    <span className="inline-flex items-start gap-1">
+      <span className="min-w-0 break-words">{yc?.[field] || "—"}</span>
+      {onEditContact && (
+        <Button
+          type="button"
+          variant="ghost-primary"
+          size="icon-xs"
+          className="max-md:size-11 shrink-0"
+          aria-label={`Modify ${label}`}
+          onClick={() => onEditContact(field)}
+        >
+          <Pencil />
+        </Button>
+      )}
+    </span>
+  );
 
   const metadata: { label: string; value: string }[] = [
     { label: "Youth Name", value: summary.youthName },
@@ -232,6 +309,24 @@ export function TransitionSummarySection({
 
           {itpOverview}
 
+          {yc && (
+            <HistoryTable
+              title="Youth Primary Contact Information"
+              columns={["Name", "Phone", "Email", "Address"]}
+              rows={[
+                [
+                  yc.name || "—",
+                  contactCell("phone", "Phone"),
+                  contactCell("email", "Email"),
+                  contactCell("address", "Address"),
+                ],
+              ]}
+              phoneCards={isMobile}
+            />
+          )}
+
+          {keyContacts && <SlotCard>{keyContacts}</SlotCard>}
+
           <HistoryTable
             title="Program History"
             columns={["Program", "Start Date", "End Date"]}
@@ -246,27 +341,37 @@ export function TransitionSummarySection({
             <HistoryTable
               title="Key Staff History"
               columns={[
-                "Role",
                 "Staff Member",
+                "Role",
                 "Start Date",
                 "End Date",
               ]}
               rows={summary.keyStaffHistory.map((s) => [
-                s.role,
                 s.staffMember,
+                s.role,
                 s.startDate,
                 s.endDate,
               ])}
             />
           )}
 
+          {reasonAndRecommendations && (
+            <SlotCard>{reasonAndRecommendations}</SlotCard>
+          )}
+
           <Separator />
 
-          {/* Clinical & Progress Narratives */}
+          {/* Summary of Care (US 20531; was Clinical & Progress Narratives) */}
           <section className="space-y-4">
-            <h3 className="slds-section-title text-[var(--slds-g-color-text-default)]">
-              Clinical &amp; Progress Narratives
-            </h3>
+            <div className="space-y-1">
+              <h3 className="slds-section-title text-[var(--slds-g-color-text-default)]">
+                Summary of Care
+              </h3>
+              <p className="slds-text-3 text-[var(--slds-g-color-text-weak)]">
+                Summarize the youth's involvement in the program and therapy
+                for each area, grouped by ITP.
+              </p>
+            </div>
             {narratives ?? (
               <>
                 {summary.narratives.length === 0 && (
@@ -290,6 +395,8 @@ export function TransitionSummarySection({
               </>
             )}
           </section>
+
+          {reviewAssignment && <SlotCard>{reviewAssignment}</SlotCard>}
         </CardContent>
       </Card>
 

@@ -1550,6 +1550,13 @@ export function setYouthAddressesData(
 ): void {
   youthAddresses = next;
 }
+/** US 20531: replaces one youth's addresses (the profile's Add Address). */
+export function setYouthAddressesFor(
+  youthId: string,
+  next: ContactAddress[],
+): void {
+  youthAddresses = { ...youthAddresses, [youthId]: next };
+}
 export function getYouthRelationships(): YouthRelationship[] {
   return youthRelationships;
 }

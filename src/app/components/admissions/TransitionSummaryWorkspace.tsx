@@ -824,12 +824,24 @@ function ExternalSummaryView({
       setTab("details");
       return;
     }
+    // US 20531: Contributors / Reviewer / Finalizing Director are edited
+    // on the Summary tab (Review assignment); Details keeps them as saved.
+    const reviewSaved = workflowDraft(record);
     const result = updateTransitionSummaryContent({
       id: record.id,
       youthId,
       type: "External",
       content: planChanged ? { planConnections: plan } : {},
-      ...(wfChanged ? { transition: normalizeWorkflow(wf) } : {}),
+      ...(wfChanged
+        ? {
+            transition: normalizeWorkflow({
+              ...wf,
+              contributorIds: reviewSaved.contributorIds,
+              reviewerId: reviewSaved.reviewerId,
+              finalizingDirectorId: reviewSaved.finalizingDirectorId,
+            }),
+          }
+        : {}),
     });
     if (!result.ok) {
       setSaveError(result.message);
@@ -913,7 +925,7 @@ function ExternalSummaryView({
                 saved={savedWf}
                 plannedStatus={wf.plannedStatus}
                 showPlannedStatus
-                showFinalizingDirector
+                fields="schedule"
                 readOnly={readOnly}
                 errors={wfErrors}
                 onChange={(next) => {

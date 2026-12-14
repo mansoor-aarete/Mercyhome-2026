@@ -44,6 +44,21 @@ export type ExternalTransitionSummaryContent = Omit<
 > & {
   /** US 20274: the External summary's Plan connections. */
   planConnections?: PlanConnection[];
+  /** US 20531 (Summary tab): Key Contacts — the Internal Contacts shape. */
+  keyContacts?: TransitionContact[];
+  /** US 20531: same long-text field as Internal Summary. */
+  reasonForTransition?: string;
+  /** US 20531: same rows as Internal Recommendations. */
+  recommendations?: TransitionRecommendation[];
+  /** US 20531: the youth's profile contact values. Never saved by the
+   *  editor (the screen reads the profile live); stored only inside the
+   *  report version captured at Ready for Review. */
+  youthPrimaryContact?: {
+    name: string;
+    phone: string;
+    email: string;
+    address: string;
+  };
 };
 
 export const PLANNED_STATUS_OPTIONS = [
@@ -550,7 +565,19 @@ function isContentFor(
   return type === "External"
     ? isExternalContent(v) &&
         // US 20274: an External summary's Plan connections.
-        optional((v as Record<string, unknown>).planConnections, isPlanList)
+        optional((v as Record<string, unknown>).planConnections, isPlanList) &&
+        // US 20531: Summary tab additions (all optional; older records
+        // have none of them).
+        optional((v as Record<string, unknown>).keyContacts, isContactList) &&
+        isSummarySection({
+          reasonForTransition: (v as Record<string, unknown>)
+            .reasonForTransition,
+          recommendations: (v as Record<string, unknown>).recommendations,
+        }) &&
+        optional(
+          (v as Record<string, unknown>).youthPrimaryContact,
+          (x) => allStrings(x, ["name", "phone", "email", "address"]),
+        )
     : isInternalContent(v);
 }
 
@@ -1207,17 +1234,52 @@ export const READY_FOR_REVIEW_DATE_MESSAGE =
   "Enter the Actual Transition Date and Time before Ready for Review.";
 export const READY_FOR_REVIEW_REVIEWER_MESSAGE =
   "Select a Reviewer before Ready for Review.";
+/** US 20531 (External only). */
+export const READY_FOR_REVIEW_REASON_MESSAGE =
+  "Enter the reason for transition.";
+export const READY_FOR_REVIEW_RECOMMENDATION_MESSAGE =
+  "Add at least one recommendation.";
 
-/** Why Ready for Review is refused (AC-03 / AC-04), or null. */
+/** Every reason Ready for Review is refused, by field. External also needs
+ *  a Reason for Transition and at least one Recommendation (US 20531);
+ *  Internal keeps only the date / time and Reviewer checks. */
+export function readyForReviewIssues(r: TransitionSummaryRecord): {
+  actualDateTime?: string;
+  reviewerId?: string;
+  reasonForTransition?: string;
+  recommendations?: string;
+} {
+  const t = effectiveTransition(r);
+  return {
+    ...(!t.actualDate || !t.actualTime
+      ? { actualDateTime: READY_FOR_REVIEW_DATE_MESSAGE }
+      : {}),
+    ...(t.reviewerId === undefined
+      ? { reviewerId: READY_FOR_REVIEW_REVIEWER_MESSAGE }
+      : {}),
+    ...(r.type === "External" && !r.content.reasonForTransition?.trim()
+      ? { reasonForTransition: READY_FOR_REVIEW_REASON_MESSAGE }
+      : {}),
+    ...(r.type === "External" && !r.content.recommendations?.length
+      ? { recommendations: READY_FOR_REVIEW_RECOMMENDATION_MESSAGE }
+      : {}),
+  };
+}
+
+/** Why Ready for Review is refused (AC-03 / AC-04), or null: the first of
+ *  readyForReviewIssues (date / time, Reviewer, then External's reason and
+ *  recommendation). */
 export function readyForReviewBlock(
   r: TransitionSummaryRecord,
 ): string | null {
-  const t = effectiveTransition(r);
-  if (!t.actualDate || !t.actualTime)
-    return READY_FOR_REVIEW_DATE_MESSAGE;
-  if (t.reviewerId === undefined)
-    return READY_FOR_REVIEW_REVIEWER_MESSAGE;
-  return null;
+  const i = readyForReviewIssues(r);
+  return (
+    i.actualDateTime ??
+    i.reviewerId ??
+    i.reasonForTransition ??
+    i.recommendations ??
+    null
+  );
 }
 
 /**

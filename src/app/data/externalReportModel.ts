@@ -18,12 +18,19 @@ import type {
   TransitionSummaryStatus,
 } from "./mockTransitionSummary";
 import {
+  effectiveTransition,
   isEditableSummaryStatus,
   latestReview,
   type ExternalTransitionSummaryContent,
   type ExternalTransitionSummaryRecord,
   type WorkflowEvent,
 } from "./transitionSummaryStore";
+import { eligibleStaffOptions } from "./programStaffAssignmentForm";
+import {
+  constituentLabel,
+  youthPrimaryContact,
+} from "./transitionSummaryDetailsSources";
+import { isoToMdy } from "../lib/dateFormat";
 import {
   goalsForItp,
   isItpGoalStorageUnreadable,
@@ -60,6 +67,13 @@ export type ReportItp =
   | { state: "unreadable" }
   | { state: "historical-unavailable" };
 
+/** US 20531: Review assignment as shown on the report (names). */
+export interface ReportAssignment {
+  contributors: string;
+  reviewer: string;
+  finalizingDirector: string;
+}
+
 export interface ExternalReportModel {
   /** live = current data (Draft); captured = the version captured at Ready
    *  for Review; legacy = Finalized before capture existed. */
@@ -69,6 +83,8 @@ export interface ExternalReportModel {
   itp: ReportItp;
   capturedAt?: string;
   events: WorkflowEvent[];
+  /** US 20531: Contributors / Reviewer / Finalizing Director. */
+  assignment: ReportAssignment;
 }
 
 export type ResolvedReport =
@@ -118,6 +134,114 @@ export function liveItp(
   };
 }
 
+// ─── US 20531: Summary of Care (the narrative boxes) ────────────────────────
+
+/** Sections offered when absent (moved from the editor so the screen, the
+ *  printout and the captured version agree). Saved sections (any title)
+ *  are kept as they are, in their saved order. */
+export const DEFAULT_NARRATIVE_TITLES = [
+  "PTP & Goals",
+  "Advocate Commentary",
+  "Therapy Commentary",
+  "Mental Health Commentary",
+  "School & Career Commentary",
+];
+
+/** Which ITP goals fill each box, by Outcome Domain (prototype
+ *  interpretation: the ITPs hold goals, not per-area commentary). "PTP &
+ *  Goals" takes every goal; Advocate takes the goals no other area takes. */
+const AREA_DOMAINS: Record<string, RegExp> = {
+  "Therapy Commentary": /family|therap|trauma|social & emotional/i,
+  "Mental Health Commentary": /mental|behavioral|emotional wellness/i,
+  "School & Career Commentary": /educat|vocation|academic|career|school|employ/i,
+};
+
+function goalsForBox(title: string, goals: ReportGoal[]): ReportGoal[] {
+  if (title === "PTP & Goals") return goals;
+  const area = AREA_DOMAINS[title];
+  if (area) return goals.filter((g) => area.test(g.outcomeDomain));
+  if (title === "Advocate Commentary")
+    return goals.filter(
+      (g) => !Object.values(AREA_DOMAINS).some((re) => re.test(g.outcomeDomain)),
+    );
+  return [];
+}
+
+/** The text a Summary of Care box starts with, grouped by ITP: one block
+ *  per ITP ("ITP MM/DD/YYYY:" then its goals for that box). "" when the
+ *  ITP data can't be read or has nothing for the box. */
+export function summaryOfCarePrefill(title: string, itp: ReportItp): string {
+  if (itp.state !== "ok") return "";
+  return itp.plans
+    .map((p) => {
+      const lines = goalsForBox(title, p.goals).map(
+        (g) =>
+          `- ${g.intermediate ? "Intermediate goal: " : ""}${g.goal}` +
+          (g.outcomeDomain || g.status
+            ? ` (${[g.outcomeDomain, g.status].filter(Boolean).join("; ")})`
+            : ""),
+      );
+      return lines.length
+        ? `ITP ${isoToMdy(p.itpDate) || "—"}:\n${lines.join("\n")}`
+        : "";
+    })
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** Saved boxes keep their text; an empty box (saved or offered) is filled
+ *  from the ITPs. Offered boxes with nothing to show stay out. */
+export function withSummaryOfCare(
+  saved: TransitionSummaryNarrative[],
+  itp: ReportItp,
+): TransitionSummaryNarrative[] {
+  const titles = new Set(saved.map((n) => n.title));
+  return [
+    ...saved.map((n) =>
+      n.content.trim() === ""
+        ? { ...n, content: summaryOfCarePrefill(n.title, itp) }
+        : n,
+    ),
+    ...DEFAULT_NARRATIVE_TITLES.filter((t) => !titles.has(t))
+      .map((title) => ({ title, content: summaryOfCarePrefill(title, itp) }))
+      .filter((n) => n.content !== ""),
+  ];
+}
+
+/** The live report content: Summary of Care pre-filled and the youth's
+ *  current profile contact values (never saved by the editor). */
+function liveContent(
+  record: ExternalTransitionSummaryRecord,
+  itp: ReportItp,
+): ExternalTransitionSummaryContent {
+  return {
+    ...record.content,
+    narratives: withSummaryOfCare(record.content.narratives, itp),
+    youthPrimaryContact: youthPrimaryContact(record.youthId),
+  };
+}
+
+const staffDisplayName = (id: number) =>
+  eligibleStaffOptions().find((o) => o.id === id)?.label ??
+  constituentLabel(id) ??
+  `Record ${id}`;
+
+/** Contributors / Reviewer / Finalizing Director names (the saved workflow
+ *  fields; they can't change once the summary is read-only). */
+export function reportAssignment(
+  record: ExternalTransitionSummaryRecord,
+): ReportAssignment {
+  const t = effectiveTransition(record);
+  return {
+    contributors: (t.contributorIds ?? []).map(staffDisplayName).join(", "),
+    reviewer: t.reviewerId !== undefined ? staffDisplayName(t.reviewerId) : "",
+    finalizingDirector:
+      t.finalizingDirectorId !== undefined
+        ? staffDisplayName(t.finalizingDirectorId)
+        : "",
+  };
+}
+
 /** The complete report version to store at Ready for Review. Fails rather
  *  than capturing incomplete data. */
 export function captureSnapshot(
@@ -138,7 +262,9 @@ export function captureSnapshot(
       summaryId: record.id,
       youthId: record.youthId,
       capturedAt: now.toISOString(),
-      content: record.content,
+      // US 20531: the version as shown — Summary of Care pre-fill and the
+      // youth's primary contact values at capture.
+      content: liveContent(record, itp),
       itp,
     }),
   };
@@ -253,19 +379,23 @@ export function resolveExternalReport(
   goalSnapshot: Parameters<typeof goalsForItp>[0],
 ): ResolvedReport {
   const events = record.workflow?.events ?? [];
+  const assignment = reportAssignment(record);
   // Editable statuses (Draft; External Not Started / In Progress — US
   // 20533) show the current saved report.
-  if (isEditableSummaryStatus(record.status))
+  if (isEditableSummaryStatus(record.status)) {
+    const itp = liveItp(goalSnapshot, record.youthId);
     return {
       ok: true,
       model: {
         source: "live",
         status: record.status,
-        content: record.content,
-        itp: liveItp(goalSnapshot, record.youthId),
+        content: liveContent(record, itp),
+        itp,
         events,
+        assignment,
       },
     };
+  }
   const raw = record.workflow?.snapshot;
   if (raw === undefined && record.status === "Finalized")
     return {
@@ -276,6 +406,7 @@ export function resolveExternalReport(
         content: withFinalization(record.content, events),
         itp: { state: "historical-unavailable" },
         events,
+        assignment,
       },
     };
   const snap = readSnapshot(raw, record);
@@ -294,6 +425,7 @@ export function resolveExternalReport(
       itp: snap.itp,
       capturedAt: snap.capturedAt,
       events,
+      assignment,
     },
   };
 }

@@ -29,32 +29,64 @@ import {
 import { FieldError, FieldLabel } from "../ui/field";
 import { Separator } from "../ui/separator";
 import { Textarea } from "../ui/textarea";
+import { useIsMobile } from "../ui/use-mobile";
 import { TransitionSummarySection } from "./TransitionSummarySection";
-import { ItpOverviewSection } from "./ItpOverviewSection";
 import {
   KeyStaffHistorySection,
   staffFormDirty,
   type StaffDraftRow,
   type StaffFormState,
 } from "./KeyStaffHistorySection";
+import {
+  TransitionContactsSection,
+  contactFormDirty,
+  type ContactFormState,
+} from "./TransitionContactsSection";
+import {
+  TransitionRecommendationsSection,
+  recommendationFormDirty,
+  type RecommendationFormState,
+} from "./TransitionRecommendationsSection";
+import { InternalTransitionSummaryTab } from "./InternalTransitionSummaryTab";
+import { TransitionWorkflowSection } from "./TransitionWorkflowSection";
+import {
+  AddAddressModal,
+  AddEmailModal,
+  AddPhoneModal,
+} from "./ConstituentContactView";
 import { useUnsavedChangesGuard } from "../../lib/useUnsavedChangesGuard";
 import {
   SET_TO_IN_PROGRESS_COMMENT_MESSAGE,
   canActOnTransitionSummary,
   isEditableSummaryStatus,
+  readyForReviewIssues,
   updateTransitionSummaryContent,
   type ExternalTransitionSummaryRecord,
+  type TransitionContact,
+  type TransitionRecommendation,
+  type TransitionWorkflowFields,
   type WorkflowAction,
 } from "../../data/transitionSummaryStore";
 import { useItpGoalSnapshot } from "../../data/itpGoalStore";
 import {
+  DEFAULT_NARRATIVE_TITLES,
   PROTOTYPE_ACTOR_NOTE,
   captureSnapshot,
   resolveExternalReport,
+  summaryOfCarePrefill,
+  type ReportItp,
 } from "../../data/externalReportModel";
+import {
+  addressLine,
+  constituentContactInfo,
+  saveConstituentContactInfo,
+} from "../../data/transitionSummaryDetailsSources";
 import { CURRENT_USER_NAME } from "../../data/mockProgramsData";
 import { printExternalReport } from "../../lib/printExternalReport";
-import { advanceSummaryWorkflow } from "../../lib/transitionTasks";
+import {
+  advanceSummaryWorkflow,
+  syncContributorTasks,
+} from "../../lib/transitionTasks";
 import type {
   TransitionSummaryNarrative,
   TransitionSummaryStaff,
@@ -65,36 +97,78 @@ import type {
 // only the sections that changed (merged into the latest record by the
 // store, which rechecks id, owner, type and Finalized status); Cancel
 // drops the draft and returns to the saved report view.
-
-/** Sections offered when absent. Saved sections (any title) are kept as
- *  they are, in their saved order. */
-const DEFAULT_NARRATIVE_TITLES = [
-  "PTP & Goals",
-  "Advocate Commentary",
-  "Therapy Commentary",
-  "Mental Health Commentary",
-  "School & Career Commentary",
-];
+//
+// US 20531 (Summary tab): adds Key Contacts, Reason for Transition,
+// Recommendations (the Internal sections, reused) and the Review
+// assignment (the US 20533 workflow fields, edited here only), saved with
+// the same Edit / Save; Summary of Care boxes start from the ITPs when
+// empty; the youth's Phone / Email / Address open the Contact screen's
+// modals and save to the profile.
 
 type NarrativeDraft = TransitionSummaryNarrative & {
   saved: boolean;
 };
 
+/** Saved boxes (an empty one starts from the ITPs), then the offered boxes
+ *  (also pre-filled). Saved text is never replaced. */
 function narrativeDraft(
   saved: TransitionSummaryNarrative[],
+  itp: ReportItp,
 ): NarrativeDraft[] {
   const titles = new Set(saved.map((n) => n.title));
   return [
-    ...saved.map((n) => ({ ...n, saved: true })),
+    ...saved.map((n) => ({
+      ...n,
+      content:
+        n.content.trim() === ""
+          ? summaryOfCarePrefill(n.title, itp)
+          : n.content,
+      saved: true,
+    })),
     ...DEFAULT_NARRATIVE_TITLES.filter(
       (t) => !titles.has(t),
     ).map((title) => ({
       title,
-      content: "",
+      content: summaryOfCarePrefill(title, itp),
       saved: false,
     })),
   ];
 }
+
+/** The Review assignment fields of the saved workflow. */
+type ReviewFields = Pick<
+  TransitionWorkflowFields,
+  "contributorIds" | "reviewerId" | "finalizingDirectorId"
+>;
+const reviewOf = (t: TransitionWorkflowFields = {}): ReviewFields => ({
+  ...(t.contributorIds?.length ? { contributorIds: t.contributorIds } : {}),
+  ...(t.reviewerId !== undefined ? { reviewerId: t.reviewerId } : {}),
+  ...(t.finalizingDirectorId !== undefined
+    ? { finalizingDirectorId: t.finalizingDirectorId }
+    : {}),
+});
+/** The saved workflow with new Review assignment values (the dates and
+ *  Planned/Unplanned stay as saved on the Details tab). */
+function withReview(
+  t: TransitionWorkflowFields = {},
+  r: ReviewFields,
+): TransitionWorkflowFields {
+  const {
+    contributorIds: _c,
+    reviewerId: _r,
+    finalizingDirectorId: _f,
+    createdBy: _by,
+    ...rest
+  } = t;
+  return { ...rest, ...reviewOf(r) };
+}
+
+type AddInfoTarget = {
+  constituentId: number;
+  field: "phone" | "email" | "address";
+  /** youth = Youth Primary Contact; contact = the open Key Contacts popup. */
+  from: "youth" | "contact";
+};
 
 /** Saved sections always; an offered section only once it has text. */
 const narrativesToSave = (
@@ -171,20 +245,45 @@ export function ExternalSummaryEditor({
   // Only Not Started / In Progress (Draft) content is editable; later
   // statuses show the captured version.
   const readOnly = !isEditableSummaryStatus(record.status);
+  const isMobile = useIsMobile();
   const savedNarratives = record.content.narratives;
   const savedStaff = record.content.keyStaffHistory;
+  const savedContacts = record.content.keyContacts ?? [];
+  const savedReason = record.content.reasonForTransition ?? "";
+  const savedRecs = record.content.recommendations ?? [];
+  const savedReview = reviewOf(record.transition);
   const goalSnapshot = useItpGoalSnapshot();
   const resolved = resolveExternalReport(record, goalSnapshot);
+  const itp: ReportItp = resolved.ok
+    ? resolved.model.itp
+    : { state: "unreadable" };
 
   const [editing, setEditing] = useState(false);
   const [narr, setNarr] = useState<NarrativeDraft[]>(() =>
-    narrativeDraft(savedNarratives),
+    narrativeDraft(savedNarratives, itp),
   );
   const [staff, setStaff] = useState<StaffDraftRow[]>(() =>
     staffDraft(savedStaff),
   );
   const [staffForm, setStaffForm] =
     useState<StaffFormState | null>(null);
+  const [contacts, setContacts] =
+    useState<TransitionContact[]>(savedContacts);
+  const [contactForm, setContactForm] =
+    useState<ContactFormState | null>(null);
+  const [reason, setReason] = useState(savedReason);
+  const [recs, setRecs] =
+    useState<TransitionRecommendation[]>(savedRecs);
+  const [recForm, setRecForm] =
+    useState<RecommendationFormState | null>(null);
+  const [review, setReview] = useState<ReviewFields>(savedReview);
+  const [addInfo, setAddInfo] = useState<AddInfoTarget | null>(null);
+  // Ready for Review messages under each missing field (US 20531).
+  const [rfrErrors, setRfrErrors] = useState<{
+    reasonForTransition?: string;
+    recommendations?: string;
+    reviewerId?: string;
+  }>({});
   const [saveError, setSaveError] = useState("");
   const [confirming, setConfirming] = useState(false);
   // US 20533: Set to In Progress (reviewer return) — Comments pop-up.
@@ -195,20 +294,42 @@ export function ExternalSummaryEditor({
   // to the action button explicitly when it closes.
   const confirmReturnFocus = useRef<HTMLElement | null>(null);
 
-  const narrChanged = !same(
-    narrativesToSave(narr),
-    savedNarratives,
+  // A pre-filled box is the starting point, not an edit: only changes
+  // from it count (and saving then stores the pre-filled text too).
+  const narrBaseline = narrativesToSave(
+    narrativeDraft(savedNarratives, itp),
   );
+  const narrChanged = !same(narrativesToSave(narr), narrBaseline);
   const staffChanged = !same(staffToSave(staff), savedStaff);
+  const contactsChanged = !same(contacts, savedContacts);
+  const reasonChanged = reason !== savedReason;
+  const recsChanged = !same(recs, savedRecs);
+  const reviewChanged = !same(reviewOf(review), savedReview);
+  const anyChange =
+    narrChanged ||
+    staffChanged ||
+    contactsChanged ||
+    reasonChanged ||
+    recsChanged ||
+    reviewChanged;
   const dirty =
     editing &&
     !readOnly &&
-    (narrChanged || staffChanged || staffFormDirty(staffForm));
+    (anyChange ||
+      staffFormDirty(staffForm) ||
+      contactFormDirty(contactForm) ||
+      recommendationFormDirty(recForm));
 
   const resetDraft = () => {
-    setNarr(narrativeDraft(savedNarratives));
+    setNarr(narrativeDraft(savedNarratives, itp));
     setStaff(staffDraft(savedStaff));
     setStaffForm(null);
+    setContacts(savedContacts);
+    setContactForm(null);
+    setReason(savedReason);
+    setRecs(savedRecs);
+    setRecForm(null);
+    setReview(savedReview);
     setSaveError("");
   };
   // Leaving the report (route change, Back/Forward, another section, or
@@ -226,13 +347,13 @@ export function ExternalSummaryEditor({
   };
 
   const save = () => {
-    if (staffForm) {
+    if (staffForm || contactForm || recForm) {
       setSaveError(
         "Finish or cancel the open dialog before saving.",
       );
       return;
     }
-    if (!narrChanged && !staffChanged) {
+    if (!anyChange) {
       setSaveError("");
       toast.info("No changes to save.");
       return;
@@ -244,18 +365,70 @@ export function ExternalSummaryEditor({
       youthId,
       type: "External",
       content: {
-        ...(narrChanged ? { narratives } : {}),
+        // Pre-filled Summary of Care text is stored with the first save.
+        ...(!same(narratives, savedNarratives) ? { narratives } : {}),
         ...(staffChanged ? { keyStaffHistory } : {}),
+        ...(contactsChanged ? { keyContacts: contacts } : {}),
+        ...(reasonChanged ? { reasonForTransition: reason } : {}),
+        ...(recsChanged ? { recommendations: recs } : {}),
       },
+      ...(reviewChanged
+        ? { transition: withReview(record.transition, review) }
+        : {}),
     });
     if (!result.ok) {
       setSaveError(result.message);
       return;
     }
+    // Contributor tasks follow the saved Contributors (as on Details).
+    if (reviewChanged) syncContributorTasks(result.record);
     setSaveError("");
-    setNarr(narrativeDraft(narratives));
+    setRfrErrors({});
+    setNarr(narrativeDraft(narratives, itp));
     setStaff(staffDraft(keyStaffHistory));
     toast.success("Transition Summary saved.");
+  };
+
+  // ── Add Phone / Email / Address (the Contact screen's modals) ──
+  const saveInfo = (value: string) => {
+    if (!addInfo) return;
+    const { constituentId, field, from } = addInfo;
+    saveConstituentContactInfo(constituentId, { [field]: value });
+    if (from === "contact") {
+      const info = constituentContactInfo(constituentId);
+      setContactForm((f) =>
+        f && f.value.constituentId === constituentId
+          ? { ...f, value: { ...f.value, [field]: info[field] } }
+          : f,
+      );
+      // Rows of the same person that were missing it show it too.
+      setContacts((cs) =>
+        cs.map((c) =>
+          c.constituentId === constituentId && !c[field]
+            ? { ...c, [field]: info[field] }
+            : c,
+        ),
+      );
+    }
+    setAddInfo(null);
+  };
+
+  /** Ready for Review needs (US 20531, External): Reason for Transition, a
+   *  Recommendation and a Reviewer — each message under its field. */
+  const checkReadyForReview = (): boolean => {
+    const i = readyForReviewIssues(record);
+    setRfrErrors({
+      reasonForTransition: i.reasonForTransition,
+      recommendations: i.recommendations,
+      reviewerId: i.reviewerId,
+    });
+    const first =
+      i.actualDateTime ??
+      i.reviewerId ??
+      i.reasonForTransition ??
+      i.recommendations;
+    if (first) setSaveError(first);
+    return !first;
   };
 
   const nextStep = NEXT_ACTION[record.status];
@@ -328,6 +501,7 @@ export function ExternalSummaryEditor({
       return;
     }
     setSaveError("");
+    setRfrErrors({});
     toast.success(`Transition Summary marked ${next.action}.`);
   };
 
@@ -408,12 +582,104 @@ export function ExternalSummaryEditor({
             </Button>
           ) : undefined
         }
-        itpOverview={
-          <ItpOverviewSection
-            itp={model.itp}
+        onEditContact={
+          readOnly
+            ? undefined
+            : (field) =>
+                setAddInfo({
+                  constituentId: Number(youthId),
+                  field,
+                  from: "youth",
+                })
+        }
+        keyContacts={
+          <TransitionContactsSection
+            contacts={
+              editing ? contacts : (model.content.keyContacts ?? [])
+            }
+            readOnly={!(editing && !readOnly)}
+            form={contactForm}
+            onFormChange={setContactForm}
+            onApply={(c) =>
+              setContacts((cs) =>
+                cs.some((x) => x.id === c.id)
+                  ? cs.map((x) => (x.id === c.id ? c : x))
+                  : [...cs, c],
+              )
+            }
+            keyContacts={{
+              title: "Key Contacts",
+              onApplyMany: (added) =>
+                setContacts((cs) => [...cs, ...added]),
+              onRemove: (id) =>
+                setContacts((cs) => cs.filter((c) => c.id !== id)),
+              onAddContactInfo: (constituentId, field) =>
+                setAddInfo({ constituentId, field, from: "contact" }),
+              suspended: !!addInfo,
+              phoneCards: isMobile,
+            }}
+          />
+        }
+        reasonAndRecommendations={
+          <InternalTransitionSummaryTab
             youthId={youthId}
-            summaryId={record.id}
-            canManage={!readOnly}
+            showPtp={false}
+            narrativeKeys={["reasonForTransition"]}
+            draft={{
+              reasonForTransition: editing
+                ? reason
+                : (model.content.reasonForTransition ?? ""),
+            }}
+            readOnly={!(editing && !readOnly)}
+            errors={{
+              reasonForTransition: rfrErrors.reasonForTransition,
+            }}
+            onChange={(next) => {
+              setReason(next.reasonForTransition ?? "");
+              setRfrErrors((e) => ({
+                ...e,
+                reasonForTransition: undefined,
+              }));
+            }}
+            recommendationsSection={
+              <TransitionRecommendationsSection
+                recommendations={
+                  editing
+                    ? recs
+                    : (model.content.recommendations ?? [])
+                }
+                readOnly={!(editing && !readOnly)}
+                form={recForm}
+                onFormChange={setRecForm}
+                onApply={(r) => {
+                  setRecs((rs) =>
+                    rs.some((x) => x.id === r.id)
+                      ? rs.map((x) => (x.id === r.id ? r : x))
+                      : [...rs, r],
+                  );
+                  setRfrErrors((e) => ({
+                    ...e,
+                    recommendations: undefined,
+                  }));
+                }}
+                error={rfrErrors.recommendations}
+                phoneCards={isMobile}
+              />
+            }
+          />
+        }
+        reviewAssignment={
+          <TransitionWorkflowSection
+            fields="review"
+            draft={editing ? review : savedReview}
+            saved={savedReview}
+            readOnly={!(editing && !readOnly)}
+            showFinalizingDirector
+            errors={{ reviewerId: rfrErrors.reviewerId }}
+            onChange={(next) => {
+              setReview(reviewOf(next));
+              setRfrErrors((e) => ({ ...e, reviewerId: undefined }));
+            }}
           />
         }
         staffHistory={
@@ -503,6 +769,11 @@ export function ExternalSummaryEditor({
                   type="button"
                   className="max-md:h-11"
                   onClick={(e) => {
+                    if (
+                      next.action === "Ready for Review" &&
+                      !checkReadyForReview()
+                    )
+                      return;
                     confirmReturnFocus.current =
                       e.currentTarget;
                     setConfirming(true);
@@ -587,6 +858,35 @@ export function ExternalSummaryEditor({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {/* US 20531: the Contact screen's own modals; saving updates the
+          constituent's profile. */}
+      {addInfo?.field === "phone" && (
+        <AddPhoneModal
+          onClose={() => setAddInfo(null)}
+          onSave={(v) => {
+            saveInfo(v.number.trim());
+            toast.success("Phone added successfully.");
+          }}
+        />
+      )}
+      {addInfo?.field === "email" && (
+        <AddEmailModal
+          onClose={() => setAddInfo(null)}
+          onSave={(v) => {
+            saveInfo(v.address.trim());
+            toast.success("Email added successfully.");
+          }}
+        />
+      )}
+      {addInfo?.field === "address" && (
+        <AddAddressModal
+          onClose={() => setAddInfo(null)}
+          onSave={(v) => {
+            saveInfo(addressLine(v));
+            toast.success("Address added successfully.");
+          }}
+        />
+      )}
       {leaveGuard}
     </div>
   );

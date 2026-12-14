@@ -20,6 +20,19 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { SearchableSelect } from "../ui/searchable-select";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "../ui/select";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileRecordCard,
+} from "../pages/CommunityCareMobileList";
+import { PROGRAM_STAFF_TITLES } from "../../data/programStaffAssignmentStore";
+import {
   Table,
   TableBody,
   TableCell,
@@ -38,9 +51,29 @@ import {
 // by the External editor: rows and the open Add/Modify form are draft
 // state; nothing here writes. Rows are tracked by a draft key, so legacy
 // rows (no id) keep their position and content until explicitly modified;
-// a modified or new row gets a stable id. Role stays free text (no
-// approved role list exists). The staff member is chosen from verified
-// constituent records and stored by Constituent ID plus the name as saved.
+// a modified or new row gets a stable id. The staff member is chosen from
+// verified constituent records and stored by Constituent ID plus the name
+// as saved.
+//
+// US 20531: Staff Member leads the grid; Role is picked from the program
+// staff titles (PROGRAM_STAFF_TITLES) or "Other" + Specify role, stored as
+// the role text. A legacy free-text role still shows as saved (and opens
+// as Other with its text). Start / End Date stay optional.
+
+/** Role choices: the program staff title labels, then Other. */
+export const STAFF_ROLE_OPTIONS = [
+  ...PROGRAM_STAFF_TITLES.map((t) => t.label),
+  "Other",
+] as const;
+const isListedRole = (role: string) =>
+  (PROGRAM_STAFF_TITLES as readonly { label: string }[]).some(
+    (t) => t.label === role,
+  );
+/** The Role select's value for a saved role. */
+export const staffRoleChoice = (role: string, other?: boolean) =>
+  other || (role !== "" && !isListedRole(role))
+    ? "Other"
+    : role;
 
 /** A history row plus a draft-only key (never saved). */
 export type StaffDraftRow = TransitionSummaryStaff & {
@@ -52,6 +85,8 @@ export interface StaffFormState {
   key: string;
   initial: TransitionSummaryStaff;
   value: TransitionSummaryStaff;
+  /** US 20531: "Other" is chosen (Specify role holds the text). */
+  roleOther?: boolean;
   errors: {
     staff?: string;
     role?: string;
@@ -105,6 +140,7 @@ export function KeyStaffHistorySection({
   /** Adds or replaces (by draft key) a validated row. */
   onApply: (key: string, row: TransitionSummaryStaff) => void;
 }) {
+  const isMobile = useIsMobile();
   const v = form?.value;
   const e = form?.errors ?? {};
   const set = (patch: Partial<TransitionSummaryStaff>) =>
@@ -137,6 +173,7 @@ export function KeyStaffHistorySection({
       key: _key,
       initial: row,
       value: row,
+      roleOther: row.role !== "" && !isListedRole(row.role),
       errors: {},
     });
   };
@@ -160,6 +197,8 @@ export function KeyStaffHistorySection({
     if (val.endDate && !isValidMdy(val.endDate))
       errors.endDate =
         "Enter a complete, valid date (MM/DD/YYYY).";
+    if (form.roleOther && !val.role.trim())
+      errors.role = "Enter a role.";
     if (Object.keys(errors).length) {
       onFormChange({ ...form, errors });
       return;
@@ -201,6 +240,7 @@ export function KeyStaffHistorySection({
               type="button"
               variant="outline-primary"
               size="sm"
+              className="max-md:h-11"
               onClick={openAdd}
             >
               <Plus />
@@ -211,12 +251,45 @@ export function KeyStaffHistorySection({
       </CardHeader>
       <CardContent size="sm" className="pt-0">
         <Card variant="container">
+          {isMobile ? (
+            rows.length === 0 ? (
+              <p className="p-4 slds-text-4 text-[var(--slds-g-color-text-weak)]">
+                No entries recorded.
+              </p>
+            ) : (
+              <MobileCardList label="Key Staff History">
+                {rows.map((r) => (
+                  <MobileRecordCard
+                    key={r._key}
+                    title={staffLabel(r) || "—"}
+                    fields={[
+                      ["Role", r.role || "—"],
+                      ["Start Date", r.startDate || "—"],
+                      ["End Date", r.endDate || "—"],
+                    ]}
+                    menuLabel={`staff history ${staffLabel(r)}`}
+                    menu={
+                      editing
+                        ? [
+                            {
+                              label: "Modify",
+                              icon: <Pencil aria-hidden="true" />,
+                              onSelect: () => openModify(r),
+                            },
+                          ]
+                        : undefined
+                    }
+                  />
+                ))}
+              </MobileCardList>
+            )
+          ) : (
           <Table aria-labelledby="ets-staff-heading">
             <TableHeader>
               <TableRow hoverable={false}>
                 {[
-                  "Role",
                   "Staff Member",
+                  "Role",
                   "Start Date",
                   "End Date",
                 ].map((c) => (
@@ -248,10 +321,10 @@ export function KeyStaffHistorySection({
               )}
               {rows.map((r) => (
                 <TableRow key={r._key}>
-                  <TableCell wrap>{r.role || "—"}</TableCell>
                   <TableCell wrap>
                     {staffLabel(r) || "—"}
                   </TableCell>
+                  <TableCell wrap>{r.role || "—"}</TableCell>
                   <TableCell>{r.startDate || "—"}</TableCell>
                   <TableCell>{r.endDate || "—"}</TableCell>
                   {editing && (
@@ -260,7 +333,7 @@ export function KeyStaffHistorySection({
                         type="button"
                         variant="ghost-primary"
                         size="icon-xs"
-                        aria-label={`Modify staff history ${r.role} ${staffLabel(r)}`}
+                        aria-label={`Modify staff history ${staffLabel(r)} ${r.role}`}
                         onClick={() => openModify(r)}
                       >
                         <Pencil />
@@ -271,6 +344,7 @@ export function KeyStaffHistorySection({
               ))}
             </TableBody>
           </Table>
+          )}
         </Card>
       </CardContent>
 
@@ -351,22 +425,64 @@ export function KeyStaffHistorySection({
                 >
                   Role
                 </Label>
-                <Input
-                  id="ets-staff-role"
-                  value={v.role}
-                  onChange={(ev) =>
-                    set({ role: ev.target.value })
+                <Select
+                  value={staffRoleChoice(v.role, form?.roleOther)}
+                  onValueChange={(choice) =>
+                    form &&
+                    onFormChange({
+                      ...form,
+                      roleOther: choice === "Other",
+                      value: {
+                        ...form.value,
+                        // Other keeps a legacy / typed role to edit.
+                        role:
+                          choice === "Other"
+                            ? isListedRole(form.value.role)
+                              ? ""
+                              : form.value.role
+                            : choice,
+                      },
+                      errors: {},
+                    })
                   }
-                  aria-invalid={e.role ? true : undefined}
-                  aria-describedby={
-                    e.role ? "ets-staff-role-error" : undefined
-                  }
-                />
-                <FieldError
-                  id="ets-staff-role-error"
-                  msg={e.role}
-                />
+                >
+                  <SelectTrigger id="ets-staff-role">
+                    <SelectValue placeholder="Select Role" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {STAFF_ROLE_OPTIONS.map((o) => (
+                      <SelectItem key={o} value={o}>
+                        {o}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
+              {staffRoleChoice(v.role, form?.roleOther) === "Other" && (
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="ets-staff-role-other"
+                    className="slds-form-label"
+                  >
+                    Specify role
+                  </Label>
+                  <Input
+                    id="ets-staff-role-other"
+                    value={v.role}
+                    onChange={(ev) =>
+                      set({ role: ev.target.value })
+                    }
+                    aria-invalid={e.role ? true : undefined}
+                    aria-describedby={
+                      e.role ? "ets-staff-role-error" : undefined
+                    }
+                  />
+                  <FieldError
+                    id="ets-staff-role-error"
+                    msg={e.role}
+                  />
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {(
                   [

@@ -27,6 +27,12 @@ import { transitionDeadlines } from "../../lib/transitionDeadlines";
 // Internal and External summaries. Controlled by the parent's draft; never
 // reads or writes the store. Same Section / field markup as
 // InternalTransitionDetailsForm.
+//
+// US 20531 (External): `fields` splits the section — "schedule" (dates,
+// Planned/Unplanned, deadlines) on the Details tab and "review"
+// (Contributors, Reviewer, Finalizing Director) as "Review assignment" on
+// the Summary tab, so each field is edited in one place. Omitted = "all",
+// exactly as before (Internal).
 
 export interface WorkflowErrors {
   expectedDate?: string;
@@ -48,6 +54,7 @@ export function TransitionWorkflowSection({
   errors,
   onChange,
   showFinalizingDirector,
+  fields = "all",
 }: {
   draft: TransitionWorkflowFields;
   saved: TransitionWorkflowFields;
@@ -66,7 +73,13 @@ export function TransitionWorkflowSection({
   /** US 20533 (External only): optional Finalizing Director after the
    *  Reviewer. Internal omits it and renders exactly as before. */
   showFinalizingDirector?: boolean;
+  /** US 20531 (optional): which part of the section to show. */
+  fields?: "all" | "schedule" | "review";
 }) {
+  const showSchedule = fields !== "review";
+  const showReview = fields !== "schedule";
+  const title =
+    fields === "review" ? "Review assignment" : "Transition Workflow";
   const staff = eligibleStaffOptions();
   const staffName = (id: number) =>
     staff.find((o) => o.id === id)?.label;
@@ -86,10 +99,17 @@ export function TransitionWorkflowSection({
       .filter((id) => !staff.some((o) => String(o.id) === id)),
   ];
 
+  const reviewerName =
+    draft.reviewerId !== undefined
+      ? (staffName(draft.reviewerId) ?? `Record ${draft.reviewerId}`)
+      : "";
+
   if (readOnly)
     return (
-      <Section title="Transition Workflow">
+      <Section title={title}>
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {showSchedule && (
+          <>
           <ReadValue
             label="Expected Transition Date"
             value={draft.expectedDate}
@@ -108,21 +128,24 @@ export function TransitionWorkflowSection({
               }
             />
           )}
+          </>
+          )}
+          {showReview && (
+          <>
           <ReadValue
             label="Contributors"
             value={(draft.contributorIds ?? [])
               .map((id) => staffName(id) ?? `Record ${id}`)
               .join(", ")}
           />
-          <ReadValue
-            label="Reviewer"
-            value={
-              draft.reviewerId !== undefined
-                ? (staffName(draft.reviewerId) ??
-                  `Record ${draft.reviewerId}`)
-                : ""
-            }
-          />
+          {fields === "review" ? (
+            <div>
+              <ReadValue label="Reviewer" value={reviewerName} />
+              <FieldError id="tw-reviewer-error" msg={errors.reviewerId} />
+            </div>
+          ) : (
+            <ReadValue label="Reviewer" value={reviewerName} />
+          )}
           {showFinalizingDirector && (
             <ReadValue
               label="Finalizing Director"
@@ -134,6 +157,10 @@ export function TransitionWorkflowSection({
               }
             />
           )}
+          </>
+          )}
+          {showSchedule && (
+          <>
           <ReadValue
             label="Submit for review by"
             value={deadlines?.submitBy ?? "-"}
@@ -142,13 +169,17 @@ export function TransitionWorkflowSection({
             label="Finalize by"
             value={deadlines?.finalizeBy ?? "-"}
           />
+          </>
+          )}
         </div>
       </Section>
     );
 
   return (
-    <Section title="Transition Workflow">
+    <Section title={title}>
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        {showSchedule && (
+        <>
         <div className="space-y-1.5">
           <Label htmlFor="tw-expected-date" className="slds-form-label">
             Expected Transition Date
@@ -238,6 +269,10 @@ export function TransitionWorkflowSection({
             </Select>
           </div>
         )}
+        </>
+        )}
+        {showReview && (
+        <>
         <div className="space-y-1.5">
           <Label htmlFor="tw-contributors" className="slds-form-label">
             Contributors
@@ -285,6 +320,10 @@ export function TransitionWorkflowSection({
             onChange={(v) => set("finalizingDirectorId", v)}
           />
         )}
+        </>
+        )}
+        {showSchedule && (
+        <>
         <ReadValue
           label="Submit for review by"
           value={deadlines?.submitBy ?? "-"}
@@ -293,8 +332,10 @@ export function TransitionWorkflowSection({
           label="Finalize by"
           value={deadlines?.finalizeBy ?? "-"}
         />
+        </>
+        )}
       </div>
-      {!deadlines && (
+      {showSchedule && !deadlines && (
         <p className="slds-text-3 text-[var(--slds-g-color-text-weak)]">
           Submit for review by and Finalize by are calculated once the Actual
           Transition Date and Planned/Unplanned are set.

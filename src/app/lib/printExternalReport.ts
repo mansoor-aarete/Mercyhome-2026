@@ -7,9 +7,7 @@
 import {
   PROTOTYPE_ACTOR_NOTE,
   type ExternalReportModel,
-  type ReportPlan,
 } from "../data/externalReportModel";
-import { isoToMdy } from "./dateFormat";
 
 const esc = (value: unknown) =>
   String(value ?? "")
@@ -41,30 +39,6 @@ const table = (columns: string[], rows: string[][], empty: string, nowrap: numbe
     }</tbody>
   </table>`;
 
-function planHtml(p: ReportPlan): string {
-  const goals = p.goals.length
-    ? table(
-        ["Goal", "Outcome Domain", "Start Date", "Target End Date", "End Date", "Status"],
-        p.goals.map((g) => [
-          (g.intermediate ? "Intermediate goal: " : "") + val(g.goal),
-          val(g.outcomeDomain),
-          val(isoToMdy(g.startDate)),
-          val(isoToMdy(g.targetEndDate)),
-          val(isoToMdy(g.endDate)),
-          val(g.status),
-        ]),
-        "",
-        [2, 3, 4, 5],
-      )
-    : `<p class="muted">${esc(
-        p.hasUnlinkedWorkspace
-          ? "No goals are recorded for this plan. Goals in its ITP workspace aren't linked to this youth's record, so they aren't shown."
-          : "No goals are recorded for this plan.",
-      )}</p>`;
-  return `<div class="plan"><h3>ITP-${esc(p.id)} · Status: ${val(p.status)}</h3>
-    <p class="muted">ITP Date ${val(isoToMdy(p.itpDate))} · Started ${val(isoToMdy(p.startedDate))}</p>${goals}</div>`;
-}
-
 /** The full printable document for a report model. */
 export function externalReportHtml(model: ExternalReportModel): string {
   const c = model.content;
@@ -81,17 +55,19 @@ export function externalReportHtml(model: ExternalReportModel): string {
     ["Transition Date", c.transitionDate],
     ["Length of Stay", c.lengthOfStay],
     ["Generated Date", c.generatedDate],
+    ...(c.reviewedBy !== undefined
+      ? ([
+          ["Reviewed By", c.reviewedBy],
+          ["Reviewed On", c.reviewedOn ?? ""],
+        ] as [string, string][])
+      : []),
     ["Finalized By", c.finalizedBy],
     ["Finalized Date", c.finalizedDate],
   ];
-  const itp =
-    model.itp.state === "ok"
-      ? model.itp.plans.length
-        ? model.itp.plans.map(planHtml).join("")
-        : `<p class="muted">No ITPs are recorded for this youth.</p>`
-      : model.itp.state === "unreadable"
-        ? `<p class="muted">ITP goal data can't be read right now.</p>`
-        : `<p class="muted">ITP and goal history at finalization is not available.</p>`;
+  // US 20531: the Summary tab's sections, in the screen's order.
+  const yc = c.youthPrimaryContact;
+  const text = (label: string, v?: string) =>
+    `<div class="narrative"><h3>${esc(label)}</h3><p>${val(v?.trim() ? v : "")}</p></div>`;
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>External Transition Summary Report</title>
 <style>
   @page { margin: 0.6in; }
@@ -126,7 +102,16 @@ ${
 }
 <h2>Youth &amp; Report Details</h2>
 <div class="meta">${meta.map(([l, v]) => `<div><span>${esc(l)}</span>${val(v)}</div>`).join("")}</div>
-<h2>Individual Treatment Plans</h2>${itp}
+<h2>Youth Primary Contact Information</h2>${table(
+    ["Name", "Phone", "Email", "Address"],
+    [[val(yc?.name), val(yc?.phone), val(yc?.email), val(yc?.address)]],
+    "",
+  )}
+<h2>Key Contacts</h2>${table(
+    ["Person/Place", "Phone", "Email", "Address", "Description"],
+    (c.keyContacts ?? []).map((k) => [val(k.name), val(k.phone), val(k.email), val(k.address), val(k.description)]),
+    "No contacts added.",
+  )}
 <h2>Program History</h2>${table(
     ["Program", "Start Date", "End Date"],
     c.programHistory.map((p) => [val(p.program), val(p.startDate), val(p.endDate)]),
@@ -134,18 +119,29 @@ ${
     [1, 2],
   )}
 <h2>Key Staff History</h2>${table(
-    ["Role", "Staff Member", "Start Date", "End Date"],
-    c.keyStaffHistory.map((s) => [val(s.role), val(s.staffMember), val(s.startDate), val(s.endDate)]),
+    ["Staff Member", "Role", "Start Date", "End Date"],
+    c.keyStaffHistory.map((s) => [val(s.staffMember), val(s.role), val(s.startDate), val(s.endDate)]),
     "No entries recorded.",
     [2, 3],
   )}
-<h2>Clinical &amp; Progress Narratives</h2>${
+<h2>Reason for Transition</h2><div class="narrative"><p>${val(c.reasonForTransition?.trim() ? c.reasonForTransition : "")}</p></div>
+<h2>Recommendations</h2>${table(
+    ["Type", "Recommendation"],
+    (c.recommendations ?? []).map((r) => [val(r.type), val(r.recommendation)]),
+    "No recommendations added.",
+  )}
+<h2>Summary of Care</h2>${
     c.narratives.length
       ? c.narratives
           .map((n) => `<div class="narrative"><h3>${val(n.title)}</h3><p>${val(n.content)}</p></div>`)
           .join("")
       : `<p class="muted">No narratives recorded.</p>`
   }
+<h2>Review assignment</h2>${[
+    text("Contributors", model.assignment.contributors),
+    text("Reviewer", model.assignment.reviewer),
+    text("Finalizing Director", model.assignment.finalizingDirector),
+  ].join("")}
 </body></html>`;
 }
 

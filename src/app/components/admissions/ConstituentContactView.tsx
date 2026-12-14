@@ -852,7 +852,9 @@ const EMPTY_ADDR = {
   preferred: false,
 };
 
-function AddAddressModal({
+/** Exported for US 20531 (External Transition Summary Add Phone / Email /
+ *  Address); the Contact screen uses it exactly as before. */
+export function AddAddressModal({
   onClose,
   onSave,
 }: {
@@ -1059,7 +1061,9 @@ const EMPTY_PHONE = {
   notes: "",
 };
 
-function AddPhoneModal({
+/** Exported for US 20531 (External Transition Summary Add Phone / Email /
+ *  Address); the Contact screen uses it exactly as before. */
+export function AddPhoneModal({
   onClose,
   onSave,
 }: {
@@ -1216,7 +1220,9 @@ const EMPTY_EMAIL = {
   notes: "",
 };
 
-function AddEmailModal({
+/** Exported for US 20531 (External Transition Summary Add Phone / Email /
+ *  Address); the Contact screen uses it exactly as before. */
+export function AddEmailModal({
   onClose,
   onSave,
 }: {

@@ -28,6 +28,10 @@ import {
 } from "../ui/table";
 import { Textarea } from "../ui/textarea";
 import {
+  MobileCardList,
+  MobileRecordCard,
+} from "../pages/CommunityCareMobileList";
+import {
   RECOMMENDATION_TYPE_OPTIONS,
   type RecommendationType,
   type TransitionRecommendation,
@@ -36,6 +40,9 @@ import {
 // Internal Transition Summary → Summary → Recommendations (US 20101).
 // Controlled like Contacts: rows and the open Add/Modify form live in the
 // summary editor's draft; nothing here writes to the store.
+// US 20531: the External Summary tab reuses it with two optional props —
+// `error` (Ready for Review message under the grid) and `phoneCards`
+// (MobileCardList on phones). Internal passes neither and is unchanged.
 
 export interface RecommendationFormState {
   mode: "add" | "modify";
@@ -78,6 +85,8 @@ export function TransitionRecommendationsSection({
   form,
   onFormChange,
   onApply,
+  error,
+  phoneCards,
 }: {
   recommendations: TransitionRecommendation[];
   readOnly: boolean;
@@ -85,6 +94,10 @@ export function TransitionRecommendationsSection({
   onFormChange: (f: RecommendationFormState | null) => void;
   /** Adds or replaces (by id) the validated row in the summary draft. */
   onApply: (r: TransitionRecommendation) => void;
+  /** US 20531 (optional): message shown under the grid. */
+  error?: string;
+  /** US 20531 (optional): cards instead of the table (pass useIsMobile()). */
+  phoneCards?: boolean;
 }) {
   const v = form?.value;
   const e = form?.errors ?? {};
@@ -150,6 +163,7 @@ export function TransitionRecommendationsSection({
             type="button"
             variant="outline-primary"
             size="sm"
+            className={phoneCards ? "h-11" : undefined}
             onClick={openAdd}
           >
             <Plus />
@@ -158,6 +172,48 @@ export function TransitionRecommendationsSection({
         )}
       </div>
       <Card variant="container">
+        {phoneCards ? (
+          recommendations.length === 0 ? (
+            <p className="p-4 slds-text-4 text-[var(--slds-g-color-text-weak)]">
+              No recommendations added.
+            </p>
+          ) : (
+            <MobileCardList label="Recommendations">
+              {recommendations.map((r) => (
+                <MobileRecordCard
+                  key={r.id}
+                  title={r.type}
+                  fields={[
+                    [
+                      "Recommendation",
+                      <span className="whitespace-pre-wrap">
+                        {r.recommendation}
+                      </span>,
+                    ],
+                  ]}
+                  menuLabel={`${r.type} recommendation`}
+                  menu={
+                    readOnly
+                      ? undefined
+                      : [
+                          {
+                            label: "Modify",
+                            icon: <Pencil aria-hidden="true" />,
+                            onSelect: () =>
+                              onFormChange({
+                                mode: "modify",
+                                initial: r,
+                                value: r,
+                                errors: {},
+                              }),
+                          },
+                        ]
+                  }
+                />
+              ))}
+            </MobileCardList>
+          )
+        ) : (
         <Table aria-labelledby="its-recommendations-heading">
           <TableHeader>
             <TableRow hoverable={false}>
@@ -215,7 +271,9 @@ export function TransitionRecommendationsSection({
             ))}
           </TableBody>
         </Table>
+        )}
       </Card>
+      <FieldError id="its-recommendations-error" msg={error} />
 
       <Dialog
         open={!!form && !readOnly}

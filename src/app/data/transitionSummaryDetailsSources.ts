@@ -8,6 +8,10 @@
 //   Youth Primary Contact: the youth's own CONSTITUENTS record (name, phone,
 //     email) + the youth's own "Home" address from the youth-keyed address
 //     data. There is no "primary" flag on addresses, so Home is used.
+//
+// US 20531: saveConstituentContactInfo is the one write — the Contact
+// screen's Add Phone / Add Email / Add Address modals, opened from the
+// External summary, save to those same profile values.
 
 import {
   CONSTITUENTS,
@@ -17,6 +21,7 @@ import { getProgramById } from "./mockProgramsData";
 import {
   getYouthAddresses,
   getYouthProgramEnrollments,
+  setYouthAddressesFor,
 } from "./mockYouthProgramData";
 
 export interface IdOption {
@@ -106,4 +111,45 @@ export function youthPrimaryContact(
     email: c?.email ?? "",
     address: home?.line ?? "",
   };
+}
+/** One line, like the seeded Home addresses ("1418 W Elm St, Chicago, IL
+ *  60622"), from the Contact screen's Add Address fields. */
+export function addressLine(a: {
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  zip: string;
+}): string {
+  const street = [a.line1, a.line2].map((x) => x?.trim()).filter(Boolean).join(" ");
+  const stateZip = [a.state, a.zip].map((x) => x.trim()).filter(Boolean).join(" ");
+  return [street, a.city.trim(), stateZip].filter(Boolean).join(", ");
+}
+
+/**
+ * US 20531: saves a phone, email or address added through the Contact
+ * screen's modals to the constituent's profile — the same values the
+ * Youth Primary Contact grid and the Key Contacts fill-in read. The
+ * prototype's constituent and address data live in memory (as on the
+ * Contact screen itself), so the value lasts for the session. Returns
+ * false for an unknown constituent.
+ */
+export function saveConstituentContactInfo(
+  id: number,
+  patch: { phone?: string; email?: string; address?: string },
+): boolean {
+  const c = CONSTITUENTS.find((x) => x.id === id);
+  if (!c) return false;
+  if (patch.phone !== undefined) c.phone = patch.phone;
+  if (patch.email !== undefined) c.email = patch.email;
+  if (patch.address !== undefined) {
+    const key = String(id);
+    const others = getYouthAddresses(key).filter((a) => a.label !== "Home");
+    const home = getYouthAddresses(key).find((a) => a.label === "Home");
+    setYouthAddressesFor(key, [
+      { id: home?.id ?? `ya-${key}-home`, label: "Home", line: patch.address },
+      ...others,
+    ]);
+  }
+  return true;
 }

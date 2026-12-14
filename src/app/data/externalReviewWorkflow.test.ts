@@ -107,12 +107,20 @@ function workflowFields(): TransitionWorkflowFields {
     finalizingDirectorId: director,
   };
 }
+/** US 20531: Ready for Review also needs a Reason for Transition and a
+ *  Recommendation on External summaries. */
+const readyContent = {
+  reasonForTransition: "Completed the program.",
+  recommendations: [
+    { id: "TR-1", type: "Education" as const, recommendation: "Enroll in school." },
+  ],
+};
 function saveExternal(id: string, transition = workflowFields()) {
   const r = updateTransitionSummaryContent({
     id,
     youthId: YOUTH,
     type: "External",
-    content: {},
+    content: readyContent,
     transition,
   });
   if (!r.ok) throw new Error(r.message);

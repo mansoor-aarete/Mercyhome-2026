@@ -767,12 +767,19 @@ describe("Program dashboard → Transition Summaries (Step 04 partial)", () => {
     // US 20274: Ready for Review needs the Actual Transition Date and Time
     // and a Reviewer — set them first. The Actual date is the report's
     // Transition Date, so the row now shows it (dated rows sort first).
+    // US 20531: External also needs a Reason for Transition and a
+    // Recommendation.
     expect(
       updateTransitionSummaryContent({
         id: "TS-TEST-ADVOCATE",
         youthId: "12",
         type: "External",
-        content: {},
+        content: {
+          reasonForTransition: "Completed the program.",
+          recommendations: [
+            { id: "TR-T1", type: "Education", recommendation: "Enroll in school." },
+          ],
+        },
         transition: {
           actualDate: "05/01/2027",
           actualTime: "9:00 AM",
