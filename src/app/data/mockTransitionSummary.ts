@@ -3,9 +3,16 @@
 // replaced with real constituent/Salesforce data without touching the UI.
 
 /** "Ready for Review" and "Reviewed" are used by External summaries only
- *  (US 20103 review workflow); Internal summaries use Draft / Finalized. */
+ *  (US 20103 review workflow); Internal summaries use Draft / Finalized.
+ *  US 20533: External summaries start "Not Started" and are "In Progress"
+ *  once saved (a saved External "Draft" is read as "In Progress"). */
 export type TransitionSummaryStatus =
-  "Draft" | "Ready for Review" | "Reviewed" | "Finalized";
+  | "Draft"
+  | "Not Started"
+  | "In Progress"
+  | "Ready for Review"
+  | "Reviewed"
+  | "Finalized";
 
 export interface TransitionSummaryProgram {
   program: string;
@@ -39,6 +46,10 @@ export interface TransitionSummary {
   generatedDate: string;
   finalizedBy: string;
   finalizedDate: string;
+  /** US 20533 (External): from the latest Reviewed step, shown like
+   *  Finalized By / Date. Absent until the summary is reviewed. */
+  reviewedBy?: string;
+  reviewedOn?: string;
   programHistory: TransitionSummaryProgram[];
   keyStaffHistory: TransitionSummaryStaff[];
   narratives: TransitionSummaryNarrative[];

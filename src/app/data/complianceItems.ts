@@ -141,8 +141,8 @@ function itemsForProgram(programId: number, today: Date): ComplianceItem[] {
       date: mdyToIso(s.transitionDate),
       dateLabel: "Transition",
       status: summaries[s.id]?.status ?? s.status,
-      // Draft = Pending submission; Ready for Review / Reviewed = Awaiting
-      // review.
+      // Draft / Not Started / In Progress = Pending submission; Ready for
+      // Review / Reviewed = Awaiting review.
       subStatus: s.status === "Open" ? "Pending submission" : "Awaiting review",
       ...(s.overdue ? { overdue: true } : {}),
       sourceLink: `/constituents/${s.constituentId}?section=transition-summary`,

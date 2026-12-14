@@ -60,6 +60,24 @@ export function currentProgramForYouth(
   return (e && getProgramById(e.programId)) ?? null;
 }
 
+/** US 20533: the Program the youth is leaving — the active enrollment, or
+ *  else the one they moved out of last (Transition Automation's move-out).
+ *  Null when neither exists. */
+export function outgoingProgramForYouth(
+  youthId: string,
+): ProgramRecord | null {
+  const current = currentProgramForYouth(youthId);
+  if (current) return current;
+  const key = (v?: string) => {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(v ?? "");
+    return m ? `${m[3]}${m[1]}${m[2]}` : "";
+  };
+  const last = getYouthProgramEnrollments()
+    .filter((x) => String(x.constituentId) === youthId && !!key(x.moveOutDateTime))
+    .sort((a, b) => key(b.moveOutDateTime).localeCompare(key(a.moveOutDateTime)))[0];
+  return (last && getProgramById(last.programId)) ?? null;
+}
+
 // ─── Community Care leadership ──────────────────────────────────────────────
 
 /** Community Care leadership audience: every staff member whose position

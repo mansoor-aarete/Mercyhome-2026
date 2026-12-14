@@ -15,13 +15,28 @@ export const SUMMARY_TASK_STORAGE_KEY = "mh.transitionSummaryTasks.v1";
 
 export type SummaryTaskKind =
   | "Contribute to Transition Summary"
-  | "Review Transition Summary";
+  | "Review Transition Summary"
+  /** US 20533 (External): the Finalizing Director, after Reviewed. */
+  | "Finalize Transition Summary"
+  /** US 20533 (External): the author, when the summary is created (due 7
+   *  days after the Actual Transition Date). */
+  | "Complete Transition Summary";
+
+const SUMMARY_TASK_KINDS: readonly unknown[] = [
+  "Contribute to Transition Summary",
+  "Review Transition Summary",
+  "Finalize Transition Summary",
+  "Complete Transition Summary",
+];
 
 export type SummaryTaskStatus = "Open" | "Completed" | "Cancelled";
 
 export interface SummaryTask {
   id: string;
   kind: SummaryTaskKind;
+  /** US 20533: the task subject where it names the summary type, e.g.
+   *  "Finalize External Transition Summary – <Youth>". */
+  subject?: string;
   summaryId: string;
   youth: { id: string; name: string };
   /** Staff member (Constituent ID as a string). */
@@ -54,8 +69,8 @@ function isTask(v: unknown): v is SummaryTask {
     !!t &&
     typeof t === "object" &&
     isStr(t.id) &&
-    (t.kind === "Contribute to Transition Summary" ||
-      t.kind === "Review Transition Summary") &&
+    SUMMARY_TASK_KINDS.includes(t.kind) &&
+    (t.subject === undefined || isStr(t.subject)) &&
     isStr(t.summaryId) &&
     isRef(t.youth) &&
     isRef(t.assignedTo) &&

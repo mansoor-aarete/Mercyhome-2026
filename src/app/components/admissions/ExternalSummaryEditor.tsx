@@ -17,6 +17,16 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DIALOG_PHONE_FULL_SCREEN,
+} from "../ui/dialog";
+import { FieldError, FieldLabel } from "../ui/field";
 import { Separator } from "../ui/separator";
 import { Textarea } from "../ui/textarea";
 import { TransitionSummarySection } from "./TransitionSummarySection";
@@ -29,6 +39,9 @@ import {
 } from "./KeyStaffHistorySection";
 import { useUnsavedChangesGuard } from "../../lib/useUnsavedChangesGuard";
 import {
+  SET_TO_IN_PROGRESS_COMMENT_MESSAGE,
+  canActOnTransitionSummary,
+  isEditableSummaryStatus,
   updateTransitionSummaryContent,
   type ExternalTransitionSummaryRecord,
   type WorkflowAction,
@@ -104,19 +117,25 @@ const staffToSave = (
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
-/** The next workflow step for each status, with its button label. */
+const READY_FOR_REVIEW_STEP = {
+  action: "Ready for Review" as WorkflowAction,
+  label: "Ready for Review",
+  confirm:
+    "This captures the current report, including its ITPs and goals, as the version for review. The report becomes read-only.",
+};
+
+/** The next workflow step for each status, with its button label.
+ *  US 20533: Not Started / In Progress → Ready for Review (a legacy Draft is
+ *  read as In Progress); Ready for Review also offers Set to In Progress. */
 const NEXT_ACTION: Partial<
   Record<
     string,
     { action: WorkflowAction; label: string; confirm: string }
   >
 > = {
-  Draft: {
-    action: "Ready for Review",
-    label: "Ready for Review",
-    confirm:
-      "This captures the current report, including its ITPs and goals, as the version for review. The report becomes read-only.",
-  },
+  Draft: READY_FOR_REVIEW_STEP,
+  "Not Started": READY_FOR_REVIEW_STEP,
+  "In Progress": READY_FOR_REVIEW_STEP,
   "Ready for Review": {
     action: "Reviewed",
     label: "Reviewed",
@@ -149,8 +168,9 @@ export function ExternalSummaryEditor({
   youthId: string;
   onBack: () => void;
 }) {
-  // Only Draft content is editable; later statuses show the captured version.
-  const readOnly = record.status !== "Draft";
+  // Only Not Started / In Progress (Draft) content is editable; later
+  // statuses show the captured version.
+  const readOnly = !isEditableSummaryStatus(record.status);
   const savedNarratives = record.content.narratives;
   const savedStaff = record.content.keyStaffHistory;
   const goalSnapshot = useItpGoalSnapshot();
@@ -167,6 +187,10 @@ export function ExternalSummaryEditor({
     useState<StaffFormState | null>(null);
   const [saveError, setSaveError] = useState("");
   const [confirming, setConfirming] = useState(false);
+  // US 20533: Set to In Progress (reviewer return) — Comments pop-up.
+  const [returning, setReturning] = useState(false);
+  const [returnComment, setReturnComment] = useState("");
+  const [returnError, setReturnError] = useState("");
   // The confirmation opens from state (no trigger), so focus is returned
   // to the action button explicitly when it closes.
   const confirmReturnFocus = useRef<HTMLElement | null>(null);
@@ -234,7 +258,42 @@ export function ExternalSummaryEditor({
     toast.success("Transition Summary saved.");
   };
 
-  const next = NEXT_ACTION[record.status];
+  const nextStep = NEXT_ACTION[record.status];
+  // Every button for every user today (Admin first); hiding by role is one
+  // change in canActOnTransitionSummary.
+  const next =
+    nextStep && canActOnTransitionSummary(nextStep.action, CURRENT_USER_NAME)
+      ? nextStep
+      : undefined;
+  const canReturn =
+    record.status === "Ready for Review" &&
+    canActOnTransitionSummary("Set to In Progress", CURRENT_USER_NAME);
+  const openReturn = () => {
+    setReturnComment("");
+    setReturnError("");
+    setReturning(true);
+  };
+  const saveReturn = () => {
+    if (!returnComment.trim()) {
+      setReturnError(SET_TO_IN_PROGRESS_COMMENT_MESSAGE);
+      return;
+    }
+    const result = advanceSummaryWorkflow({
+      id: record.id,
+      youthId,
+      action: "Set to In Progress",
+      expectedRevision: record.revision ?? 0,
+      actor: CURRENT_USER_NAME,
+      comment: returnComment,
+    });
+    if (!result.ok) {
+      setReturnError(result.message);
+      return;
+    }
+    setReturning(false);
+    setSaveError("");
+    toast.success("Transition Summary marked In Progress.");
+  };
   const advance = () => {
     setConfirming(false);
     if (!next) return;
@@ -307,7 +366,7 @@ export function ExternalSummaryEditor({
     <span className="block space-y-1">
       <span className="block">
         {model.source === "live"
-          ? "Draft — shows the current saved report and current ITP and goal data."
+          ? `${model.status} — shows the current saved report and current ITP and goal data.`
           : model.source === "captured"
             ? `Read-only — report version captured ${stamp(model.capturedAt)} at Ready for Review.`
             : "Finalized before report versions were captured — saved content is read-only and ITP/goal history isn't available."}
@@ -429,9 +488,20 @@ export function ExternalSummaryEditor({
                 <Printer />
                 Print
               </Button>
+              {canReturn && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="max-md:h-11"
+                  onClick={openReturn}
+                >
+                  Set to In Progress
+                </Button>
+              )}
               {next && (
                 <Button
                   type="button"
+                  className="max-md:h-11"
                   onClick={(e) => {
                     confirmReturnFocus.current =
                       e.currentTarget;
@@ -450,6 +520,7 @@ export function ExternalSummaryEditor({
         onOpenChange={setConfirming}
       >
         <AlertDialogContent
+          className={DIALOG_PHONE_FULL_SCREEN}
           onCloseAutoFocus={(e) => {
             const el = confirmReturnFocus.current;
             if (el?.isConnected) {
@@ -466,7 +537,7 @@ export function ExternalSummaryEditor({
               {next?.confirm}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
+          <AlertDialogFooter className="max-md:mt-auto">
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={advance}>
               {next?.label}
@@ -474,6 +545,48 @@ export function ExternalSummaryEditor({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {/* US 20533: Set to In Progress — the reviewer's required comment
+          (same FieldLabel / Textarea / FieldError markup as the readmission
+          "Comment on change"). */}
+      <Dialog open={returning} onOpenChange={setReturning}>
+        <DialogContent size="md">
+          <DialogHeader>
+            <DialogTitle>Set to In Progress</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            <div>
+              <FieldLabel htmlFor="ets-return-comment" required>
+                Comments
+              </FieldLabel>
+              <Textarea
+                id="ets-return-comment"
+                value={returnComment}
+                aria-invalid={!!returnError}
+                aria-describedby="ets-return-comment-err"
+                onChange={(e) => {
+                  setReturnComment(e.target.value);
+                  setReturnError("");
+                }}
+              />
+              <FieldError id="ets-return-comment-err" role="alert">
+                {returnError}
+              </FieldError>
+            </div>
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setReturning(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="button" onClick={saveReturn}>
+              Save
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {leaveGuard}
     </div>
   );

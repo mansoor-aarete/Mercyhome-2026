@@ -17,10 +17,12 @@ import type {
   TransitionSummaryStaff,
   TransitionSummaryStatus,
 } from "./mockTransitionSummary";
-import type {
-  ExternalTransitionSummaryContent,
-  ExternalTransitionSummaryRecord,
-  WorkflowEvent,
+import {
+  isEditableSummaryStatus,
+  latestReview,
+  type ExternalTransitionSummaryContent,
+  type ExternalTransitionSummaryRecord,
+  type WorkflowEvent,
 } from "./transitionSummaryStore";
 import {
   goalsForItp,
@@ -212,12 +214,36 @@ function withFinalization(
   content: ExternalTransitionSummaryContent,
   events: WorkflowEvent[],
 ): ExternalTransitionSummaryContent {
+  const reviewed = withReview(content, events);
   const fin = [...events].reverse().find((e) => e.action === "Finalized");
-  if (!fin) return content;
+  if (!fin) return reviewed;
   return {
-    ...content,
+    ...reviewed,
     finalizedBy: fin.actor ? `${fin.actor} (${PROTOTYPE_ACTOR_NOTE})` : "",
     finalizedDate: mdy(fin.at),
+  };
+}
+
+/** MM/DD/YYYY h:mm AM/PM of an ISO timestamp ("" if invalid). */
+export function mdyTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const h = d.getHours() % 12 || 12;
+  return `${mdy(iso)} ${h}:${String(d.getMinutes()).padStart(2, "0")} ${d.getHours() >= 12 ? "PM" : "AM"}`;
+}
+
+/** US 20533: Reviewed By / Reviewed On from the latest Reviewed step that
+ *  still applies (same overlay as Finalized By / Date; nothing invented). */
+function withReview(
+  content: ExternalTransitionSummaryContent,
+  events: WorkflowEvent[],
+): ExternalTransitionSummaryContent {
+  const rev = latestReview({ workflow: { events } });
+  if (!rev) return content;
+  return {
+    ...content,
+    reviewedBy: rev.actor ? `${rev.actor} (${PROTOTYPE_ACTOR_NOTE})` : "",
+    reviewedOn: mdyTime(rev.at),
   };
 }
 
@@ -227,7 +253,9 @@ export function resolveExternalReport(
   goalSnapshot: Parameters<typeof goalsForItp>[0],
 ): ResolvedReport {
   const events = record.workflow?.events ?? [];
-  if (record.status === "Draft")
+  // Editable statuses (Draft; External Not Started / In Progress — US
+  // 20533) show the current saved report.
+  if (isEditableSummaryStatus(record.status))
     return {
       ok: true,
       model: {

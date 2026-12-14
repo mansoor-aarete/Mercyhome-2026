@@ -11,6 +11,7 @@ import {
   CardTitle,
 } from "../ui/card";
 import { Separator } from "../ui/separator";
+import { PHONE_TAP_TARGETS } from "../ui/utils";
 import {
   Table,
   TableBody,
@@ -139,6 +140,13 @@ export function TransitionSummarySection({
     { label: "Transition Date", value: summary.transitionDate },
     { label: "Length of Stay", value: summary.lengthOfStay },
     { label: "Generated Date", value: summary.generatedDate },
+    // US 20533: shown only once an External summary has been reviewed.
+    ...(summary.reviewedBy !== undefined
+      ? [
+          { label: "Reviewed By", value: summary.reviewedBy },
+          { label: "Reviewed On", value: summary.reviewedOn ?? "" },
+        ]
+      : []),
     { label: "Finalized By", value: summary.finalizedBy },
     { label: "Finalized Date", value: summary.finalizedDate },
   ];
@@ -163,7 +171,9 @@ export function TransitionSummarySection({
               variant={
                 isFinalized
                   ? "success"
-                  : summary.status === "Draft"
+                  : summary.status === "Draft" ||
+                      summary.status === "Not Started" ||
+                      summary.status === "In Progress"
                     ? "neutral"
                     : "info"
               }
@@ -285,7 +295,9 @@ export function TransitionSummarySection({
 
       {/* ── Bottom actions ── Viewing only: content editing is not
           available here, so the only action returns to the list. */}
-      <div className="flex items-center justify-end gap-2">
+      <div
+        className={`flex items-center justify-end gap-2 max-md:flex-col-reverse max-md:items-stretch ${PHONE_TAP_TARGETS}`}
+      >
         {footer}
         <Button
           type="button"

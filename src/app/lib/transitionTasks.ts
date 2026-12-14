@@ -20,7 +20,11 @@ import {
   type TaskNotification,
 } from "./academicSnapshotTask";
 import { isoToMdy, localTodayIso, mdyToIso } from "./dateFormat";
-import { mdyKey, transitionDeadlines } from "./transitionDeadlines";
+import {
+  addDaysMdy,
+  mdyKey,
+  transitionDeadlines,
+} from "./transitionDeadlines";
 import { resolveYouthConstituent, type YouthRef } from "./youthIdentity";
 import { CONSTITUENTS } from "../data/mockConstituents";
 import { getProgramById } from "../data/mockProgramsData";
@@ -31,6 +35,7 @@ import {
 import {
   communityCareLeadership,
   currentProgramForYouth,
+  outgoingProgramForYouth,
   transitionApproverForProgram,
   type TransitionStaffRef,
 } from "../data/transitionConfig";
@@ -857,6 +862,91 @@ export function summaryDeadlines(r: TransitionSummaryRecord) {
   return transitionDeadlines(effectiveTransition(r));
 }
 
+/** US 20533: the author's "Complete External Transition Summary" task is
+ *  due 7 days after the Actual Transition Date ("" until it is entered). */
+export const COMPLETE_SUMMARY_DAYS = 7;
+export function completeSummaryDue(r: TransitionSummaryRecord): string {
+  const actual = effectiveTransition(r).actualDate;
+  return (actual && addDaysMdy(actual, COMPLETE_SUMMARY_DAYS)) || "";
+}
+
+/** The due date an open summary task follows, by kind. */
+function taskDue(
+  kind: SummaryTask["kind"],
+  r: TransitionSummaryRecord,
+  deadlines: ReturnType<typeof summaryDeadlines>,
+): string {
+  if (kind === "Contribute to Transition Summary")
+    return deadlines?.submitBy ?? "";
+  if (kind === "Complete Transition Summary") return completeSummaryDue(r);
+  // Review / Finalize: the Finalize by date.
+  return deadlines?.finalizeBy ?? "";
+}
+
+/**
+ * US 20533: the Finalizing Director pre-filled on a new External summary —
+ * the outgoing Program's current Program Manager from the program staff
+ * assignments (the assignment data has no "Program Director" title; the
+ * Program Manager is the Program's senior staff title). Only a staff member
+ * offered in the staff picker; undefined when none is found.
+ */
+export function defaultFinalizingDirectorId(
+  youthId: string,
+  todayIso: string = localTodayIso(),
+): number | undefined {
+  const program = outgoingProgramForYouth(youthId);
+  if (!program) return undefined;
+  const read = getProgramStaffAssignments();
+  if (read.status !== "ok") return undefined;
+  const offered = new Set(eligibleStaffOptions().map((o) => o.id));
+  return currentStaffForProgram(read.assignments, program.id, todayIso)[
+    "program-manager"
+  ]?.map((a) => a.constituentId).find((id) => offered.has(id));
+}
+
+/**
+ * Section 8 (US 20533): when an External summary is created, one task for
+ * the youth's Advocate (else the Program Therapist / Manager — the existing
+ * resolveTransitionAdvocate rule; else the creator): "Complete External
+ * Transition Summary – <Youth>", due 7 days after the Actual Transition
+ * Date. Nothing is created for Internal summaries or when the summary
+ * already has one.
+ */
+export function createCompleteSummaryTask(
+  r: TransitionSummaryRecord,
+  creator: string,
+  now: Date = new Date(),
+): SummaryTask | null {
+  if (r.type !== "External") return null;
+  const youth = resolveYouthConstituent(r.youthId);
+  if (!youth) return null;
+  if (
+    getSummaryTasks().some(
+      (t) => t.summaryId === r.id && t.kind === "Complete Transition Summary",
+    )
+  )
+    return null;
+  const program = outgoingProgramForYouth(youth.id);
+  const advocate = resolveTransitionAdvocate(youth.id, program?.id ?? null);
+  const assignee: TransitionStaffRef = advocate
+    ? { id: advocate.id, name: advocate.name }
+    : { id: `name:${creator}`, name: creator };
+  const subject = `Complete External Transition Summary – ${youth.name}`;
+  const task: SummaryTask = {
+    id: `sumtask-${r.id}-complete-${now.getTime().toString(36)}`,
+    kind: "Complete Transition Summary",
+    subject,
+    summaryId: r.id,
+    youth: { id: youth.id, name: youth.name },
+    assignedTo: assignee,
+    dueDate: completeSummaryDue(r),
+    status: "Open",
+    createdAt: now.toISOString(),
+    link: summaryLink(youth.id, r.id),
+  };
+  return writeSummaryTasks((all) => [...all, task]) ? task : null;
+}
+
 /**
  * One open "Contribute to Transition Summary" task per contributor (due =
  * Submit for review by); a removed contributor's open task is cancelled;
@@ -885,7 +975,7 @@ export function syncContributorTasks(
           };
         return { ...t, dueDate: deadlines?.submitBy ?? "" };
       }
-      return { ...t, dueDate: deadlines?.finalizeBy ?? "" };
+      return { ...t, dueDate: taskDue(t.kind, r, deadlines) };
     });
     for (const id of contributors)
       if (
@@ -965,11 +1055,70 @@ export function getReviewNotifications(): TransitionNotification[] {
 export function advanceSummaryWorkflow(
   input: Parameters<typeof advanceTransitionSummary>[0],
   now: Date = new Date(),
-): TransitionSummaryResult & { reviewTask?: SummaryTask } {
+): TransitionSummaryResult & {
+  reviewTask?: SummaryTask;
+  directorTask?: SummaryTask;
+} {
   const result = advanceTransitionSummary(input, now);
   if (!result.ok) return result;
   const r = result.record;
   const youth = resolveYouthConstituent(r.youthId);
+  // US 20533 (External only) — tasks of the review steps:
+  //   Ready for Review: the author's Complete task is done; each
+  //     Contributor has an open task (existing contributor tasks).
+  //   Set to In Progress / Reviewed: the reviewer's open task is done.
+  //   Reviewed: a task for the Finalizing Director (when one is chosen).
+  const completeOpen = (kind: SummaryTask["kind"]) =>
+    writeSummaryTasks((all) =>
+      all.map((t) =>
+        t.summaryId === r.id && t.kind === kind && t.status === "Open"
+          ? { ...t, status: "Completed" as const, completedAt: now.toISOString() }
+          : t,
+      ),
+    );
+  if (r.type === "External") {
+    if (input.action === "Ready for Review") {
+      completeOpen("Complete Transition Summary");
+      syncContributorTasks(r, now);
+    }
+    if (
+      input.action === "Set to In Progress" ||
+      input.action === "Reviewed"
+    )
+      completeOpen("Review Transition Summary");
+    const directorId = effectiveTransition(r).finalizingDirectorId;
+    if (input.action === "Reviewed" && youth && directorId !== undefined) {
+      const director = staffRef(directorId);
+      const finalizeBy = summaryDeadlines(r)?.finalizeBy ?? "";
+      const subject = `Finalize External Transition Summary – ${youth.name}`;
+      const task: SummaryTask = {
+        id: `sumtask-${r.id}-finalize-${now.getTime().toString(36)}`,
+        kind: "Finalize Transition Summary",
+        subject,
+        summaryId: r.id,
+        youth: { id: youth.id, name: youth.name },
+        assignedTo: director,
+        dueDate: finalizeBy,
+        status: "Open",
+        createdAt: now.toISOString(),
+        link: summaryLink(youth.id, r.id),
+      };
+      if (writeSummaryTasks((all) => [...all, task])) {
+        const n = buildReviewNotification({
+          summary: r,
+          youth,
+          reviewer: director,
+          finalizeBy,
+        });
+        notify({
+          ...n,
+          content: { ...n.content, title: subject, subject },
+          body: [subject, ...(n.body ?? []).slice(1)],
+        });
+        return { ...result, directorTask: task };
+      }
+    }
+  }
   if (input.action === "Ready for Review" && youth) {
     const reviewerId = effectiveTransition(r).reviewerId;
     if (reviewerId !== undefined) {

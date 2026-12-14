@@ -165,6 +165,8 @@ export interface TransitionWorkflowFields {
   /** Staff Constituent IDs. */
   contributorIds?: number[];
   reviewerId?: number;
+  /** US 20533 (External): Finalizing Director (Staff Constituent ID). */
+  finalizingDirectorId?: number;
   /** Who created the summary (display name). */
   createdBy?: string;
 }
@@ -206,10 +208,17 @@ interface TransitionSummaryMeta {
 }
 
 export type WorkflowAction =
-  "Ready for Review" | "Reviewed" | "Finalized";
+  | "Ready for Review"
+  | "Reviewed"
+  | "Finalized"
+  /** US 20533 (External): the reviewer returns the summary to the author
+   *  with a required comment. */
+  | "Set to In Progress";
 
 export interface WorkflowEvent {
   action: WorkflowAction;
+  /** "Set to In Progress": the reviewer's comment. */
+  comment?: string;
   at: string; // ISO timestamp of the action
   /** Display name of the acting user where the prototype provides one. */
   actor: string | null;
@@ -502,6 +511,8 @@ const isType = (v: unknown): v is TransitionSummaryType =>
 
 const isStatus = (v: unknown): v is TransitionSummaryStatus =>
   v === "Draft" ||
+  v === "Not Started" ||
+  v === "In Progress" ||
   v === "Ready for Review" ||
   v === "Reviewed" ||
   v === "Finalized";
@@ -510,6 +521,7 @@ const WORKFLOW_ACTIONS: readonly unknown[] = [
   "Ready for Review",
   "Reviewed",
   "Finalized",
+  "Set to In Progress",
 ];
 
 function isWorkflow(v: unknown): boolean {
@@ -522,6 +534,7 @@ function isWorkflow(v: unknown): boolean {
         WORKFLOW_ACTIONS.includes(e.action) &&
         typeof e.at === "string" &&
         (e.actor === null || typeof e.actor === "string") &&
+        optional(e.comment, (x) => typeof x === "string") &&
         Number.isInteger(e.revision),
     ) &&
     optional(v.capturedRevision, Number.isInteger)
@@ -574,6 +587,7 @@ function isTransitionFields(v: unknown): v is TransitionWorkflowFields {
       (x) => Array.isArray(x) && x.every(Number.isInteger),
     ) &&
     optional(v.reviewerId, Number.isInteger) &&
+    optional(v.finalizingDirectorId, Number.isInteger) &&
     optional(v.createdBy, (x) => typeof x === "string")
   );
 }
@@ -607,8 +621,12 @@ function isRecord(
     isType(v.type) &&
     isStatus(v.status) &&
     // Internal: Draft → Ready for Review → Finalized (US 20274, no
-    // Reviewed step); External: the full review workflow.
-    (v.type === "External" || v.status !== "Reviewed") &&
+    // Reviewed step); External: the full review workflow (US 20533: Not
+    // Started / In Progress; a legacy "Draft" is read as In Progress).
+    (v.type === "External" ||
+      (v.status !== "Reviewed" &&
+        v.status !== "Not Started" &&
+        v.status !== "In Progress")) &&
     optional(v.revision, Number.isInteger) &&
     optional(v.workflow, isWorkflow) &&
     optional(v.transition, isTransitionFields) &&
@@ -637,7 +655,37 @@ function withDemoSummaries(s: Snapshot): Snapshot {
   const records = { ...s.records };
   for (const r of DEMO_TRANSITION_SUMMARIES)
     if (!records[r.id]) records[r.id] = r;
-  return { version: 1, records };
+  return { version: 1, records: withCurrentStatuses(records) };
+}
+
+/**
+ * US 20533: an External summary saved as "Draft" (before Not Started / In
+ * Progress existed) is read as "In Progress" — it has been worked on. Only
+ * the in-memory copy changes; storage is rewritten with the next save.
+ * Internal summaries keep Draft.
+ */
+export function withCurrentStatuses(
+  records: Record<string, TransitionSummaryRecord>,
+): Record<string, TransitionSummaryRecord> {
+  const out: Record<string, TransitionSummaryRecord> = {};
+  for (const [id, r] of Object.entries(records))
+    out[id] =
+      r.type === "External" && r.status === "Draft"
+        ? { ...r, status: "In Progress" }
+        : r;
+  return out;
+}
+
+/** Statuses whose content the author can still edit and save: Internal
+ *  Draft; External Not Started / In Progress (US 20533). */
+export function isEditableSummaryStatus(
+  status: TransitionSummaryStatus,
+): boolean {
+  return (
+    status === "Draft" ||
+    status === "Not Started" ||
+    status === "In Progress"
+  );
 }
 
 function load(): {
@@ -885,10 +933,16 @@ export function validateTransitionFields(
   const savedIds = new Set([
     ...(saved.contributorIds ?? []),
     ...(saved.reviewerId !== undefined ? [saved.reviewerId] : []),
+    ...(saved.finalizingDirectorId !== undefined
+      ? [saved.finalizingDirectorId]
+      : []),
   ]);
   const ids = [
     ...(t.contributorIds ?? []),
     ...(t.reviewerId !== undefined ? [t.reviewerId] : []),
+    ...(t.finalizingDirectorId !== undefined
+      ? [t.finalizingDirectorId]
+      : []),
   ];
   if (ids.some((id) => !staff.has(id) && !savedIds.has(id)))
     return "Choose contributors and the reviewer from the staff list.";
@@ -911,7 +965,8 @@ function withActualDate(
   return { ...content, details };
 }
 
-/** Creates a new Draft summary owned by a Youth Constituent. */
+/** Creates a new summary owned by a Youth Constituent: Internal "Draft",
+ *  External "Not Started" (US 20533). */
 export function createTransitionSummary<
   T extends TransitionSummaryType,
 >(
@@ -958,7 +1013,7 @@ export function createTransitionSummary<
     id: input.id,
     youthId: input.youthId,
     type: input.type,
-    status: "Draft",
+    status: input.type === "External" ? "Not Started" : "Draft",
     createdAt: at,
     updatedAt: at,
     content: structuredClone(input.content),
@@ -1020,7 +1075,7 @@ export function updateTransitionSummaryContent<
       "finalized",
       "Finalized summaries cannot be edited.",
     );
-  if (prev.status !== "Draft")
+  if (!isEditableSummaryStatus(prev.status))
     return fail(
       "not-draft",
       `A summary that is ${prev.status} can't be edited.`,
@@ -1059,6 +1114,8 @@ export function updateTransitionSummaryContent<
 
   const record = {
     ...prev,
+    // US 20533: an External summary's first save makes it In Progress.
+    ...(prev.type === "External" ? { status: "In Progress" } : {}),
     content,
     ...(transition ? { transition } : {}),
     updatedAt: now.toISOString(),
@@ -1071,33 +1128,79 @@ export function updateTransitionSummaryContent<
   return commit(next) ? { ok: true, record } : PERSIST_FAILED();
 }
 
-/** The status each workflow action requires (no skipping, no going back).
- *  External: Draft → Ready for Review → Reviewed → Finalized. Internal
- *  (US 20274): Draft → Ready for Review → Finalized, no Reviewed step. */
+/** The statuses each workflow action may start from (no skipping).
+ *  External (US 20533): Not Started / In Progress → Ready for Review →
+ *  Reviewed → Finalized, and Ready for Review → (Set to In Progress) →
+ *  In Progress. Internal (US 20274): Draft → Ready for Review → Finalized,
+ *  no Reviewed step. */
 const REQUIRED_STATUS: Record<
   TransitionSummaryType,
-  Partial<Record<WorkflowAction, TransitionSummaryStatus>>
+  Partial<Record<WorkflowAction, readonly TransitionSummaryStatus[]>>
 > = {
   External: {
-    "Ready for Review": "Draft",
-    Reviewed: "Ready for Review",
-    Finalized: "Reviewed",
+    "Ready for Review": ["Not Started", "In Progress", "Draft"],
+    Reviewed: ["Ready for Review"],
+    Finalized: ["Reviewed"],
+    "Set to In Progress": ["Ready for Review"],
   },
   Internal: {
-    "Ready for Review": "Draft",
-    Finalized: "Ready for Review",
+    "Ready for Review": ["Draft"],
+    Finalized: ["Ready for Review"],
   },
 };
 
-/** The next workflow action from a status, per type. */
+/** The status a workflow action leads to. */
+const resultStatus = (action: WorkflowAction): TransitionSummaryStatus =>
+  action === "Set to In Progress" ? "In Progress" : action;
+
+/** The next (forward) workflow action from a status, per type. "Set to In
+ *  Progress" is the reviewer's second option, offered next to Reviewed. */
 export function nextWorkflowAction(
   type: TransitionSummaryType,
   status: TransitionSummaryStatus,
 ): WorkflowAction | null {
   const entry = Object.entries(REQUIRED_STATUS[type]).find(
-    ([, from]) => from === status,
+    ([action, from]) =>
+      action !== "Set to In Progress" && !!from?.includes(status),
   );
   return entry ? (entry[0] as WorkflowAction) : null;
+}
+
+/**
+ * US 20533 — who may take a workflow action. The ticket builds every button
+ * for an Admin first, and the prototype has no roles, so this is true for
+ * everyone today. To hide buttons by role later (Author: Ready for Review;
+ * Reviewer: Reviewed / Set to In Progress; Finalizing Director: Finalize),
+ * change only this function.
+ */
+export function canActOnTransitionSummary(
+  _action: WorkflowAction,
+  _user: string | null,
+): boolean {
+  return true;
+}
+
+export const SET_TO_IN_PROGRESS_COMMENT_MESSAGE = "Enter a comment.";
+
+/** The reviewer's latest return (Set to In Progress) while it still
+ *  applies — until the summary is sent for review again. */
+export function latestReturn(r: TransitionSummaryRecord): WorkflowEvent | null {
+  const events = r.workflow?.events ?? [];
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (events[i].action === "Ready for Review") return null;
+    if (events[i].action === "Set to In Progress") return events[i];
+  }
+  return null;
+}
+
+/** The latest Reviewed step that still applies (none after a return). */
+export function latestReview(r: { workflow?: ExternalWorkflow }): WorkflowEvent | null {
+  const events = r.workflow?.events ?? [];
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (events[i].action === "Set to In Progress") return null;
+    if (events[i].action === "Reviewed") return events[i];
+  }
+  return null;
 }
 
 export const READY_FOR_REVIEW_DATE_MESSAGE =
@@ -1135,6 +1238,8 @@ export function advanceTransitionSummary(
     /** External Ready for Review only. */
     snapshot?: unknown;
     actor: string | null;
+    /** US 20533: required for "Set to In Progress". */
+    comment?: string;
   },
   now: Date = new Date(),
 ): TransitionSummaryResult {
@@ -1151,7 +1256,7 @@ export function advanceTransitionSummary(
       "This summary belongs to a different youth.",
     );
   const required = REQUIRED_STATUS[prev.type][input.action];
-  if (!required || prev.status !== required)
+  if (!required || !required.includes(prev.status))
     return fail(
       "invalid-transition",
       `A ${prev.status} summary can't be marked ${input.action}.`,
@@ -1165,6 +1270,9 @@ export function advanceTransitionSummary(
     const block = readyForReviewBlock(prev);
     if (block) return fail("incomplete", block);
   }
+  const comment = input.comment?.trim() ?? "";
+  if (input.action === "Set to In Progress" && !comment)
+    return fail("incomplete", SET_TO_IN_PROGRESS_COMMENT_MESSAGE);
   const workflow: ExternalWorkflow = prev.workflow ?? {
     events: [],
   };
@@ -1186,7 +1294,7 @@ export function advanceTransitionSummary(
   const at = now.toISOString();
   const record = {
     ...prev,
-    status: input.action,
+    status: resultStatus(input.action),
     updatedAt: at,
     revision,
     workflow: {
@@ -1204,6 +1312,7 @@ export function advanceTransitionSummary(
           at,
           actor: input.actor,
           revision,
+          ...(input.action === "Set to In Progress" ? { comment } : {}),
         },
       ],
     },
@@ -1255,6 +1364,11 @@ export function updateTransitionChecklist(
     );
   if (prev.status === "Finalized" && !input.bySystem)
     return fail("finalized", "Finalized summaries cannot be edited.");
+  // US 20533: saving an External summary's Checklist is a first save too.
+  const started =
+    !input.bySystem &&
+    prev.type === "External" &&
+    prev.status === "Not Started";
   const checklist = {
     ...(prev.checklist ?? {}),
     ...structuredClone(input.checklist),
@@ -1263,6 +1377,7 @@ export function updateTransitionChecklist(
     return fail("invalid-content", "Choose a valid status for each task.");
   const record = {
     ...prev,
+    ...(started ? { status: "In Progress" } : {}),
     checklist,
     updatedAt: now.toISOString(),
     revision: (prev.revision ?? 0) + 1,

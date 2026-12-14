@@ -26,6 +26,7 @@ import {
   isValidMdy,
   transitionSummariesForYouth,
   type TransitionSummaryRecord,
+  isEditableSummaryStatus,
 } from "./transitionSummaryStore";
 import { transitionDeadlines } from "../lib/transitionDeadlines";
 import {
@@ -1058,7 +1059,7 @@ export function getUnfinalizedTransitionSummariesForProgram(
             youthName: y.name,
             programName,
             transitionDate: summaryTransitionDate(r),
-            status: r.status === "Draft" ? "Open" : "Awaiting Review",
+            status: isEditableSummaryStatus(r.status) ? "Open" : "Awaiting Review",
             updatedAt: r.updatedAt,
             submitBy: deadlines?.submitBy ?? "",
             finalizeBy: deadlines?.finalizeBy ?? "",

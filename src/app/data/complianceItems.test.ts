@@ -15,7 +15,10 @@ import {
   type ItpRecord,
 } from "./mockYouthProgramData";
 import { getProgramById } from "./mockProgramsData";
-import { getTransitionSummarySnapshot } from "./transitionSummaryStore";
+import {
+  getTransitionSummarySnapshot,
+  isEditableSummaryStatus,
+} from "./transitionSummaryStore";
 
 const iso = (days: number) => {
   const d = new Date();
@@ -102,14 +105,16 @@ describe("Incidents, Connections, Documents", () => {
 });
 
 describe("Transition Summaries", () => {
-  it("Draft = Pending submission; Ready for Review / Reviewed = Awaiting review", () => {
+  it("Draft / Not Started / In Progress = Pending submission; Ready for Review / Reviewed = Awaiting review", () => {
     const records = getTransitionSummarySnapshot().records;
     const items = buildComplianceItems([1, 3, 4, 5, 6, 7, 8]).filter(
       (i) => i.category === "Transition Summaries",
     );
     for (const i of items) {
       const status = records[i.key.slice(3)]?.status;
-      expect(i.subStatus).toBe(status === "Draft" ? "Pending submission" : "Awaiting review");
+      expect(i.subStatus).toBe(
+        status && isEditableSummaryStatus(status) ? "Pending submission" : "Awaiting review",
+      );
       expect(i.sourceLink).toBe(`/constituents/${i.constituentId}?section=transition-summary`);
     }
   });

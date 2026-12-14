@@ -47,6 +47,7 @@ export function TransitionWorkflowSection({
   readOnly,
   errors,
   onChange,
+  showFinalizingDirector,
 }: {
   draft: TransitionWorkflowFields;
   saved: TransitionWorkflowFields;
@@ -62,6 +63,9 @@ export function TransitionWorkflowSection({
   readOnly: boolean;
   errors: WorkflowErrors;
   onChange: (next: TransitionWorkflowFields) => void;
+  /** US 20533 (External only): optional Finalizing Director after the
+   *  Reviewer. Internal omits it and renders exactly as before. */
+  showFinalizingDirector?: boolean;
 }) {
   const staff = eligibleStaffOptions();
   const staffName = (id: number) =>
@@ -119,6 +123,17 @@ export function TransitionWorkflowSection({
                 : ""
             }
           />
+          {showFinalizingDirector && (
+            <ReadValue
+              label="Finalizing Director"
+              value={
+                draft.finalizingDirectorId !== undefined
+                  ? (staffName(draft.finalizingDirectorId) ??
+                    `Record ${draft.finalizingDirectorId}`)
+                  : ""
+              }
+            />
+          )}
           <ReadValue
             label="Submit for review by"
             value={deadlines?.submitBy ?? "-"}
@@ -258,6 +273,18 @@ export function TransitionWorkflowSection({
           error={errors.reviewerId}
           onChange={(v) => set("reviewerId", v)}
         />
+        {showFinalizingDirector && (
+          <IdSelect
+            id="tw-finalizing-director"
+            label="Finalizing Director"
+            value={draft.finalizingDirectorId}
+            savedValue={saved.finalizingDirectorId}
+            options={staff}
+            unavailableLabel={staffName}
+            emptyText="No active staff are available."
+            onChange={(v) => set("finalizingDirectorId", v)}
+          />
+        )}
         <ReadValue
           label="Submit for review by"
           value={deadlines?.submitBy ?? "-"}

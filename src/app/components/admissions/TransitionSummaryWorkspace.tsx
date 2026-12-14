@@ -93,9 +93,12 @@ import { formatMdy } from "../../lib/dateFormat";
 import { getDemoUserName } from "../../lib/demoIdentity";
 import {
   advanceSummaryWorkflow,
+  createCompleteSummaryTask,
+  defaultFinalizingDirectorId,
   summaryTaskState,
   syncContributorTasks,
 } from "../../lib/transitionTasks";
+import { mdyTime } from "../../data/externalReportModel";
 import { useSummaryTasks } from "../../data/transitionSummaryTaskStore";
 import { useUnsavedChangesGuard } from "../../lib/useUnsavedChangesGuard";
 import { resolveYouthConstituent, type YouthRef } from "../../lib/youthIdentity";
@@ -104,7 +107,9 @@ import {
   effectiveTransition,
   getTransitionSummary,
   getTransitionSummaryLoadIssue,
+  isEditableSummaryStatus,
   isValidMdy,
+  latestReturn,
   isValidTime12,
   nextWorkflowAction,
   updateTransitionChecklist,
@@ -263,6 +268,12 @@ function Workspace({
         ? initialTransitionDate
         : "";
     const transition = expectedDate ? { expectedDate } : undefined;
+    // US 20533 (External): the Finalizing Director defaults to the
+    // outgoing program's director (empty when none is assigned).
+    const finalizingDirectorId =
+      createType === "External"
+        ? defaultFinalizingDirectorId(youth.id)
+        : undefined;
     const result =
       createType === "External"
         ? createTransitionSummary({
@@ -270,7 +281,10 @@ function Workspace({
             youthId: youth.id,
             type: "External",
             content: emptyExternalContent(youth),
-            transition,
+            transition:
+              finalizingDirectorId !== undefined
+                ? { ...transition, finalizingDirectorId }
+                : transition,
           })
         : createTransitionSummary({
             id,
@@ -284,6 +298,9 @@ function Workspace({
       setCreateError(result.message);
       return;
     }
+    // US 20533: "Complete External Transition Summary – <Youth>" (no
+    // duplicate; External only).
+    createCompleteSummaryTask(result.record, getDemoUserName());
     setCreateOpen(false);
     setSelected({
       id: result.record.id,
@@ -680,6 +697,8 @@ export function workflowDraft(
     out.plannedStatus = t.plannedStatus;
   if (t.contributorIds?.length) out.contributorIds = t.contributorIds;
   if (t.reviewerId !== undefined) out.reviewerId = t.reviewerId;
+  if (r.type === "External" && t.finalizingDirectorId !== undefined)
+    out.finalizingDirectorId = t.finalizingDirectorId;
   return out;
 }
 
@@ -716,6 +735,8 @@ export const WORKFLOW_CONFIRM: Record<WorkflowAction, string> = {
   Reviewed: "This marks the summary as reviewed.",
   Finalized:
     "This finalizes the summary and completes its open tasks. Finalized summaries can't be edited.",
+  // US 20533 (External only): confirmed through the Comments dialog.
+  "Set to In Progress": "This returns the summary to the author.",
 };
 
 /** "Contributor tasks due … / Review due …" + "Overdue" for the header. */
@@ -753,7 +774,10 @@ function ExternalSummaryView({
   youthId: string;
   onBack: () => void;
 }) {
-  const readOnly = record.status !== "Draft";
+  // US 20533: Not Started / In Progress (and legacy Draft) are editable.
+  const readOnly = !isEditableSummaryStatus(record.status);
+  const returned =
+    record.status === "In Progress" ? latestReturn(record) : null;
   const [savedWf, setSavedWf] = useState<TransitionWorkflowFields>(() =>
     workflowDraft(record),
   );
@@ -821,8 +845,13 @@ function ExternalSummaryView({
   };
 
   const saveBar = !readOnly && (
-    <div className="flex items-center justify-end gap-2 pt-4">
-      <Button type="button" variant="outline-primary" onClick={save}>
+    <div className="flex items-center justify-end gap-2 pt-4 max-md:flex-col-reverse max-md:items-stretch">
+      <Button
+        type="button"
+        variant="outline-primary"
+        className="max-md:h-11"
+        onClick={save}
+      >
         Save
       </Button>
     </div>
@@ -848,6 +877,14 @@ function ExternalSummaryView({
           </CardAction>
         </CardHeader>
         <CardContent className="pt-4 space-y-4">
+          {returned && (
+            <Alert variant="warning">
+              <AlertCircle />
+              <AlertDescription className="break-words">
+                {`Returned by ${returned.actor ?? "the reviewer"} on ${mdyTime(returned.at)}: ${returned.comment ?? ""}`}
+              </AlertDescription>
+            </Alert>
+          )}
           {saveError && (
             <Alert variant="error" role="alert">
               <AlertCircle />
@@ -876,6 +913,7 @@ function ExternalSummaryView({
                 saved={savedWf}
                 plannedStatus={wf.plannedStatus}
                 showPlannedStatus
+                showFinalizingDirector
                 readOnly={readOnly}
                 errors={wfErrors}
                 onChange={(next) => {
@@ -915,10 +953,11 @@ function ExternalSummaryView({
                 onOpenPlan={() => setTab("plan")}
                 footer={
                   record.status !== "Finalized" && (
-                    <div className="flex items-center justify-end gap-2">
+                    <div className="flex items-center justify-end gap-2 max-md:flex-col-reverse max-md:items-stretch">
                       <Button
                         type="button"
                         variant="outline-primary"
+                        className="max-md:h-11"
                         onClick={() => checklist.save()}
                       >
                         Save
