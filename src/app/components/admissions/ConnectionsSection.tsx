@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo, useCallback } from "react";
+import { Fragment, useState, useRef, useMemo, useCallback } from "react";
 import {
   getAlternateAdmissionProfiles,
   formatAdmissionAttemptLabel,
@@ -17,6 +17,9 @@ import {
   ArrowUp,
   ArrowDown,
   AlertCircle,
+  ChevronRight,
+  XCircle,
+  CalendarRange,
 } from "@/app/lib/lucide-icons";
 import {
   Dialog,
@@ -90,6 +93,48 @@ import {
   MobileRecordCard,
   MobileSortControl,
 } from "../pages/CommunityCareMobileList";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../ui/alert-dialog";
+import { Badge } from "../ui/badge";
+import { ColumnFilter } from "../ui/column-filter";
+import { EmptyState } from "../ui/empty-state";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../ui/table";
+import {
+  buildOccurrences,
+  describeConnectionRecurrence,
+  isFutureScheduled,
+  nonRecurring,
+  occurrenceSlots,
+  generateRecurrenceDates,
+  seriesPeriod,
+  seriesStatus,
+  sortOccurrences,
+  type ConnectionRecurrence,
+  type ConnectionSeries,
+  type SeriesStatus,
+} from "../../data/connectionRecurrence";
+import {
+  updateConnectionSeries,
+  useAllConnectionSeries,
+  useConnectionSeries,
+} from "../../data/connectionSeriesStore";
+import { dayNumber, formatDayNumber } from "../../data/tutorRecurrence";
 
 type ConnectionStatus =
   | "Scheduled"
@@ -102,6 +147,9 @@ interface Connection {
   id: string;
   type: string;
   status?: ConnectionStatus;
+  /** Recurring Connections (US 20507): series link + 1-based position. */
+  seriesId?: string;
+  occurrenceIndex?: number;
   startDate: string;
   endDate: string;
   startTime: string;
@@ -938,6 +986,143 @@ const mockConnections: Connection[] = [
   },
 ];
 
+// ── Recurring Connections (US 20507) ──────────────────────────────────────
+// Demo seed (section 7): Emily Johnson (Constituent 1, also the
+// "Demo – US 20093" Admissions lead) has a weekly Therapy Session every
+// Tuesday, starting 4 weeks ago, 10 occurrences. Past occurrences are
+// Submitted/Finalized except the latest one, left un-finalized
+// (Incomplete); the rest are Scheduled. Like every seed here it is used
+// only until this youth's connections / series are first saved.
+const DEMO_SERIES_YOUTH_ID = "1";
+
+function buildDemoSeries(now: Date = new Date()): {
+  series: ConnectionSeries;
+  occurrences: Connection[];
+} {
+  const today =
+    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) /
+    86_400_000;
+  const back = today - 28;
+  const weekday = new Date(back * 86_400_000).getUTCDay();
+  const startDate = formatDayNumber(back - ((weekday - 2 + 7) % 7));
+  const seriesId = "CS-20507";
+  const recurrence: ConnectionRecurrence = {
+    frequency: "Weekly",
+    every: 1,
+    weekdays: ["Tuesday"],
+    ends: "afterCount",
+    count: 10,
+  };
+  const generated = generateRecurrenceDates(startDate, recurrence);
+  const dates = generated.ok ? generated.dates : [];
+  const participants = "Emily Johnson, Dr. Sarah Thompson";
+  const built = buildOccurrences(
+    {
+      type: "Therapy Session",
+      status: "Scheduled" as ConnectionStatus,
+      attended: false,
+      participants,
+      programs: "Residential",
+      homeVisit: false,
+      department: "Clinical Services",
+      sessionType: "Program",
+      therapySessionVariant: "Individual",
+    },
+    occurrenceSlots(dates, "04:00 PM", "05:00 PM", 0),
+    seriesId,
+    (i) => `20507-${i + 1}`,
+  ) as Connection[];
+  const pastCount = built.filter((o) => !isFutureScheduled(o, now)).length;
+  const occurrences = built.map((o, i): Connection =>
+    i >= pastCount
+      ? o
+      : i === pastCount - 1
+        ? { ...o, status: "Incomplete", attended: true }
+        : { ...o, status: "Submitted/Finalized", attended: true },
+  );
+  return {
+    occurrences,
+    series: {
+      seriesId,
+      youthId: DEMO_SERIES_YOUTH_ID,
+      type: "Therapy Session",
+      sessionType: "Program",
+      therapySessionVariant: "Individual",
+      recurrence,
+      startDate,
+      startTime: "04:00 PM",
+      endTime: "05:00 PM",
+      durationDays: 0,
+      participants,
+      status: "Active",
+      createdAt: new Date(back * 86_400_000).toISOString(),
+    },
+  };
+}
+
+const DEMO_SERIES = buildDemoSeries();
+const DEMO_CONNECTION_SEED: Connection[] = [
+  ...DEMO_SERIES.occurrences,
+  ...mockConnections,
+];
+const DEMO_SERIES_SEED: ConnectionSeries[] = [DEMO_SERIES.series];
+const NO_SERIES: ConnectionSeries[] = [];
+
+/** A youth's connections before they are first saved. */
+function connectionSeedFor(youthId?: string): Connection[] {
+  return youthId === DEMO_SERIES_YOUTH_ID
+    ? DEMO_CONNECTION_SEED
+    : mockConnections;
+}
+
+/** A youth's series records before they are first saved. */
+function seriesSeedFor(youthId?: string): ConnectionSeries[] {
+  return youthId === DEMO_SERIES_YOUTH_ID ? DEMO_SERIES_SEED : NO_SERIES;
+}
+
+type SeriesColumnKey = "type" | "frequency" | "period" | "status";
+
+/** One Recurring Series row: the series and its occurrences in this list. */
+interface SeriesRow {
+  seriesId: string;
+  series?: ConnectionSeries;
+  occurrences: Connection[];
+  type: string;
+  frequency: string;
+  period: string;
+  status: SeriesStatus;
+}
+
+const SERIES_COLUMNS: { key: SeriesColumnKey; label: string }[] = [
+  { key: "type", label: "Connection Type" },
+  { key: "frequency", label: "Recurrence Frequency" },
+  { key: "period", label: "Recurrence Period" },
+  { key: "status", label: "Series Status" },
+];
+
+const SERIES_STATUS_BADGE: Record<
+  SeriesStatus,
+  "success" | "neutral" | "error"
+> = {
+  Active: "success",
+  Ended: "neutral",
+  Cancelled: "error",
+};
+
+/** The Connections table's column headers, for occurrence rows. */
+const OCCURRENCE_HEADERS = [
+  "ID",
+  "START DATE & TIME",
+  "END DATE & TIME",
+  "CONNECTION TYPE",
+  "ATTENDED",
+  "PARTICIPANTS",
+  "PROGRAM(S)",
+  "HOME VISIT",
+  "STATUS",
+  "ACTIONS",
+];
+
 export function ConnectionsSection({
   admissionProfileId,
   youthId,
@@ -1004,7 +1189,7 @@ export function ConnectionsSection({
     useState<Connection[]>(mockConnections);
   const youthConnections = useYouthConnections<Connection>(
     youthId ?? "",
-    mockConnections,
+    connectionSeedFor(youthId),
   );
   // Tutor Session Connections auto-created from this youth's Tutor Matches
   // (US 20093). They live in the Tutor Match store (single source of
@@ -1090,7 +1275,7 @@ export function ConnectionsSection({
             ? prevYouth
             : own;
         },
-        mockConnections,
+        connectionSeedFor(youthId),
       );
     },
     [youthId],
@@ -1173,7 +1358,7 @@ export function ConnectionsSection({
               list.map((x) =>
                 x.id === c.id ? (plain as Connection) : x,
               ),
-            mockConnections,
+            connectionSeedFor(owner),
           );
         }
       }
@@ -1219,6 +1404,82 @@ export function ConnectionsSection({
     useState(false);
   const [editingConnection, setEditingConnection] =
     useState<Connection | null>(null);
+  // ── Recurring Connections (US 20507) ──
+  const [connectionsTab, setConnectionsTab] = useState<"all" | "series">(
+    "all",
+  );
+  const [editingSeries, setEditingSeries] =
+    useState<ConnectionSeries | null>(null);
+  const [expandedSeries, setExpandedSeries] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [cancellingSeriesId, setCancellingSeriesId] = useState<
+    string | null
+  >(null);
+  const [seriesSort, setSeriesSort] = useState<{
+    key: SeriesColumnKey;
+    direction: "asc" | "desc";
+  } | null>(null);
+  const [seriesFilters, setSeriesFilters] = useState<
+    Partial<Record<SeriesColumnKey, string[]>>
+  >({});
+  const youthSeries = useConnectionSeries(
+    youthId ?? "",
+    seriesSeedFor(youthId),
+  );
+  const allSeriesByYouth = useAllConnectionSeries();
+  const saveSeries = useCallback((series: ConnectionSeries) => {
+    updateConnectionSeries(
+      series.youthId,
+      (list) =>
+        list.some((x) => x.seriesId === series.seriesId)
+          ? list.map((x) =>
+              x.seriesId === series.seriesId ? series : x,
+            )
+          : [series, ...list],
+      seriesSeedFor(series.youthId),
+    );
+  }, []);
+  // Series records for this list: the youth's, or (overall) every youth's.
+  const seriesRecords = useMemo(() => {
+    const map = new Map<string, ConnectionSeries>();
+    const lists = isGlobal
+      ? Object.values({
+          [DEMO_SERIES_YOUTH_ID]: seriesSeedFor(DEMO_SERIES_YOUTH_ID),
+          ...allSeriesByYouth,
+        })
+      : [youthSeries];
+    lists.forEach((list) =>
+      list.forEach((x) => map.set(x.seriesId, x)),
+    );
+    return map;
+  }, [isGlobal, allSeriesByYouth, youthSeries]);
+  // One row per series with occurrences in this list. The series record is
+  // never a connection: only its occurrences are listed or counted.
+  const seriesRows: SeriesRow[] = (() => {
+    const groups = new Map<string, Connection[]>();
+    for (const c of sectionConnections)
+      if (c.seriesId)
+        groups.set(c.seriesId, [...(groups.get(c.seriesId) ?? []), c]);
+    return [...groups].map(([seriesId, list]) => {
+      const series = seriesRecords.get(seriesId);
+      const occurrences = sortOccurrences(list);
+      return {
+        seriesId,
+        series,
+        occurrences,
+        type: series?.type ?? occurrences[0].type,
+        frequency: series
+          ? describeConnectionRecurrence(
+              series.recurrence,
+              series.startDate,
+            )
+          : "—",
+        period: seriesPeriod(occurrences),
+        status: seriesStatus(series ?? { status: "Active" }, occurrences),
+      };
+    });
+  })();
 
   // Connection filters
   const [connFilterStartDate, setConnFilterStartDate] =
@@ -1290,6 +1551,7 @@ export function ConnectionsSection({
 
   // Connection Handlers
   const handleAddConnection = () => {
+    setEditingSeries(null);
     setEditingConnection(null);
     setConnectionReadOnly(false);
     setIsConnectionDialogOpen(true);
@@ -1310,6 +1572,7 @@ export function ConnectionsSection({
       );
       return;
     }
+    setEditingSeries(null);
     setEditingConnection(conn);
     setConnectionReadOnly(false);
     setIsConnectionDialogOpen(true);
@@ -1329,6 +1592,7 @@ export function ConnectionsSection({
       // read-only.
       isFriendsFirstSessionType(conn.type)
     ) {
+      setEditingSeries(null);
       setEditingConnection(conn);
       setConnectionReadOnly(true);
       setIsConnectionDialogOpen(true);
@@ -1465,7 +1729,7 @@ export function ConnectionsSection({
   };
 
   // Filter and sort connections
-  let filteredConnections = sectionConnections.filter(
+  let filteredConnections = nonRecurring(sectionConnections).filter(
     (conn) => {
       // Readmit attempt (US 20446)
       if (!inAttemptView(attemptView, conn.startDate, readmitAttempt))
@@ -1597,6 +1861,450 @@ export function ConnectionsSection({
       );
     }
     return <ArrowUpDown className="h-3 w-3 ml-1 opacity-30" />;
+  };
+
+  // One Connections table row (All Connections, and occurrence rows on
+  // Recurring Series, where Remove becomes Cancel).
+  const renderConnectionRow = (conn: Connection, inSeries = false) => (
+    <tr
+      key={conn.id}
+      className="hover:bg-gray-50 transition-colors"
+    >
+      <td
+        className="px-3 py-2.5 text-[13px]"
+        style={{
+          borderBottom:
+            "1px solid var(--slds-g-color-border-base-1)",
+        }}
+      >
+        <button
+          onClick={() =>
+            handleViewConnection(conn)
+          }
+          className="text-[#145F33] hover:underline font-medium cursor-pointer"
+          title={`View connection ${conn.id}`}
+        >
+          {conn.id}
+        </button>
+      </td>
+      <td
+        className="px-3 py-2.5 text-[13px]"
+        style={{
+          color:
+            "var(--slds-g-color-text-default)",
+          borderBottom:
+            "1px solid var(--slds-g-color-border-base-1)",
+        }}
+      >
+        {conn.startDate
+          ? `${conn.startDate}${conn.startTime ? " " + conn.startTime : ""}`
+          : "—"}
+      </td>
+      <td
+        className="px-3 py-2.5 text-[13px]"
+        style={{
+          color:
+            "var(--slds-g-color-text-default)",
+          borderBottom:
+            "1px solid var(--slds-g-color-border-base-1)",
+        }}
+      >
+        {conn.endDate
+          ? `${conn.endDate}${conn.endTime ? " " + conn.endTime : ""}`
+          : "—"}
+      </td>
+      <td
+        className="px-3 py-2.5 text-[13px]"
+        style={{
+          color:
+            "var(--slds-g-color-text-default)",
+          borderBottom:
+            "1px solid var(--slds-g-color-border-base-1)",
+        }}
+      >
+        {conn.type}
+      </td>
+      <td
+        className="px-3 py-2.5 text-center"
+        style={{
+          borderBottom:
+            "1px solid var(--slds-g-color-border-base-1)",
+        }}
+      >
+        <input
+          type="checkbox"
+          checked={conn.attended}
+          disabled
+          className="cursor-default accent-[#145F33]"
+        />
+      </td>
+      <td
+        className="px-3 py-2.5 text-[13px]"
+        style={{
+          color:
+            "var(--slds-g-color-text-default)",
+          borderBottom:
+            "1px solid var(--slds-g-color-border-base-1)",
+        }}
+      >
+        {conn.participants || "—"}
+      </td>
+      <td
+        className="px-3 py-2.5 text-[13px]"
+        style={{
+          color:
+            "var(--slds-g-color-text-default)",
+          borderBottom:
+            "1px solid var(--slds-g-color-border-base-1)",
+        }}
+      >
+        {conn.programs || "—"}
+      </td>
+      <td
+        className="px-3 py-2.5 text-center"
+        style={{
+          borderBottom:
+            "1px solid var(--slds-g-color-border-base-1)",
+        }}
+      >
+        <input
+          type="checkbox"
+          checked={conn.homeVisit}
+          disabled
+          className="cursor-default accent-[#145F33]"
+        />
+      </td>
+      {/* Status — read-only badge */}
+      <td
+        className="px-3 py-2.5"
+        style={{
+          borderBottom:
+            "1px solid var(--slds-g-color-border-base-1)",
+        }}
+      >
+        {(() => {
+          const badgeStyle = getStatusBadgeStyle(
+            conn.status,
+          );
+          return (
+            <span
+              className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap"
+              style={{
+                backgroundColor:
+                  badgeStyle.backgroundColor,
+                color: badgeStyle.color,
+                border: badgeStyle.border,
+              }}
+            >
+              {badgeStyle.label}
+            </span>
+          );
+        })()}
+      </td>
+      <td
+        className="px-3 py-2.5 text-[13px]"
+        style={{
+          borderBottom:
+            "1px solid var(--slds-g-color-border-base-1)",
+        }}
+      >
+        <div className="flex gap-2">
+          <button
+            onClick={() =>
+              handleViewConnection(conn)
+            }
+            className="p-1 hover:bg-gray-100 rounded"
+            style={{
+              color:
+                "var(--slds-g-color-text-weak)",
+            }}
+            title="View"
+          >
+            <Eye className="h-3.5 w-3.5" />
+          </button>
+          <button
+            onClick={() =>
+              handleEditConnection(conn)
+            }
+            className="p-1 hover:bg-gray-100 rounded"
+            style={{
+              color:
+                "var(--slds-g-color-text-weak)",
+            }}
+            title="Edit"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+          {inSeries ? (
+            // Occurrence (US 20507): Cancel, via the existing
+            // Cancelled status; occurrences are not deleted.
+            <button
+              onClick={() => handleCancelOccurrence(conn)}
+              disabled={!canCancelOccurrence(conn)}
+              className="p-1 hover:bg-gray-100 rounded disabled:opacity-40 disabled:cursor-not-allowed"
+              style={{
+                color:
+                  "var(--slds-g-color-text-weak)",
+              }}
+              title="Cancel"
+              aria-label={`Cancel connection ${conn.id}`}
+            >
+              <XCircle className="h-3.5 w-3.5" />
+            </button>
+          ) : (
+          <button
+            onClick={() =>
+              handleDeleteConnection(conn.id)
+            }
+            className="p-1 hover:bg-gray-100 rounded"
+            style={{
+              color:
+                "var(--slds-g-color-text-weak)",
+            }}
+            title="Remove"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+          )}
+        </div>
+      </td>
+    </tr>
+  );
+
+  // One phone Connection card (All Connections, and occurrence cards on
+  // Recurring Series, where Remove becomes Cancel).
+  const renderConnectionCard = (conn: Connection, inSeries = false) => {
+    const badgeStyle = getStatusBadgeStyle(conn.status);
+    return (
+      <MobileRecordCard
+        key={conn.id}
+        title={
+          <button
+            type="button"
+            onClick={() => handleViewConnection(conn)}
+            className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none text-[#145F33]"
+            style={{ fontSize: "inherit" }}
+            title={`View connection ${conn.id}`}
+          >
+            {conn.id}
+          </button>
+        }
+        badges={
+          <span
+            className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap"
+            style={{
+              backgroundColor: badgeStyle.backgroundColor,
+              color: badgeStyle.color,
+              border: badgeStyle.border,
+            }}
+          >
+            {badgeStyle.label}
+          </span>
+        }
+        fields={[
+          ["Connection Type", conn.type],
+          [
+            "Start Date & Time",
+            conn.startDate
+              ? `${conn.startDate}${conn.startTime ? " " + conn.startTime : ""}`
+              : "—",
+          ],
+          ["Participants", conn.participants || "—"],
+        ]}
+        moreFields={[
+          [
+            "End Date & Time",
+            conn.endDate
+              ? `${conn.endDate}${conn.endTime ? " " + conn.endTime : ""}`
+              : "—",
+          ],
+          [
+            "Attended",
+            <input
+              type="checkbox"
+              checked={conn.attended}
+              disabled
+              className="cursor-default accent-[#145F33]"
+              aria-label={`Attended: ${conn.attended ? "Yes" : "No"}`}
+            />,
+          ],
+          ["Program(s)", conn.programs || "—"],
+          [
+            "Home Visit",
+            <input
+              type="checkbox"
+              checked={conn.homeVisit}
+              disabled
+              className="cursor-default accent-[#145F33]"
+              aria-label={`Home Visit: ${conn.homeVisit ? "Yes" : "No"}`}
+            />,
+          ],
+        ]}
+        menuLabel={`connection ${conn.id}`}
+        menu={[
+          {
+            label: "View",
+            icon: <Eye aria-hidden="true" />,
+            onSelect: () => handleViewConnection(conn),
+          },
+          {
+            label: "Edit",
+            icon: <Pencil aria-hidden="true" />,
+            onSelect: () => handleEditConnection(conn),
+          },
+          inSeries
+            ? {
+                label: "Cancel",
+                icon: <XCircle aria-hidden="true" />,
+                onSelect: () => handleCancelOccurrence(conn),
+                destructive: true,
+              }
+            : {
+                label: "Remove",
+                icon: <Trash2 aria-hidden="true" />,
+                onSelect: () => handleDeleteConnection(conn.id),
+                destructive: true,
+              },
+        ]}
+      />
+    );
+  };
+
+  // ── Recurring Series tab (US 20507) ──
+  const seriesFilterOptions = Object.fromEntries(
+    SERIES_COLUMNS.map((c) => [
+      c.key,
+      [...new Set(seriesRows.map((r) => r[c.key]))].sort(),
+    ]),
+  ) as Record<SeriesColumnKey, string[]>;
+  const seriesSortValue = (r: SeriesRow, key: SeriesColumnKey) =>
+    key === "period"
+      ? (dayNumber(r.occurrences[0]?.startDate ?? "") ?? 0)
+      : r[key].toLowerCase();
+  const seriesSearch = searchText.trim().toLowerCase();
+  const visibleSeriesRows = seriesRows
+    .filter(
+      (r) =>
+        SERIES_COLUMNS.every((c) => {
+          const selected = seriesFilters[c.key] ?? [];
+          return !selected.length || selected.includes(r[c.key]);
+        }) &&
+        (!seriesSearch ||
+          r.type.toLowerCase().includes(seriesSearch) ||
+          r.occurrences.some((o) =>
+            o.id.toLowerCase().includes(seriesSearch),
+          )),
+    )
+    .sort((a, b) => {
+      // Default: newest series first (as Connections sort by Start Date).
+      const key = seriesSort?.key ?? "period";
+      const dir = seriesSort?.direction === "asc" ? 1 : -1;
+      const x = seriesSortValue(a, key);
+      const y = seriesSortValue(b, key);
+      return x < y ? -dir : x > y ? dir : 0;
+    });
+  const handleSeriesSort = (key: SeriesColumnKey) =>
+    setSeriesSort((cur) =>
+      cur?.key !== key
+        ? { key, direction: "asc" }
+        : cur.direction === "asc"
+          ? { key, direction: "desc" }
+          : null,
+    );
+  const toggleSeries = (seriesId: string) =>
+    setExpandedSeries((prev) => {
+      const next = new Set(prev);
+      if (next.has(seriesId)) next.delete(seriesId);
+      else next.add(seriesId);
+      return next;
+    });
+
+  // One occurrence → the existing Cancelled status (table status flow).
+  const canCancelOccurrence = (conn: Connection) =>
+    getAllowedNextStatuses(conn.status, conn.type).includes("Cancelled");
+  const handleCancelOccurrence = (conn: Connection) => {
+    if (canCancelOccurrence(conn)) handleStatusChange(conn.id, "Cancelled");
+  };
+
+  // Edit Series: the Connection popup in series mode, starting from the
+  // series' schedule and its next upcoming occurrence's details.
+  const handleEditSeries = (row: SeriesRow) => {
+    if (isGlobal) {
+      toast.info(
+        "Open this connection from the youth's profile to edit it",
+        {
+          description:
+            "Overall Connections edits auto-created Tutor Sessions; other connections are edited on their profile.",
+        },
+      );
+      return;
+    }
+    const series = row.series;
+    if (!series || !row.occurrences.length) return;
+    const template =
+      row.occurrences.find((o) => isFutureScheduled(o)) ??
+      row.occurrences[row.occurrences.length - 1];
+    const start = dayNumber(series.startDate);
+    setEditingSeries(series);
+    setEditingConnection({
+      ...template,
+      startDate: series.startDate,
+      endDate:
+        start === null
+          ? series.startDate
+          : formatDayNumber(start + series.durationDays),
+      startTime: series.startTime,
+      endTime: series.endTime,
+      // A template, not a record: Save stays enabled.
+      finalized: false,
+    });
+    setConnectionReadOnly(false);
+    setIsConnectionDialogOpen(true);
+  };
+  const seriesMenu = (row: SeriesRow) => [
+    ...(row.status !== "Cancelled" && row.series
+      ? [
+          {
+            label: "Edit Series",
+            icon: <Pencil aria-hidden="true" />,
+            onSelect: () => handleEditSeries(row),
+          },
+        ]
+      : []),
+    ...(row.status === "Active"
+      ? [
+          {
+            label: "Cancel Series",
+            icon: <XCircle aria-hidden="true" />,
+            onSelect: () => setCancellingSeriesId(row.seriesId),
+            destructive: true,
+          },
+        ]
+      : []),
+  ];
+
+  // Cancel Series: future Scheduled occurrences → Cancelled (each through
+  // the table's status flow and its side effects); past and finalized
+  // occurrences stay; the series record becomes Cancelled. No delete.
+  const handleConfirmCancelSeries = () => {
+    const row = seriesRows.find((r) => r.seriesId === cancellingSeriesId);
+    setCancellingSeriesId(null);
+    if (!row) return;
+    row.occurrences
+      .filter((o) => isFutureScheduled(o))
+      .forEach((o) => handleStatusChange(o.id, "Cancelled"));
+    const owner = row.series?.youthId ?? youthId;
+    if (owner)
+      updateConnectionSeries(
+        owner,
+        (list) =>
+          list.map((x) =>
+            x.seriesId === row.seriesId
+              ? { ...x, status: "Cancelled" }
+              : x,
+          ),
+        seriesSeedFor(owner),
+      );
   };
 
   return (
@@ -2004,6 +2712,32 @@ export function ConnectionsSection({
           </div>
         </div>
 
+        {/* All Connections | Recurring Series (US 20507) */}
+        <Tabs
+          value={connectionsTab}
+          onValueChange={(v) =>
+            setConnectionsTab(v === "series" ? "series" : "all")
+          }
+          className="gap-0"
+        >
+          <TabsList
+            variant="underline"
+            separated
+            className="px-4"
+            aria-label={
+              isPhysicalHealth
+                ? "Physical Health Connections view"
+                : "Connections view"
+            }
+          >
+            <TabsTrigger variant="underline" size="sm" value="all">
+              All Connections
+            </TabsTrigger>
+            <TabsTrigger variant="underline" size="sm" value="series">
+              Recurring Series
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="all">
         {/* Data Table */}
         <div className="overflow-x-auto">
           {filteredConnections.length === 0 ? (
@@ -2043,95 +2777,10 @@ export function ConnectionsSection({
                     : "Connections"
                 }
               >
-                {filteredConnections.map((conn) => {
-                  const badgeStyle = getStatusBadgeStyle(conn.status);
-                  return (
-                    <MobileRecordCard
-                      key={conn.id}
-                      title={
-                        <button
-                          type="button"
-                          onClick={() => handleViewConnection(conn)}
-                          className="min-h-11 text-left font-medium break-words hover:underline focus-visible:underline outline-none text-[#145F33]"
-                          style={{ fontSize: "inherit" }}
-                          title={`View connection ${conn.id}`}
-                        >
-                          {conn.id}
-                        </button>
-                      }
-                      badges={
-                        <span
-                          className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap"
-                          style={{
-                            backgroundColor: badgeStyle.backgroundColor,
-                            color: badgeStyle.color,
-                            border: badgeStyle.border,
-                          }}
-                        >
-                          {badgeStyle.label}
-                        </span>
-                      }
-                      fields={[
-                        ["Connection Type", conn.type],
-                        [
-                          "Start Date & Time",
-                          conn.startDate
-                            ? `${conn.startDate}${conn.startTime ? " " + conn.startTime : ""}`
-                            : "—",
-                        ],
-                        ["Participants", conn.participants || "—"],
-                      ]}
-                      moreFields={[
-                        [
-                          "End Date & Time",
-                          conn.endDate
-                            ? `${conn.endDate}${conn.endTime ? " " + conn.endTime : ""}`
-                            : "—",
-                        ],
-                        [
-                          "Attended",
-                          <input
-                            type="checkbox"
-                            checked={conn.attended}
-                            disabled
-                            className="cursor-default accent-[#145F33]"
-                            aria-label={`Attended: ${conn.attended ? "Yes" : "No"}`}
-                          />,
-                        ],
-                        ["Program(s)", conn.programs || "—"],
-                        [
-                          "Home Visit",
-                          <input
-                            type="checkbox"
-                            checked={conn.homeVisit}
-                            disabled
-                            className="cursor-default accent-[#145F33]"
-                            aria-label={`Home Visit: ${conn.homeVisit ? "Yes" : "No"}`}
-                          />,
-                        ],
-                      ]}
-                      menuLabel={`connection ${conn.id}`}
-                      menu={[
-                        {
-                          label: "View",
-                          icon: <Eye aria-hidden="true" />,
-                          onSelect: () => handleViewConnection(conn),
-                        },
-                        {
-                          label: "Edit",
-                          icon: <Pencil aria-hidden="true" />,
-                          onSelect: () => handleEditConnection(conn),
-                        },
-                        {
-                          label: "Remove",
-                          icon: <Trash2 aria-hidden="true" />,
-                          onSelect: () => handleDeleteConnection(conn.id),
-                          destructive: true,
-                        },
-                      ]}
-                    />
-                  );
-                })}
+
+                {filteredConnections.map((conn) =>
+                  renderConnectionCard(conn),
+                )}
               </MobileCardList>
             </>
           ) : (
@@ -2282,197 +2931,265 @@ export function ConnectionsSection({
                 </tr>
               </thead>
               <tbody>
-                {filteredConnections.map((conn) => (
-                  <tr
-                    key={conn.id}
-                    className="hover:bg-gray-50 transition-colors"
-                  >
-                    <td
-                      className="px-3 py-2.5 text-[13px]"
-                      style={{
-                        borderBottom:
-                          "1px solid var(--slds-g-color-border-base-1)",
-                      }}
-                    >
-                      <button
-                        onClick={() =>
-                          handleViewConnection(conn)
-                        }
-                        className="text-[#145F33] hover:underline font-medium cursor-pointer"
-                        title={`View connection ${conn.id}`}
-                      >
-                        {conn.id}
-                      </button>
-                    </td>
-                    <td
-                      className="px-3 py-2.5 text-[13px]"
-                      style={{
-                        color:
-                          "var(--slds-g-color-text-default)",
-                        borderBottom:
-                          "1px solid var(--slds-g-color-border-base-1)",
-                      }}
-                    >
-                      {conn.startDate
-                        ? `${conn.startDate}${conn.startTime ? " " + conn.startTime : ""}`
-                        : "—"}
-                    </td>
-                    <td
-                      className="px-3 py-2.5 text-[13px]"
-                      style={{
-                        color:
-                          "var(--slds-g-color-text-default)",
-                        borderBottom:
-                          "1px solid var(--slds-g-color-border-base-1)",
-                      }}
-                    >
-                      {conn.endDate
-                        ? `${conn.endDate}${conn.endTime ? " " + conn.endTime : ""}`
-                        : "—"}
-                    </td>
-                    <td
-                      className="px-3 py-2.5 text-[13px]"
-                      style={{
-                        color:
-                          "var(--slds-g-color-text-default)",
-                        borderBottom:
-                          "1px solid var(--slds-g-color-border-base-1)",
-                      }}
-                    >
-                      {conn.type}
-                    </td>
-                    <td
-                      className="px-3 py-2.5 text-center"
-                      style={{
-                        borderBottom:
-                          "1px solid var(--slds-g-color-border-base-1)",
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={conn.attended}
-                        disabled
-                        className="cursor-default accent-[#145F33]"
-                      />
-                    </td>
-                    <td
-                      className="px-3 py-2.5 text-[13px]"
-                      style={{
-                        color:
-                          "var(--slds-g-color-text-default)",
-                        borderBottom:
-                          "1px solid var(--slds-g-color-border-base-1)",
-                      }}
-                    >
-                      {conn.participants || "—"}
-                    </td>
-                    <td
-                      className="px-3 py-2.5 text-[13px]"
-                      style={{
-                        color:
-                          "var(--slds-g-color-text-default)",
-                        borderBottom:
-                          "1px solid var(--slds-g-color-border-base-1)",
-                      }}
-                    >
-                      {conn.programs || "—"}
-                    </td>
-                    <td
-                      className="px-3 py-2.5 text-center"
-                      style={{
-                        borderBottom:
-                          "1px solid var(--slds-g-color-border-base-1)",
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={conn.homeVisit}
-                        disabled
-                        className="cursor-default accent-[#145F33]"
-                      />
-                    </td>
-                    {/* Status — read-only badge */}
-                    <td
-                      className="px-3 py-2.5"
-                      style={{
-                        borderBottom:
-                          "1px solid var(--slds-g-color-border-base-1)",
-                      }}
-                    >
-                      {(() => {
-                        const badgeStyle = getStatusBadgeStyle(
-                          conn.status,
-                        );
-                        return (
-                          <span
-                            className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap"
-                            style={{
-                              backgroundColor:
-                                badgeStyle.backgroundColor,
-                              color: badgeStyle.color,
-                              border: badgeStyle.border,
-                            }}
-                          >
-                            {badgeStyle.label}
-                          </span>
-                        );
-                      })()}
-                    </td>
-                    <td
-                      className="px-3 py-2.5 text-[13px]"
-                      style={{
-                        borderBottom:
-                          "1px solid var(--slds-g-color-border-base-1)",
-                      }}
-                    >
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() =>
-                            handleViewConnection(conn)
-                          }
-                          className="p-1 hover:bg-gray-100 rounded"
-                          style={{
-                            color:
-                              "var(--slds-g-color-text-weak)",
-                          }}
-                          title="View"
-                        >
-                          <Eye className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          onClick={() =>
-                            handleEditConnection(conn)
-                          }
-                          className="p-1 hover:bg-gray-100 rounded"
-                          style={{
-                            color:
-                              "var(--slds-g-color-text-weak)",
-                          }}
-                          title="Edit"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          onClick={() =>
-                            handleDeleteConnection(conn.id)
-                          }
-                          className="p-1 hover:bg-gray-100 rounded"
-                          style={{
-                            color:
-                              "var(--slds-g-color-text-weak)",
-                          }}
-                          title="Remove"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {filteredConnections.map((conn) =>
+                  renderConnectionRow(conn),
+                )}
               </tbody>
             </table>
           )}
         </div>
+          </TabsContent>
+          <TabsContent value="series">
+        {/* Recurring Series: one row per series; expand for occurrences. */}
+        <div className="overflow-x-auto">
+          {visibleSeriesRows.length === 0 ? (
+            <div className="py-8 px-4">
+              <EmptyState
+                icon={CalendarRange}
+                title={
+                  seriesRows.length
+                    ? "No connections match your criteria."
+                    : "No recurring series yet"
+                }
+              />
+            </div>
+          ) : isMobile ? (
+            <MobileCardList label="Recurring Series">
+              {visibleSeriesRows.map((row) => {
+                const open = expandedSeries.has(row.seriesId);
+                return (
+                  <MobileRecordCard
+                    key={row.seriesId}
+                    title={row.type}
+                    badges={
+                      <Badge variant={SERIES_STATUS_BADGE[row.status]}>
+                        {row.status}
+                      </Badge>
+                    }
+                    fields={[
+                      ["Recurrence Frequency", row.frequency],
+                      ["Recurrence Period", row.period || "—"],
+                    ]}
+                    menuLabel={`${row.type} series`}
+                    menu={seriesMenu(row)}
+                    actions={
+                      <div>
+                        <Button
+                          type="button"
+                          variant="link-info"
+                          size="xl"
+                          className="px-0 has-[>svg]:px-0"
+                          aria-expanded={open}
+                          aria-controls={`series-${row.seriesId}`}
+                          onClick={() => toggleSeries(row.seriesId)}
+                        >
+                          Show occurrences ({row.occurrences.length})
+                          <ChevronDown
+                            aria-hidden="true"
+                            className={
+                              open
+                                ? "rotate-180 transition-transform"
+                                : "transition-transform"
+                            }
+                          />
+                        </Button>
+                        {open && (
+                          <ul
+                            id={`series-${row.seriesId}`}
+                            aria-label={`${row.type} occurrences`}
+                            className="flex flex-col gap-3 pt-1"
+                          >
+                            {row.occurrences.map((o) =>
+                              renderConnectionCard(o, true),
+                            )}
+                          </ul>
+                        )}
+                      </div>
+                    }
+                  />
+                );
+              })}
+            </MobileCardList>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow hoverable={false}>
+                  <TableHead variant="slds" size="md" className="w-10">
+                    <span className="sr-only">Occurrences</span>
+                  </TableHead>
+                  {SERIES_COLUMNS.map((column) => {
+                    const active = seriesSort?.key === column.key;
+                    const SortIcon = !active
+                      ? ArrowUpDown
+                      : seriesSort?.direction === "asc"
+                        ? ArrowUp
+                        : ArrowDown;
+                    return (
+                      <TableHead
+                        key={column.key}
+                        variant="slds"
+                        size="md"
+                        active={active}
+                        aria-sort={
+                          active
+                            ? seriesSort?.direction === "asc"
+                              ? "ascending"
+                              : "descending"
+                            : "none"
+                        }
+                      >
+                        <div className="inline-flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="inline"
+                            onClick={() => handleSeriesSort(column.key)}
+                            aria-label={`Sort by ${column.label}`}
+                          >
+                            {column.label}
+                            <SortIcon
+                              className={
+                                active ? "size-3" : "size-3 opacity-40"
+                              }
+                            />
+                          </Button>
+                          <ColumnFilter
+                            label={column.label}
+                            options={seriesFilterOptions[column.key]}
+                            value={seriesFilters[column.key] ?? []}
+                            onValueChange={(value) =>
+                              setSeriesFilters((cur) => ({
+                                ...cur,
+                                [column.key]: value,
+                              }))
+                            }
+                          />
+                        </div>
+                      </TableHead>
+                    );
+                  })}
+                  <TableHead variant="slds" size="md">
+                    Actions
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visibleSeriesRows.map((row) => {
+                  const open = expandedSeries.has(row.seriesId);
+                  return (
+                    <Fragment key={row.seriesId}>
+                      <TableRow>
+                        <TableCell>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-expanded={open}
+                            aria-controls={`series-${row.seriesId}`}
+                            aria-label={`Show occurrences (${row.occurrences.length})`}
+                            onClick={() => toggleSeries(row.seriesId)}
+                          >
+                            {open ? (
+                              <ChevronDown aria-hidden="true" />
+                            ) : (
+                              <ChevronRight aria-hidden="true" />
+                            )}
+                          </Button>
+                        </TableCell>
+                        <TableCell>{row.type}</TableCell>
+                        <TableCell wrap>{row.frequency}</TableCell>
+                        <TableCell>{row.period || "—"}</TableCell>
+                        <TableCell>
+                          <Badge variant={SERIES_STATUS_BADGE[row.status]}>
+                            {row.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex gap-1">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              title="Edit Series"
+                              aria-label={`Edit Series: ${row.type}`}
+                              disabled={
+                                row.status === "Cancelled" || !row.series
+                              }
+                              onClick={() => handleEditSeries(row)}
+                            >
+                              <Pencil aria-hidden="true" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              title="Cancel Series"
+                              aria-label={`Cancel Series: ${row.type}`}
+                              disabled={row.status !== "Active"}
+                              onClick={() =>
+                                setCancellingSeriesId(row.seriesId)
+                              }
+                            >
+                              <XCircle aria-hidden="true" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                      {open && (
+                        <TableRow
+                          hoverable={false}
+                          id={`series-${row.seriesId}`}
+                        >
+                          {/* max-w-0: the occurrences scroll inside this
+                              row instead of widening the series table. */}
+                          <TableCell colSpan={6} className="p-0 max-w-0">
+                            <div className="overflow-x-auto">
+                            <table
+                              className="w-full"
+                              aria-label={`${row.type} occurrences`}
+                            >
+                              <thead>
+                                <tr
+                                  style={{
+                                    backgroundColor:
+                                      "var(--slds-g-color-background-alt)",
+                                  }}
+                                >
+                                  {OCCURRENCE_HEADERS.map((h) => (
+                                    <th
+                                      key={h}
+                                      className="px-3 py-2 text-left text-[11px] font-semibold"
+                                      style={{
+                                        color:
+                                          "var(--slds-g-color-text-default)",
+                                        borderBottom:
+                                          "1px solid var(--slds-g-color-border-base-1)",
+                                      }}
+                                    >
+                                      {h}
+                                    </th>
+                                  ))}
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {row.occurrences.map((o) =>
+                                  renderConnectionRow(o, true),
+                                )}
+                              </tbody>
+                            </table>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </div>
+          </TabsContent>
+        </Tabs>
       </div>
 
       {/* ══════════════════════════════════════════════════════════════ */}
@@ -2796,12 +3513,42 @@ export function ConnectionsSection({
         </DialogContent>
       </Dialog>
 
+      {/* Cancel Series (US 20507): future Scheduled occurrences only. */}
+      <AlertDialog
+        open={cancellingSeriesId !== null}
+        onOpenChange={(open) => {
+          if (!open) setCancellingSeriesId(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancel this series?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Future scheduled occurrences will be cancelled. Past and
+              finalized occurrences stay as they are.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep Series</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={handleConfirmCancelSeries}
+            >
+              Cancel Series
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* ══════════════════════════════════════════════════════════════ */}
       {/* Create / Edit Connection Dialog — extracted to ConnectionFormDialog */}
       {/* ══════════════════════════════════════════════════════════════ */}
       <ConnectionFormDialog
         isOpen={isConnectionDialogOpen}
-        onOpenChange={setIsConnectionDialogOpen}
+        onOpenChange={(open) => {
+          setIsConnectionDialogOpen(open);
+          if (!open) setEditingSeries(null);
+        }}
         editingConnection={editingConnection}
         setEditingConnection={setEditingConnection}
         connections={connections}
@@ -2829,6 +3576,15 @@ export function ConnectionsSection({
           updateTutorConnection(
             c as unknown as TutorSessionConnection,
           )
+        }
+        recurrence={
+          youthId && !isGlobal
+            ? {
+                series: youthSeries,
+                saveSeries,
+                editingSeries,
+              }
+            : undefined
         }
       />
     </div>

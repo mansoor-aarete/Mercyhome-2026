@@ -81,7 +81,38 @@ import {
 import { notifyAdmissionsCaseManagerOfScheduling } from "../../lib/connectionSchedulingNotification";
 import { createConnectionRescheduleTask } from "../../lib/connectionRescheduleTask";
 import { notifyAdmissionShadowFinalized } from "../../lib/admissionShadowFinalizationNotification";
-import { syncConnectionToOutlookCalendar } from "../../lib/outlookConnectionCalendarSync";
+import {
+  syncConnectionToOutlookCalendar,
+  cancelConnectionCalendarEvents,
+} from "../../lib/outlookConnectionCalendarSync";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "../ui/card";
+import { RadioGroup, RadioGroupItem } from "../ui/radio-group";
+import {
+  RECURRENCE_FREQUENCIES,
+  RECURRENCE_LIMIT_MESSAGE,
+  RECURRENCE_UNIT,
+  buildOccurrences,
+  describeConnectionRecurrence,
+  durationDaysOf,
+  formatOccurrenceLine,
+  generateRecurrenceDates,
+  occurrenceSlots,
+  occurrencesOf,
+  regenerateSeries,
+  weekdayName,
+  type ConnectionRecurrence,
+  type ConnectionSeries,
+  type OccurrenceSlot,
+  type RecurrenceFieldErrors,
+  type RecurrenceFrequency,
+  type SeriesEnds,
+} from "../../data/connectionRecurrence";
+import { WEEKDAY_NAMES } from "../../data/tutorRecurrence";
 import {
   createAdmissionShadowReportTask,
   completeAdmissionShadowReportTask,
@@ -148,6 +179,10 @@ export interface Connection {
   endDate: string;
   startTime: string;
   endTime: string;
+  /** Recurring Connections (US 20507): the series this occurrence belongs
+   *  to and its place in it (1-based). Absent on every other connection. */
+  seriesId?: string;
+  occurrenceIndex?: number;
   attended: boolean;
   participants: string;
   programs: string;
@@ -1010,6 +1045,24 @@ function withLinkedParentGuardians(
   ];
 }
 
+/**
+ * Recurring Connections (US 20507): the only types that can repeat. The
+ * Recurrence section appears only for these, only when creating.
+ */
+export const RECURRING_CONNECTION_TYPES: readonly string[] = [
+  "Therapy Session",
+  "Group Therapy Session - Contract",
+  "Group Therapy Session - External",
+  "Group Therapy Session - Program",
+  "Community Care Individual Therapy Session",
+  "Community Care Family Therapy Session",
+  "Community Care Group Therapy Session",
+  "Advocate Meeting",
+  "Parent / Family Contact",
+  "Tutor Session",
+  "Milieu meeting",
+];
+
 export interface ConnectionFormDialogProps {
   isOpen: boolean;
   onOpenChange: (open: boolean) => void;
@@ -1104,6 +1157,20 @@ export interface ConnectionFormDialogProps {
     error?: string;
     diagnostic?: { errorId: string };
   };
+  /**
+   * Optional, additive (US 20507 Recurring Connections). Set only by a
+   * youth's Connections list; every other caller keeps today's form.
+   *  - series: this youth's series records (read-only summary on an
+   *    occurrence).
+   *  - saveSeries: stores a new or edited series record.
+   *  - editingSeries: Edit Series - the dialog opens in series mode with
+   *    `editingConnection` as the template for future occurrences.
+   */
+  recurrence?: {
+    series: ConnectionSeries[];
+    saveSeries: (series: ConnectionSeries) => void;
+    editingSeries?: ConnectionSeries | null;
+  };
 }
 
 export function ConnectionFormDialog({
@@ -1135,6 +1202,7 @@ export function ConnectionFormDialog({
   onSaveGeneratedTutorSession,
   offerTransitionPlanningMeeting = false,
   menteeForIntake,
+  recurrence,
 }: ConnectionFormDialogProps) {
   const isMobile = useIsMobile();
   const formYouth = youth ?? CONNECTION_FORM_YOUTH;
@@ -1183,6 +1251,23 @@ export function ConnectionFormDialog({
   const [connectionFormData, setConnectionFormData] = useState<
     Partial<Connection>
   >({});
+  // Recurring Connections (US 20507). Create: offered for the recurring
+  // types only. Series mode (Edit Series): the schedule of an existing
+  // series, applied to its future Scheduled occurrences on save.
+  const editingSeries = recurrence?.editingSeries ?? null;
+  const isSeriesMode = !!editingSeries && !!editingConnection && !readOnly;
+  const offerRecurrence =
+    !!recurrence &&
+    !editingConnection &&
+    !readOnly &&
+    RECURRING_CONNECTION_TYPES.includes(connectionFormData.type ?? "");
+  const [recurrenceDraft, setRecurrenceDraft] = useState<RecurrenceDraft>(
+    EMPTY_RECURRENCE_DRAFT,
+  );
+  const [recurrenceErrors, setRecurrenceErrors] =
+    useState<RecurrenceFieldErrors>({});
+  const wantsSeries =
+    isSeriesMode || (offerRecurrence && recurrenceDraft.repeat === "yes");
   const [connectionParticipants, setConnectionParticipants] =
     useState<ConnectionParticipant[]>([]);
   // FPM Parent/Guardian auto-add runs at most once per open, so a parent the
@@ -2054,6 +2139,12 @@ export function ConnectionFormDialog({
   // Initialize dialog state when opening
   useEffect(() => {
     if (!isOpen) return;
+    setRecurrenceErrors({});
+    setRecurrenceDraft(
+      editingSeries
+        ? draftFromRecurrence(editingSeries.recurrence)
+        : EMPTY_RECURRENCE_DRAFT,
+    );
     const getCurrentDateLocal = () => {
       const today = new Date();
       const year = today.getFullYear();
@@ -2750,6 +2841,9 @@ export function ConnectionFormDialog({
       }
     }
 
+    // Recurring Connections (US 20507): the schedule must be valid.
+    if (wantsSeries && !planSeriesSlots(true)) return;
+
     // Validate: Status "Completed" requires all participant attendance to be marked
     if (connectionFormData.status === "Completed") {
       const hasUnmarkedAttendance = connectionParticipants.some(
@@ -2774,9 +2868,65 @@ export function ConnectionFormDialog({
     saveConnectionData();
   };
 
+  // Recurring Connections (US 20507): every occurrence of the schedule in
+  // the form, or null (errors shown when `report`).
+  const planSeriesSlots = (report: boolean): OccurrenceSlot[] | null => {
+    const res = generateRecurrenceDates(
+      connectionFormData.startDate ?? "",
+      draftToRecurrence(recurrenceDraft),
+    );
+    if (!res.ok) {
+      if (report) {
+        setRecurrenceErrors(res.errors);
+        setActiveTab("connection");
+        showFormError(
+          Object.values(res.errors)[0] ?? RECURRENCE_LIMIT_MESSAGE,
+        );
+      }
+      return null;
+    }
+    setRecurrenceErrors({});
+    return occurrenceSlots(
+      res.dates,
+      connectionFormData.startTime ?? "",
+      connectionFormData.endTime ?? "",
+      durationDaysOf(
+        connectionFormData.startDate ?? "",
+        connectionFormData.endDate ?? "",
+      ),
+    );
+  };
+  // The series record (US 20507 section 3) for a series whose first
+  // occurrence is `c`. Edit Series keeps the record's status and creation.
+  const buildSeriesRecord = (
+    seriesId: string,
+    c: Connection,
+    previous?: ConnectionSeries | null,
+  ): ConnectionSeries => ({
+    seriesId,
+    youthId: formYouth.id,
+    type: c.type,
+    sessionType: c.sessionType,
+    therapySessionVariant: c.therapySessionVariant,
+    recurrence: draftToRecurrence(recurrenceDraft) as ConnectionRecurrence,
+    startDate: c.startDate,
+    startTime: c.startTime,
+    endTime: c.endTime,
+    durationDays: durationDaysOf(c.startDate, c.endDate),
+    location: c.location,
+    locationOther: (c as { locationOther?: string }).locationOther,
+    participants: c.participants,
+    status: previous?.status ?? "Active",
+    createdAt: previous?.createdAt ?? new Date().toISOString(),
+  });
+
   const saveConnectionData = () => {
     // The record as saved — drives the Admissions Case Manager notification.
     let savedConnection: Connection;
+    // Recurring Connections (US 20507): the schedule (validated on save)
+    // and the records the follow-ups below run for — each new occurrence.
+    const seriesSlots = wantsSeries ? planSeriesSlots(false) : null;
+    let seriesFollowUps: [Connection, Connection | null][] | null = null;
     if (editingConnection) {
       savedConnection = {
         ...editingConnection,
@@ -2923,6 +3073,55 @@ export function ConnectionFormDialog({
           });
           return; // keep the dialog open with the draft; no follow-ups
         }
+      } else if (isSeriesMode && editingSeries && seriesSlots) {
+        // Edit Series (US 20507 5c): only FUTURE Scheduled occurrences are
+        // removed and regenerated from the new schedule and details; past
+        // and finalized ones stay exactly as they are.
+        const {
+          id: _templateId,
+          seriesId: _templateSeries,
+          occurrenceIndex: _templateIndex,
+          ...details
+        } = savedConnection;
+        const base = {
+          ...details,
+          status: "Scheduled" as ConnectionStatus,
+          attended: false,
+        };
+        const idBase = editingSeries.seriesId.replace(/^CS-/, "");
+        const { removed, added } = regenerateSeries(
+          occurrencesOf(connections, editingSeries.seriesId),
+          seriesSlots,
+          (slots, first) =>
+            buildOccurrences(
+              base,
+              slots,
+              editingSeries.seriesId,
+              (i) => `${idBase}-${first + i}`,
+              first,
+            ) as Connection[],
+        );
+        const removedIds = new Set(removed.map((o) => o.id));
+        setConnections([
+          ...added,
+          ...connections.filter((c) => !removedIds.has(c.id)),
+        ]);
+        // Removed occurrences: their calendar events are cancelled.
+        if (
+          removed.reduce(
+            (n, o) => n + cancelConnectionCalendarEvents(o.id),
+            0,
+          ) > 0
+        )
+          toast.success("Calendar sync updated.");
+        recurrence?.saveSeries(
+          buildSeriesRecord(
+            editingSeries.seriesId,
+            savedConnection,
+            editingSeries,
+          ),
+        );
+        seriesFollowUps = added.map((o) => [o, null]);
       } else
         setConnections(
           connections.map((c) =>
@@ -3140,7 +3339,27 @@ export function ConnectionFormDialog({
         }),
       };
       savedConnection = newConnection;
-      setConnections([newConnection, ...connections]);
+      if (seriesSlots) {
+        // Recurring Connection (US 20507 section 3): one series record + one
+        // normal Connection per occurrence (every form detail, default
+        // status).
+        const idBase = newConnection.id;
+        const seriesId = `CS-${idBase}`;
+        const occurrences = buildOccurrences(
+          newConnection,
+          seriesSlots,
+          seriesId,
+          (i) => `${idBase}-${i + 1}`,
+        ) as Connection[];
+        setConnections([...occurrences, ...connections]);
+        recurrence?.saveSeries(
+          buildSeriesRecord(seriesId, newConnection),
+        );
+        seriesFollowUps = occurrences.map((o) => [o, null]);
+        toast.success(
+          `Recurring connection created: ${occurrences.length} occurrences.`,
+        );
+      } else setConnections([newConnection, ...connections]);
 
       // AC12 & AC13: If this is a Family Partnership Meeting and the constituent attended, update milestone
       if (
@@ -3316,6 +3535,12 @@ export function ConnectionFormDialog({
         }
       }
     }
+    // Recurring Connections (US 20507): the follow-ups run once per new
+    // occurrence (each as a new record); otherwise once, as before.
+    const followUps: [Connection, Connection | null][] = seriesFollowUps ?? [
+      [savedConnection, editingConnection],
+    ];
+    for (const [savedConnection, editingConnection] of followUps)
     // Transition summary Plan connections have no notification, calendar
     // or task requirements; the Admissions follow-ups below don't run.
     if (!isTransitionSummary) {
@@ -5385,6 +5610,46 @@ export function ConnectionFormDialog({
                               />
                             </div>
                           </div>
+
+                          {/* Recurrence (US 20507): create (recurring
+                              types) and Edit Series. */}
+                          {(offerRecurrence || isSeriesMode) && (
+                            <ConnectionRecurrenceSection
+                              draft={recurrenceDraft}
+                              onChange={(next) => {
+                                setRecurrenceDraft(next);
+                                if (Object.keys(recurrenceErrors).length) {
+                                  const res = generateRecurrenceDates(
+                                    connectionFormData.startDate ?? "",
+                                    draftToRecurrence(next),
+                                  );
+                                  setRecurrenceErrors(
+                                    res.ok ? {} : res.errors,
+                                  );
+                                }
+                              }}
+                              errors={recurrenceErrors}
+                              seriesMode={isSeriesMode}
+                              startDate={connectionFormData.startDate ?? ""}
+                              startTime={connectionFormData.startTime ?? ""}
+                              endDate={connectionFormData.endDate ?? ""}
+                              endTime={connectionFormData.endTime ?? ""}
+                            />
+                          )}
+                          {/* One occurrence: read-only series summary. */}
+                          {!isSeriesMode && editingConnection?.seriesId && (
+                            <ConnectionOccurrenceSummary
+                              occurrence={editingConnection}
+                              series={recurrence?.series.find(
+                                (x) =>
+                                  x.seriesId === editingConnection.seriesId,
+                              )}
+                              occurrences={occurrencesOf(
+                                connections,
+                                editingConnection.seriesId,
+                              )}
+                            />
+                          )}
 
                           {/* Status + Location side by side. Community Care
                               hides Status; Location then takes full width. */}
@@ -8551,5 +8816,487 @@ function FieldError({
     >
       {message}
     </p>
+  );
+}
+
+// ─── Recurring Connections (US 20507) ──────────────────────────────────
+
+/** The Recurrence section's form values (text as typed). */
+interface RecurrenceDraft {
+  repeat: "no" | "yes";
+  frequency: RecurrenceFrequency | "";
+  every: string;
+  weekdays: string[];
+  ends: SeriesEnds | "";
+  count: string;
+  endsOnDate: string;
+}
+
+const EMPTY_RECURRENCE_DRAFT: RecurrenceDraft = {
+  repeat: "no",
+  frequency: "",
+  every: "1",
+  weekdays: [],
+  ends: "",
+  count: "",
+  endsOnDate: "",
+};
+
+function draftFromRecurrence(r: ConnectionRecurrence): RecurrenceDraft {
+  return {
+    repeat: "yes",
+    frequency: r.frequency,
+    every: String(r.every),
+    weekdays: [...r.weekdays],
+    ends: r.ends,
+    count: r.count ? String(r.count) : "",
+    endsOnDate: r.endsOnDate ?? "",
+  };
+}
+
+function draftToRecurrence(
+  d: RecurrenceDraft,
+): Partial<ConnectionRecurrence> {
+  return {
+    frequency: d.frequency || undefined,
+    every: d.every.trim() === "" ? NaN : Number(d.every),
+    weekdays: d.frequency === "Weekly" ? d.weekdays : [],
+    ends: d.ends || undefined,
+    ...(d.ends === "afterCount" && {
+      count: d.count.trim() === "" ? NaN : Number(d.count),
+    }),
+    ...(d.ends === "onDate" && { endsOnDate: d.endsOnDate }),
+  };
+}
+
+const RECURRENCE_LABEL_STYLE = {
+  color: "var(--slds-g-color-text-weak)",
+};
+
+function RequiredMark() {
+  return (
+    <>
+      {" "}
+      <span className="text-red-600">*</span>
+    </>
+  );
+}
+
+/**
+ * Recurrence section (same Card look as Passes' Recurrence): Repeat
+ * Connection? Yes/No, then Repeat Frequency, Repeat Every, Repeat On
+ * (Weekly), Ends and a live preview of every occurrence. Series mode
+ * (Edit Series) shows the schedule fields only.
+ */
+function ConnectionRecurrenceSection({
+  draft,
+  onChange,
+  errors,
+  seriesMode,
+  startDate,
+  startTime,
+  endDate,
+  endTime,
+}: {
+  draft: RecurrenceDraft;
+  onChange: (next: RecurrenceDraft) => void;
+  errors: RecurrenceFieldErrors;
+  seriesMode: boolean;
+  startDate: string;
+  startTime: string;
+  endDate: string;
+  endTime: string;
+}) {
+  const set = (patch: Partial<RecurrenceDraft>) =>
+    onChange({ ...draft, ...patch });
+  const showSchedule = seriesMode || draft.repeat === "yes";
+  const preview = showSchedule
+    ? generateRecurrenceDates(startDate, draftToRecurrence(draft))
+    : null;
+  const slots =
+    preview && preview.ok
+      ? occurrenceSlots(
+          preview.dates,
+          startTime,
+          endTime,
+          durationDaysOf(startDate, endDate),
+        )
+      : [];
+  return (
+    <Card variant="section">
+      <CardHeader size="sm" separated>
+        <CardTitle size="sm">Recurrence</CardTitle>
+      </CardHeader>
+      <CardContent size="sm">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+          {!seriesMode && (
+            <div className="space-y-1.5 md:col-span-2">
+              <Label
+                id="recurrence-repeat-label"
+                className="slds-form-label"
+                style={RECURRENCE_LABEL_STYLE}
+              >
+                Repeat Connection?
+              </Label>
+              <RadioGroup
+                value={draft.repeat}
+                onValueChange={(v) =>
+                  set({ repeat: v === "yes" ? "yes" : "no" })
+                }
+                aria-labelledby="recurrence-repeat-label"
+                className="flex flex-wrap gap-x-6 gap-y-2"
+              >
+                <div className="flex items-center gap-2 max-md:min-h-11">
+                  <RadioGroupItem
+                    value="yes"
+                    id="recurrence-repeat-yes"
+                  />
+                  <Label
+                    htmlFor="recurrence-repeat-yes"
+                    className="slds-text-4 cursor-pointer"
+                  >
+                    Yes
+                  </Label>
+                </div>
+                <div className="flex items-center gap-2 max-md:min-h-11">
+                  <RadioGroupItem
+                    value="no"
+                    id="recurrence-repeat-no"
+                  />
+                  <Label
+                    htmlFor="recurrence-repeat-no"
+                    className="slds-text-4 cursor-pointer"
+                  >
+                    No
+                  </Label>
+                </div>
+              </RadioGroup>
+            </div>
+          )}
+
+          {showSchedule && (
+            <>
+              {/* Repeat Frequency */}
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="recurrence-frequency"
+                  className="slds-form-label"
+                  style={RECURRENCE_LABEL_STYLE}
+                >
+                  Repeat Frequency
+                  <RequiredMark />
+                </Label>
+                <Select
+                  value={draft.frequency}
+                  onValueChange={(v) =>
+                    set({
+                      frequency: v as RecurrenceFrequency,
+                      // Weekly starts on the Start Date's weekday.
+                      weekdays:
+                        v === "Weekly" && !draft.weekdays.length
+                          ? [weekdayName(startDate)].filter(Boolean)
+                          : draft.weekdays,
+                    })
+                  }
+                >
+                  <SelectTrigger
+                    id="recurrence-frequency"
+                    className="h-9 slds-text-4 max-md:h-11"
+                    style={{
+                      borderColor:
+                        "var(--slds-g-color-border-base-1)",
+                    }}
+                    aria-invalid={!!errors.frequency}
+                  >
+                    <SelectValue placeholder="Please Select" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {RECURRENCE_FREQUENCIES.map((f) => (
+                      <SelectItem
+                        key={f}
+                        value={f}
+                        className="slds-text-4"
+                      >
+                        {f}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FieldError message={errors.frequency} />
+              </div>
+
+              {/* Repeat Every */}
+              <div className="space-y-1.5">
+                <Label
+                  htmlFor="recurrence-every"
+                  className="slds-form-label"
+                  style={RECURRENCE_LABEL_STYLE}
+                >
+                  Repeat Every
+                  <RequiredMark />
+                </Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="recurrence-every"
+                    type="number"
+                    min={1}
+                    inputMode="numeric"
+                    value={draft.every}
+                    onChange={(e) =>
+                      set({
+                        every: e.target.value.replace(/\D/g, ""),
+                      })
+                    }
+                    className="h-9 w-24 slds-text-4 max-md:h-11"
+                    style={{
+                      borderColor:
+                        "var(--slds-g-color-border-base-1)",
+                    }}
+                    aria-invalid={!!errors.every}
+                  />
+                  <span
+                    className="slds-text-4"
+                    style={RECURRENCE_LABEL_STYLE}
+                  >
+                    {draft.frequency
+                      ? RECURRENCE_UNIT[draft.frequency]
+                      : ""}
+                  </span>
+                </div>
+                <FieldError message={errors.every} />
+              </div>
+
+              {/* Repeat On (Weekly) */}
+              {draft.frequency === "Weekly" && (
+                <div className="space-y-1.5 md:col-span-2">
+                  <Label
+                    id="recurrence-weekdays-label"
+                    className="slds-form-label"
+                    style={RECURRENCE_LABEL_STYLE}
+                  >
+                    Repeat On
+                    <RequiredMark />
+                  </Label>
+                  <div
+                    role="group"
+                    aria-labelledby="recurrence-weekdays-label"
+                    className="flex flex-wrap gap-x-4 gap-y-2"
+                  >
+                    {WEEKDAY_NAMES.map((day) => (
+                      <div
+                        key={day}
+                        className="flex items-center gap-2 max-md:min-h-11"
+                      >
+                        <Checkbox
+                          id={`recurrence-day-${day}`}
+                          checked={draft.weekdays.includes(day)}
+                          onCheckedChange={(c) =>
+                            set({
+                              weekdays:
+                                c === true
+                                  ? [...draft.weekdays, day]
+                                  : draft.weekdays.filter(
+                                      (d) => d !== day,
+                                    ),
+                            })
+                          }
+                          aria-label={day}
+                        />
+                        <Label
+                          htmlFor={`recurrence-day-${day}`}
+                          className="slds-text-4 cursor-pointer"
+                        >
+                          {day.slice(0, 3)}
+                        </Label>
+                      </div>
+                    ))}
+                  </div>
+                  <FieldError message={errors.weekdays} />
+                </div>
+              )}
+
+              {/* Ends — the end of the SERIES (End Date/Time above stay the
+                  end of each occurrence). */}
+              <div className="space-y-1.5 md:col-span-2">
+                <Label
+                  id="recurrence-ends-label"
+                  className="slds-form-label"
+                  style={RECURRENCE_LABEL_STYLE}
+                >
+                  Ends
+                  <RequiredMark />
+                </Label>
+                <RadioGroup
+                  value={draft.ends}
+                  onValueChange={(v) => set({ ends: v as SeriesEnds })}
+                  aria-labelledby="recurrence-ends-label"
+                  className="grid gap-3"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <RadioGroupItem
+                      value="afterCount"
+                      id="recurrence-ends-after"
+                    />
+                    <Label
+                      htmlFor="recurrence-ends-after"
+                      className="slds-text-4 cursor-pointer"
+                    >
+                      After
+                    </Label>
+                    <Input
+                      type="number"
+                      min={2}
+                      inputMode="numeric"
+                      aria-label="Number of occurrences"
+                      value={draft.count}
+                      onChange={(e) =>
+                        set({
+                          ends: "afterCount",
+                          count: e.target.value.replace(/\D/g, ""),
+                        })
+                      }
+                      className="h-9 w-24 slds-text-4 max-md:h-11"
+                      style={{
+                        borderColor:
+                          "var(--slds-g-color-border-base-1)",
+                      }}
+                      aria-invalid={!!errors.count}
+                    />
+                    <span className="slds-text-4">occurrences</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <RadioGroupItem
+                      value="onDate"
+                      id="recurrence-ends-on"
+                    />
+                    <Label
+                      htmlFor="recurrence-ends-on"
+                      className="slds-text-4 cursor-pointer"
+                    >
+                      On
+                    </Label>
+                    <Label
+                      htmlFor="recurrence-ends-on-date"
+                      className="sr-only"
+                    >
+                      Recurrence end date
+                    </Label>
+                    <div className="w-44 max-md:flex-1 max-md:min-w-0">
+                      <DateInput
+                        id="recurrence-ends-on-date"
+                        value={draft.endsOnDate}
+                        onChange={(v) =>
+                          set({ ends: "onDate", endsOnDate: v })
+                        }
+                        aria-invalid={!!errors.endsOnDate}
+                      />
+                    </div>
+                  </div>
+                </RadioGroup>
+                <FieldError message={errors.ends} />
+                <FieldError message={errors.count} />
+                <FieldError message={errors.endsOnDate} />
+                <FieldError message={errors.limit} />
+              </div>
+
+              {/* Live preview */}
+              {slots.length > 0 && (
+                <div className="space-y-1.5 md:col-span-2">
+                  <Label
+                    id="recurrence-preview-label"
+                    className="slds-form-label"
+                    style={RECURRENCE_LABEL_STYLE}
+                  >
+                    Scheduled occurrences ({slots.length})
+                  </Label>
+                  <ul
+                    aria-labelledby="recurrence-preview-label"
+                    className="max-h-48 overflow-y-auto overflow-x-hidden rounded-md border divide-y divide-[var(--slds-g-color-border-base-1)]"
+                    style={{
+                      borderColor:
+                        "var(--slds-g-color-border-base-1)",
+                    }}
+                  >
+                    {slots.map((slot) => (
+                      <li
+                        key={slot.startDate}
+                        className="px-3 py-1.5 slds-text-4 break-words"
+                        style={{
+                          color: "var(--slds-g-color-text-default)",
+                        }}
+                      >
+                        {formatOccurrenceLine(slot)}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <p
+                className="md:col-span-2 slds-text-3"
+                style={RECURRENCE_LABEL_STYLE}
+              >
+                {seriesMode
+                  ? "Only future Scheduled occurrences are updated. Past and finalized occurrences stay as they are."
+                  : "Start Date, Start Time, End Date and End Time above are the first occurrence. Each occurrence is saved as its own connection."}
+              </p>
+            </>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Read-only series information on one occurrence (as on a Pass). */
+function ConnectionOccurrenceSummary({
+  occurrence,
+  series,
+  occurrences,
+}: {
+  occurrence: Connection;
+  series?: ConnectionSeries;
+  occurrences: Connection[];
+}) {
+  const position =
+    occurrences.findIndex((o) => o.id === occurrence.id) + 1;
+  return (
+    <Card variant="section">
+      <CardHeader size="sm" separated>
+        <CardTitle size="sm">Recurrence</CardTitle>
+      </CardHeader>
+      <CardContent size="sm">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+          <div className="space-y-1.5">
+            <Label
+              className="slds-form-label"
+              style={RECURRENCE_LABEL_STYLE}
+            >
+              Repeats
+            </Label>
+            <p className="slds-text-4">
+              {series
+                ? describeConnectionRecurrence(
+                    series.recurrence,
+                    series.startDate,
+                  )
+                : "—"}
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <Label
+              className="slds-form-label"
+              style={RECURRENCE_LABEL_STYLE}
+            >
+              Occurrence
+            </Label>
+            <p className="slds-text-4">
+              {position > 0
+                ? `${position} of ${occurrences.length} (${occurrences[0].startDate} – ${occurrences[occurrences.length - 1].startDate})`
+                : "—"}
+            </p>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
   );
 }

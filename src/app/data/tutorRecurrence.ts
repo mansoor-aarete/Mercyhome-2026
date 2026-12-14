@@ -156,13 +156,7 @@ export function generateSessionDates(
   if (openEnded)
     return { ok: true, dates: [], openEnded: true };
 
-  const anchor = weekStartOf(start!);
-  const dates: string[] = [];
-  for (let n = start!; n <= end!; n++) {
-    if (!dayIdx.includes(weekday(n))) continue;
-    const weeks = (weekStartOf(n) - anchor) / 7;
-    if (weeks % every === 0) dates.push(formatDayNumber(n));
-  }
+  const dates = weeklyDayNumbers(start!, end!, dayIdx, every).map(formatDayNumber);
   if (!dates.length)
     return {
       ok: false,
@@ -171,6 +165,29 @@ export function generateSessionDates(
       },
     };
   return { ok: true, dates, openEnded: false };
+}
+
+/**
+ * The weekly pattern itself: every day in [start, end] (UTC day numbers,
+ * both included) that falls on one of `dayIdx` (0 = Sunday) in a week that
+ * is a multiple of `every` weeks from the start's week. Shared by Tutor
+ * sessions and recurring Connections (US 20507), so there is one weekly
+ * engine.
+ */
+export function weeklyDayNumbers(
+  start: number,
+  end: number,
+  dayIdx: readonly number[],
+  every: number,
+): number[] {
+  const anchor = weekStartOf(start);
+  const out: number[] = [];
+  for (let n = start; n <= end; n++) {
+    if (!dayIdx.includes(weekday(n))) continue;
+    const weeks = (weekStartOf(n) - anchor) / 7;
+    if (weeks % every === 0) out.push(n);
+  }
+  return out;
 }
 
 /** Session dates of a schedule that fall inside [from, to] (inclusive). */
