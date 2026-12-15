@@ -63,6 +63,7 @@ import {
 import { ExternalSummaryEditor } from "./ExternalSummaryEditor";
 import {
   InternalTransitionDetailsForm,
+  ReadValue,
   type DetailsErrors,
 } from "./InternalTransitionDetailsForm";
 import { InternalTransitionSummaryTab } from "./InternalTransitionSummaryTab";
@@ -963,6 +964,14 @@ function ExternalSummaryView({
                 readOnly={record.status === "Finalized"}
                 onChange={checklist.set}
                 onOpenPlan={() => setTab("plan")}
+                // US 20519 (AC 9): the saved Expected Transition Date
+                // (pre-filled from the latest Transition Request).
+                header={
+                  <ReadValue
+                    label="Anticipated Move Out"
+                    value={savedWf.expectedDate}
+                  />
+                }
                 footer={
                   record.status !== "Finalized" && (
                     <div className="flex items-center justify-end gap-2 max-md:flex-col-reverse max-md:items-stretch">

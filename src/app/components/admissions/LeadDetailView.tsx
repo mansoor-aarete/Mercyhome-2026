@@ -671,6 +671,8 @@ export function LeadDetailView({
   initialViewDocumentId,
   useGeneralAccordion = false,
   initialTab,
+  initialHealthSection,
+  initialConnectionsTab,
   contentOnly = false,
   constituentPassId,
 }: {
@@ -702,6 +704,12 @@ export function LeadDetailView({
   initialViewDocumentId?: string;
   /** Optional, additive: tab to open first (default "overview"). */
   initialTab?: string;
+  /** US 20519 (optional): Health Overview sub-section to open with
+   *  initialTab "healthOverview" (e.g. "substance"). */
+  initialHealthSection?: string;
+  /** US 20519 (optional): Connections tab to open on ("series" = Recurring
+   *  Series, US 20507). */
+  initialConnectionsTab?: "all" | "series";
   /** Optional, additive: render only the active tab's content (no profile
    *  header or left navigation). Used to embed one section elsewhere. */
   contentOnly?: boolean;
@@ -1262,7 +1270,11 @@ Contact Information:
     setActiveClinicalSubSection,
   ] = useState<string>("biological");
   const [activeHealthSection, setActiveHealthSection] =
-    useState<string | null>(null);
+    useState<string | null>(initialHealthSection ?? null);
+  // US 20519: re-apply a requested Health Overview section (deep link).
+  useEffect(() => {
+    if (initialHealthSection) setActiveHealthSection(initialHealthSection);
+  }, [initialHealthSection, lead.id, initialTab]);
   const [activeMedicationSection, setActiveMedicationSection] =
     useState<string | null>(null);
   const [activePhysicalSection, setActivePhysicalSection] =
@@ -13018,6 +13030,7 @@ Contact Information:
                           : undefined
                       }
                       youthId={linkedYouth?.id}
+                      initialTab={initialConnectionsTab}
                     />
                   )}
                   {activeOverviewSection === "contact-log" && (

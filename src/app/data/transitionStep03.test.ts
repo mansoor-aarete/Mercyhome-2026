@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 // US 20274 (Transitioning Step 03) — Phase 1: workflow fields, deadlines,
 // Ready for Review rules, contributor / reviewer tasks, overdue.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { act, createElement, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { MemoryRouter, useLocation } from "react-router";
 import {
   READY_FOR_REVIEW_DATE_MESSAGE,
   READY_FOR_REVIEW_REVIEWER_MESSAGE,
@@ -38,8 +41,13 @@ import {
   checklistGroups,
 } from "./transitionChecklistCodes";
 import {
+  TransitionChecklistTab,
+  checklistLinkRoute,
+} from "../components/admissions/TransitionChecklistTab";
+import {
   CHECKLIST_STATUS_OPTIONS,
   updateTransitionChecklist,
+  type ChecklistEntry,
 } from "./transitionSummaryStore";
 import {
   advanceSummaryWorkflow,
@@ -280,7 +288,8 @@ describe("Checklist (Phase 2: AC-10 / AC-11 / AC-12 / FR-10)", () => {
       ["Non-Blueprint Tasks", 3],
     ]);
     const external = checklistGroups("External");
-    expect(external.map((g) => g.tasks.length)).toEqual([10, 3, 3]);
+    // US 20519: the External list (see the US 20519 tests below).
+    expect(external.map((g) => g.tasks.length)).toEqual([27, 5, 14]);
     expect(external[1].tasks.some((t) => t.code === "BPTPRGNW")).toBe(false);
     // Sorted by `sort`.
     expect(internal[1].tasks.map((t) => t.code)).toEqual([
@@ -390,5 +399,303 @@ describe("Plan calendar (Phase 3)", () => {
     } finally {
       w.open = orig;
     }
+  });
+});
+
+describe("US 20519: External Checklist", () => {
+  const codes = (type: "Internal" | "External") =>
+    checklistGroups(type).map((g) => [g.title, g.tasks.map((t) => t.code)]);
+
+  it("External: HomeBase / Non HomeBase titles and exactly the ticket's tasks (BPTTUTSES hidden)", () => {
+    expect(codes("External")).toEqual([
+      ["HomeBase Tasks – Manual", [
+        "BPTCONT", "BPTRESDET", "BPTRELED", "BPTTRNMTG", "BPTGBMIL", "BPTORGSYS",
+        "BPTSCHLYR", "BPTGRADES", "BPTTUTCON", "BPTEMPLY", "BPTFINLIT", "BPTJPP",
+        "BPTPSOEN", "BPTMEDDH", "BPTINCD", "BPTLEGAL", "BPTPTP", "BPTGOALS",
+        "BPTSUPPL", "BPTTRANITP", "BPTSUBTST", "BPTSUBPOA", "BPTDCFSIN",
+        "BPTSCHRLT", "SHOWRECCONN", "NBPTTEST", "NBPTSIXWK",
+      ]],
+      ["HomeBase Tasks – Automation", ["BPTROLE", "BPTPRGMO", "BPTSTFED", "BPTMEDS", "BPTPASSCH"]],
+      ["Non HomeBase Tasks", [
+        "NBPTFINACT", "NBPTHOMEN", "NBPTRECS", "NBPTNOTAC", "NBPTSCHLP",
+        "NBPTNOTP", "NBPTNOTAD", "NBPTSCHOLA", "NBPTSCHLTR", "NBPTMHREF",
+        "NBPTVOCPL", "NBPTTRMED", "NBPTNOTSC", "NBPTSCHWTH",
+      ]],
+    ]);
+    expect(TRANSITION_CHECKLIST_CODES.find((c) => c.code === "BPTTUTSES")?.active).toBe(false);
+    const external = checklistGroups("External").flatMap((g) => g.tasks);
+    for (const c of ["BPTSTFNR", "BPTINDTH", "BPTFAMTH", "BPTSHADO", "BPTGOALPP", "BPTSCHTAS", "BPTPRGNW", "BPTTUTSES"])
+      expect(external.some((t) => t.code === c)).toBe(false);
+    expect(external.find((t) => t.code === "SHOWRECCONN")?.name).toBe("Show recurring Connections");
+    // Codes stay unique keys.
+    const all = TRANSITION_CHECKLIST_CODES.map((c) => c.code);
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it("Internal: the same tasks, titles and links as before", () => {
+    const internal = checklistGroups("Internal").map((g) => [
+      g.title,
+      g.tasks.map((t) => [t.code, t.name, t.link ?? null]),
+    ]);
+    expect(internal).toEqual([
+      ["Blueprint Tasks – Manual", [
+        ["BPTCONT", "Update Contact Information (Address, Phone, Email, Website)", "contact"],
+        ["BPTSTFNR", "Create Relationships for New Program Staff", "relationships"],
+        ["BPTTRNMTG", "Schedule All Necessary Transition Related Meetings", "plan"],
+        ["BPTGBMIL", "Schedule Goodbye Milieu Meeting", "plan"],
+        ["BPTINDTH", "Schedule Transition Therapy Session - Individual", "plan"],
+        ["BPTFAMTH", "Schedule Transition Therapy Session - Family", "plan"],
+        ["BPTSHADO", "Schedule Transition Shadow Day", "plan"],
+        ["BPTMEDDH", "Dispose Of/Hand Off Excess Medication Associated With Prescriptions", "medications"],
+        ["BPTGOALPP", "Update Point Person on Open Goal Records", "goals"],
+        ["BPTSCHTAS", "Schedule Transition Academy Session", "plan"],
+      ]],
+      ["Blueprint Tasks – Automation", [
+        ["BPTPRGMO", "Set Move Out Date for Old Program Enrollment Record", "programEnrollment"],
+        ["BPTPRGNW", "Create New Program Enrollment Record", "programEnrollment"],
+        ["BPTSTFED", "Set End Date for Outgoing Program Staff", "relationships"],
+        ["BPTPASSCH", "Cancel Any Open Pass Schedules", "pass"],
+      ]],
+      ["Non-Blueprint Tasks", [
+        ["NBPTNOTP", "Notify Parents", null],
+        ["NBPTNOTAD", "Notify Admissions", null],
+        ["NBPTTRMED", "Order Medications Needed for Transition Period", null],
+      ]],
+    ]);
+    // Internal routes unchanged.
+    expect(
+      (["contact", "relationships", "medications", "goals", "programEnrollment", "pass", "plan"] as const).map(
+        (l) => checklistLinkRoute(l, "20"),
+      ),
+    ).toEqual([
+      "/constituents/20",
+      "/constituents/20?section=relationships",
+      "/constituents/20?tab=healthOverview",
+      "/constituents/20?tab=treatmentPlanning",
+      "/constituents/20?tab=programEnrollment",
+      "/constituents/20?section=pass",
+      null,
+    ]);
+  });
+
+  it("every External manual HomeBase link opens an existing screen, the Plan tab, or is plain text", () => {
+    // ?tab= / ?section= values ConstituentLeadDetailPage honours.
+    const TABS = [
+      "programEnrollment", "treatmentPlanning", "healthOverview", "academics",
+      "tutorMatches", "employment", "financialLiteracy", "postSecondaryOptions",
+      "incidents", "itp", "testing",
+    ];
+    const SECTIONS = ["relationships", "pass", "connections", "cpi"];
+    const manual = checklistGroups("External")[0].tasks;
+    const targets = Object.fromEntries(
+      manual.map((t) => [t.code, t.link ? checklistLinkRoute(t.link, "20") : "plain text"]),
+    );
+    for (const [code, route] of Object.entries(targets)) {
+      if (route === null || route === "plain text" || route === "/constituents/20") continue;
+      const q = new URLSearchParams(route.split("?")[1]);
+      if (q.has("tab")) expect(TABS, code).toContain(q.get("tab"));
+      if (q.has("section")) expect(SECTIONS, code).toContain(q.get("section"));
+    }
+    expect(targets).toMatchObject({
+      BPTRESDET: "/constituents/20?section=cpi",
+      BPTRELED: "/constituents/20?section=relationships",
+      BPTORGSYS: "plain text",
+      BPTSCHLYR: "/constituents/20?tab=academics",
+      BPTGRADES: "/constituents/20?tab=academics",
+      BPTTUTCON: "/constituents/20?tab=tutorMatches",
+      BPTEMPLY: "/constituents/20?tab=employment",
+      BPTFINLIT: "/constituents/20?tab=financialLiteracy",
+      BPTJPP: "plain text",
+      BPTPSOEN: "/constituents/20?tab=postSecondaryOptions",
+      BPTINCD: "/constituents/20?tab=incidents",
+      BPTLEGAL: "/constituents/20?tab=incidents",
+      BPTPTP: "/constituents/20?tab=treatmentPlanning",
+      BPTGOALS: "/constituents/20?tab=treatmentPlanning",
+      BPTSUPPL: "/constituents/20?tab=treatmentPlanning",
+      BPTTRANITP: "/constituents/20?tab=itp",
+      BPTSUBTST: "/constituents/20?tab=healthOverview&health=substance",
+      BPTSUBPOA: "/constituents/20?tab=healthOverview&health=substance",
+      BPTDCFSIN: "/constituents/20?tab=incidents",
+      BPTSCHRLT: "/constituents/20?tab=academics",
+      SHOWRECCONN: "/constituents/20?section=connections&view=series",
+      NBPTTEST: "/constituents/20?tab=testing",
+      NBPTSIXWK: null, // this summary's Plan tab
+      BPTTRNMTG: null,
+      BPTGBMIL: null,
+    });
+    // Automation rows: Roles → Constituent Details; Prescriptions → Health.
+    expect(checklistLinkRoute("roles", "20")).toBe("/constituents/20");
+    expect(checklistLinkRoute("medications", "20")).toBe("/constituents/20?tab=healthOverview");
+  });
+
+  it("External statuses survive a reload; legacy codes not in the list are ignored safely", async () => {
+    reset();
+    const created = createTransitionSummary({
+      id: "TS-20519-1",
+      youthId: YOUTH,
+      type: "External",
+      content: {
+        youthName: "", dateOfBirth: "", admissionDate: "", transitionDate: "",
+        lengthOfStay: "", generatedDate: "", finalizedBy: "", finalizedDate: "",
+        programHistory: [], keyStaffHistory: [], narratives: [],
+      } as never,
+    });
+    expect(created.ok).toBe(true);
+    expect(
+      updateTransitionChecklist({
+        id: "TS-20519-1",
+        youthId: YOUTH,
+        checklist: {
+          BPTINCD: { status: "Complete" },
+          SHOWRECCONN: { status: "Ongoing at Transition" },
+          NBPTSCHWTH: { status: "Not Applicable" },
+          BPTOLDCODE: { status: "Complete" }, // a legacy / retired code
+        },
+      }).ok,
+    ).toBe(true);
+    // Reload: a fresh store module reads the saved data.
+    vi.resetModules();
+    const fresh = await import("./transitionSummaryStore");
+    const saved = fresh.getTransitionSummarySnapshot().records["TS-20519-1"];
+    expect(saved.checklist).toMatchObject({
+      BPTINCD: { status: "Complete" },
+      SHOWRECCONN: { status: "Ongoing at Transition" },
+      NBPTSCHWTH: { status: "Not Applicable" },
+    });
+    // The legacy code is kept in storage but never shown as a task.
+    const shown = checklistGroups("External").flatMap((g) => g.tasks.map((t) => t.code));
+    expect(shown.includes("BPTOLDCODE")).toBe(false);
+  });
+
+  describe("tab", () => {
+    const setup = (width: number) => {
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+      window.matchMedia ??= ((query: string) => ({
+        matches: false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+      })) as unknown as typeof window.matchMedia;
+      Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      return { host, root: createRoot(host) };
+    };
+    let where = "";
+    function Where() {
+      const l = useLocation();
+      where = l.pathname + l.search;
+      return null;
+    }
+    const tab = (
+      type: "Internal" | "External",
+      value: Record<string, ChecklistEntry> = {},
+      opts: { readOnly?: boolean; onOpenPlan?: () => void; header?: ReactNode } = {},
+    ) =>
+      createElement(
+        MemoryRouter,
+        { initialEntries: ["/start"] },
+        createElement(TransitionChecklistTab, {
+          type,
+          youthId: "20",
+          value,
+          readOnly: opts.readOnly ?? false,
+          onChange: () => {},
+          onOpenPlan: opts.onOpenPlan ?? (() => {}),
+          header: opts.header,
+        }),
+        createElement(Where),
+      );
+    const button = (host: HTMLElement, text: string) =>
+      [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
+
+    it("External: section titles, links, plain text, automation result, legacy code ignored", () => {
+      const { host, root } = setup(1280);
+      try {
+        let plan = 0;
+        act(() =>
+          root.render(
+            tab(
+              "External",
+              {
+                BPTROLE: { status: "Complete", completedBySystem: true, at: "2026-11-20T15:00:00.000Z" },
+                BPTMEDS: { status: "Incomplete", reason: "Simulated failure." },
+                BPTOLDCODE: { status: "Complete" },
+              },
+              { onOpenPlan: () => plan++, header: createElement("p", null, "Anticipated Move Out") },
+            ),
+          ),
+        );
+        const titles = [...host.querySelectorAll("h4")].map((h) => h.textContent);
+        expect(titles).toEqual([
+          "HomeBase Tasks – Manual",
+          "HomeBase Tasks – Automation",
+          "Non HomeBase Tasks",
+        ]);
+        expect(host.textContent?.indexOf("Anticipated Move Out")).toBe(0);
+        // Plain text where no screen exists.
+        expect(button(host, "Set End Date for Organizational Systems")).toBeUndefined();
+        expect(host.textContent).toContain("Set End Date for Organizational Systems");
+        expect(button(host, "Review JP2 Paths & Update As Needed")).toBeUndefined();
+        // Links.
+        act(() => button(host, "Close Any Open Incident Records")!.click());
+        expect(where).toBe("/constituents/20?tab=incidents");
+        act(() => button(host, "Show recurring Connections")!.click());
+        expect(where).toBe("/constituents/20?section=connections&view=series");
+        act(() => button(host, "Schedule Six Week Post Transition Check In Meetings")!.click());
+        expect(plan).toBe(1);
+        // Automation results.
+        expect(host.textContent).toContain("Completed by system · ");
+        expect(host.textContent).toContain("Simulated failure.");
+        // Non HomeBase rows can be set (a Status select each); no legacy row.
+        expect(host.querySelector('[aria-label="Status: School Withdrawal or Transfer"]')).not.toBeNull();
+        expect(host.querySelectorAll("tbody tr").length).toBe(27 + 5 + 14);
+      } finally {
+        act(() => root.unmount());
+        host.remove();
+      }
+    });
+
+    it("Internal: today's titles; no header unless passed", () => {
+      const { host, root } = setup(1280);
+      try {
+        act(() => root.render(tab("Internal")));
+        expect([...host.querySelectorAll("h4")].map((h) => h.textContent)).toEqual([
+          "Blueprint Tasks – Manual",
+          "Blueprint Tasks – Automation",
+          "Non-Blueprint Tasks",
+        ]);
+        expect(host.textContent).not.toContain("Anticipated Move Out");
+        expect(host.querySelectorAll("tbody tr").length).toBe(10 + 4 + 3);
+      } finally {
+        act(() => root.unmount());
+        host.remove();
+      }
+    });
+
+    it("phone: cards with the task link as title and a full-width Status select", () => {
+      const { host, root } = setup(390);
+      try {
+        act(() => root.render(tab("External")));
+        expect(host.querySelector("table")).toBeNull();
+        const lists = [...host.querySelectorAll("ul[aria-label]")].map((u) => u.getAttribute("aria-label"));
+        expect(lists).toEqual([
+          "HomeBase Tasks – Manual",
+          "HomeBase Tasks – Automation",
+          "Non HomeBase Tasks",
+        ]);
+        const trigger = host.querySelector('[aria-label="Status: Close Any Open Incident Records"]')!;
+        expect(trigger.className).toContain("w-full");
+        expect(trigger.className).toContain("h-11");
+        act(() => button(host, "Close Any Open Incident Records")!.click());
+        expect(where).toBe("/constituents/20?tab=incidents");
+      } finally {
+        act(() => root.unmount());
+        host.remove();
+        Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
+      }
+    });
   });
 });

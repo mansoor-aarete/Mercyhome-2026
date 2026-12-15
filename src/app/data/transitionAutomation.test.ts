@@ -20,10 +20,13 @@ import { getPasses, savePass } from "./mockPassData";
 import { eligibleStaffOptions } from "./programStaffAssignmentForm";
 import { getAutomationRuns } from "./transitionAutomationStore";
 import {
+  CHECKLIST_ACTIONS,
   applyTransitionAutomationEffects,
+  checklistResults,
   dueSummaries,
   runTransitionAutomation,
 } from "../lib/transitionAutomation";
+import { checklistGroups } from "./transitionChecklistCodes";
 import { getTransitionAutomationEmailsSent } from "../lib/transitionAutomationEmail";
 
 const NOW = new Date(2026, 10, 20, 12, 0); // 11/20/2026 12:00 PM
@@ -104,6 +107,9 @@ describe("Transition Automation", () => {
     expect(cl.BPTPRGMO).toMatchObject({ status: "Complete", completedBySystem: true });
     expect(cl.BPTSTFED).toMatchObject({ status: "Complete", completedBySystem: true });
     expect(cl.BPTPASSCH).toMatchObject({ status: "Complete", completedBySystem: true });
+    // US 20519: A1 + A2 + A3 → BPTROLE; A8 → BPTMEDS.
+    expect(cl.BPTROLE).toMatchObject({ status: "Complete", completedBySystem: true });
+    expect(cl.BPTMEDS).toMatchObject({ status: "Complete", completedBySystem: true });
 
     const emails = getTransitionAutomationEmailsSent();
     expect(emails.length).toBe(emailsBefore + 1);
@@ -132,6 +138,9 @@ describe("Transition Automation", () => {
     expect(mine.find((e) => e.programId === 1)?.active).toBe(false);
     expect(mine.find((e) => e.programId === 3)?.active).toBe(true);
     expect(rec(id).checklist?.BPTPRGNW).toMatchObject({ status: "Complete", completedBySystem: true });
+    // US 20519: External-only rows are never written for Internal.
+    expect(rec(id).checklist?.BPTROLE).toBeUndefined();
+    expect(rec(id).checklist?.BPTMEDS).toBeUndefined();
   });
 
   it("AC-17 / AC-18: a failed action is recorded with its reason; the others still run; the email lists it", () => {
@@ -164,5 +173,47 @@ describe("Transition Automation", () => {
     expect(getYouthProgramEnrollments().find((e) => e.constituentId === 12 && e.programId === 3)?.active).toBe(false);
     expect(getYouthProgramEnrollments().find((e) => e.constituentId === 2 && e.programId === 3)?.active).toBe(true);
     expect(getYouthRelationships().find((r) => r.constituentId === "rel-405")?.active).toBe(false);
+  });
+});
+
+describe("US 20519: automation → External Checklist rows", () => {
+  const AT = "2026-11-20T15:00:00.000Z";
+  const ok = (id: string, status: "succeeded" | "skipped" = "succeeded") =>
+    ({ id, status, detail: "" }) as never;
+  const bad = (id: string, reason: string) =>
+    ({ id, status: "failed", detail: "", reason }) as never;
+
+  it("BPTROLE is Complete only when A1, A2 and A3 all succeeded (a skipped A2 is fine)", () => {
+    expect(checklistResults([ok("A1"), ok("A2", "skipped"), ok("A3")], AT).BPTROLE).toEqual({
+      status: "Complete",
+      completedBySystem: true,
+      at: AT,
+    });
+    expect(
+      checklistResults([ok("A1"), bad("A2", "The Transitioning role could not be removed."), ok("A3")], AT).BPTROLE,
+    ).toEqual({ status: "Incomplete", at: AT, reason: "The Transitioning role could not be removed." });
+    expect(
+      checklistResults([bad("A1", "The Youth role could not be saved."), ok("A2"), bad("A3", "The Community Care Member role could not be saved.")], AT)
+        .BPTROLE,
+    ).toMatchObject({
+      status: "Incomplete",
+      reason: "The Youth role could not be saved. The Community Care Member role could not be saved.",
+    });
+  });
+
+  it("BPTMEDS follows A8; the existing one-to-one rows are unchanged", () => {
+    expect(checklistResults([ok("A8")], AT).BPTMEDS).toMatchObject({ status: "Complete", completedBySystem: true });
+    expect(checklistResults([bad("A8", "x")], AT).BPTMEDS).toMatchObject({ status: "Incomplete", reason: "x" });
+    expect(checklistResults([bad("A4", "Simulated failure."), ok("A9")], AT)).toEqual({
+      BPTPRGMO: { status: "Incomplete", at: AT, reason: "Simulated failure." },
+      BPTPASSCH: { status: "Complete", completedBySystem: true, at: AT },
+    });
+  });
+
+  it("every mapped row is an automation row of its summary type", () => {
+    const automation = (t: "Internal" | "External") => checklistGroups(t)[1].tasks.map((x) => x.code);
+    expect(Object.keys(CHECKLIST_ACTIONS).sort()).toEqual(
+      [...new Set([...automation("Internal"), ...automation("External")])].sort(),
+    );
   });
 });

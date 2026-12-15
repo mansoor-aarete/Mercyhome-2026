@@ -11,7 +11,7 @@
  * open (every 60 s) — replace with a scheduled backend job; the email and
  * notification go through not-configured stubs.
  *
- *   A1  External  end the Youth role
+ *   A1  External  end the Youth role (A1–A3 → BPTROLE, US 20519)
  *   A2  External  remove the Transitioning role
  *   A3  External  activate the Community Care Member role
  *   A4  both      outgoing program enrollment → inactive + move-out (BPTPRGMO)
@@ -19,7 +19,8 @@
  *   A6  both      end relationships with outgoing program staff (BPTSTFED);
  *                 never parent / guardian or other family relationships
  *   A7  —         not automated (BPTSTFNR stays manual)
- *   A8  External  end the youth's medication assignments (BPTMEDDH stays manual)
+ *   A8  External  end the youth's medication assignments (BPTMEDS, US 20519;
+ *                 BPTMEDDH stays manual)
  *   A9  both      cancel the youth's future passes (BPTPASSCH)
  *   A10 Internal  nothing extra (the Youth role stays)
  */
@@ -94,12 +95,16 @@ export const FAMILY_RELATIONSHIPS = [
   "Former Foster Parent",
 ];
 
-/** Checklist row each action completes. */
-const ACTION_CHECKLIST: Partial<Record<AutomationActionId, string>> = {
-  A4: "BPTPRGMO",
-  A5: "BPTPRGNW",
-  A6: "BPTSTFED",
-  A9: "BPTPASSCH",
+/** Checklist row each action completes. US 20519: a row linked to several
+ *  actions (BPTROLE ← A1 + A2 + A3) is Complete only when none of them
+ *  failed; otherwise Incomplete with the reasons. */
+export const CHECKLIST_ACTIONS: Readonly<Record<string, readonly AutomationActionId[]>> = {
+  BPTROLE: ["A1", "A2", "A3"],
+  BPTPRGMO: ["A4"],
+  BPTPRGNW: ["A5"],
+  BPTSTFED: ["A6"],
+  BPTMEDS: ["A8"],
+  BPTPASSCH: ["A9"],
 };
 
 const ACTION_LABEL: Record<AutomationActionId, string> = {
@@ -381,15 +386,7 @@ export function runTransitionAutomation(
 
   // Linked Checklist rows: success → Complete by system; failure → stays
   // Incomplete with the reason.
-  const checklist: Record<string, ChecklistEntry> = {};
-  for (const a of actions) {
-    const code = ACTION_CHECKLIST[a.id];
-    if (!code) continue;
-    checklist[code] =
-      a.status === "failed"
-        ? { status: "Incomplete", at: run.ranAt, reason: a.reason }
-        : { status: "Complete", completedBySystem: true, at: run.ranAt };
-  }
+  const checklist = checklistResults(actions, run.ranAt);
   const saved = updateTransitionChecklist(
     { id: summary.id, youthId: summary.youthId, checklist, bySystem: true },
     now,
@@ -398,6 +395,28 @@ export function runTransitionAutomation(
 
   sendRunEmail(latest, run, youth.name);
   return runForSummary(summary.id) ?? run;
+}
+
+/** Checklist rows from the run's action results (rows whose actions didn't
+ *  run for this summary type are left alone). */
+export function checklistResults(
+  actions: readonly AutomationActionResult[],
+  at: string,
+): Record<string, ChecklistEntry> {
+  const checklist: Record<string, ChecklistEntry> = {};
+  for (const [code, ids] of Object.entries(CHECKLIST_ACTIONS)) {
+    const results = actions.filter((a) => ids.includes(a.id));
+    if (!results.length) continue;
+    const failed = results.filter((a) => a.status === "failed");
+    checklist[code] = failed.length
+      ? {
+          status: "Incomplete",
+          at,
+          reason: failed.map((a) => a.reason).filter(Boolean).join(" "),
+        }
+      : { status: "Complete", completedBySystem: true, at };
+  }
+  return checklist;
 }
 
 const done = (actions: AutomationActionResult[], id: AutomationActionId) =>

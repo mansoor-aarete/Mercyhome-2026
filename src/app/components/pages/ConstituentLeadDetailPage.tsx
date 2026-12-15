@@ -311,6 +311,11 @@ export function ConstituentLeadDetailPage() {
           : // US 20274: Transition Checklist links.
             searchParams.get("section") === "relationships"
             ? "relationships"
+          : // US 20519: External Transition Checklist links.
+            searchParams.get("section") === "connections"
+            ? "connections"
+          : searchParams.get("section") === "cpi"
+            ? "cpi"
           : searchParams.get("section") === "pass" &&
               isPassTabConstituent(constituent)
             ? "pass"
@@ -339,10 +344,38 @@ export function ConstituentLeadDetailPage() {
       initialTab={
         // US 20445: ?tab=readmissions opens the Readmissions tab (last
         // Overview tab; LeadDetailView maps the old tab id).
-        ["programEnrollment", "treatmentPlanning", "healthOverview", "readmissions"].includes(
-          searchParams.get("tab") ?? "",
-        )
+        [
+          "programEnrollment",
+          "treatmentPlanning",
+          "healthOverview",
+          "readmissions",
+          // US 20519: External Transition Checklist links.
+          "academics",
+          "tutorMatches",
+          "employment",
+          "financialLiteracy",
+          "postSecondaryOptions",
+          "incidents",
+          "itp",
+          "testing",
+        ].includes(searchParams.get("tab") ?? "")
           ? (searchParams.get("tab") as string)
+          : undefined
+      }
+      // US 20519: ?tab=healthOverview&health=substance (Substance Use).
+      initialHealthSection={
+        searchParams.get("tab") === "healthOverview" &&
+        ["medication", "physical", "mental", "substance"].includes(
+          searchParams.get("health") ?? "",
+        )
+          ? (searchParams.get("health") as string)
+          : undefined
+      }
+      // US 20519: ?section=connections&view=series (Recurring Series).
+      initialConnectionsTab={
+        searchParams.get("section") === "connections" &&
+        searchParams.get("view") === "series"
+          ? "series"
           : undefined
       }
       initialTransitionSummaryId={

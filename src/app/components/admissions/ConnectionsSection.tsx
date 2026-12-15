@@ -1098,6 +1098,7 @@ export function ConnectionsSection({
   admissionProfileId,
   youthId,
   mode = "default",
+  initialTab = "all",
 }: {
   /** The Admissions Profile being viewed — used to list the same youth's
    *  other profiles in Related Admission Attempt (US 19983). */
@@ -1112,6 +1113,8 @@ export function ConnectionsSection({
    *  deduplicated by record id. View for all; edit only where a result-aware
    *  owner exists (Tutor Sessions); no create/delete without a youth. */
   mode?: ConnectionsMode | "all";
+  /** US 20519 (optional): the tab to open on ("series" = Recurring Series). */
+  initialTab?: "all" | "series";
 } = {}) {
   const isGlobal = mode === "all";
   const isPhysicalHealth = mode === "physical-health";
@@ -1402,7 +1405,7 @@ export function ConnectionsSection({
     useState<Connection | null>(null);
   // ── Recurring Connections (US 20507) ──
   const [connectionsTab, setConnectionsTab] = useState<"all" | "series">(
-    "all",
+    initialTab,
   );
   const [editingSeries, setEditingSeries] =
     useState<ConnectionSeries | null>(null);
