@@ -20,6 +20,9 @@ import {
   ChevronRight,
   XCircle,
   CalendarRange,
+  Check,
+  MoreHorizontal,
+  RefreshCw,
 } from "@/app/lib/lucide-icons";
 import {
   Dialog,
@@ -95,9 +98,19 @@ import { inAttemptView } from "../../lib/readmissions";
 import { useIsMobile } from "../ui/use-mobile";
 import {
   MobileCardList,
+  MobilePager,
   MobileRecordCard,
   MobileSortControl,
 } from "../pages/CommunityCareMobileList";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu";
+import { Separator } from "../ui/separator";
+import { TablePaginationBar } from "../ui/table-toolbar";
+import { connectionSubType } from "../../lib/connectionSubType";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import {
   AlertDialog,
@@ -121,11 +134,11 @@ import {
   TableRow,
 } from "../ui/table";
 import {
-  describeConnectionRecurrence,
   isFutureScheduled,
   nonRecurring,
-  seriesPeriod,
+  occurrenceStartKey,
   seriesStatus,
+  seriesSubtitle,
   sortOccurrences,
   type ConnectionSeries,
   type SeriesStatus,
@@ -1051,7 +1064,10 @@ function seriesSeedFor(youthId?: string): ConnectionSeries[] {
   return youthId === DEMO_SERIES_YOUTH_ID ? DEMO_SERIES_SEED : NO_SERIES;
 }
 
-type SeriesColumnKey = "type" | "frequency" | "period" | "status";
+/** Recurring Series column filters (header ColumnFilter). */
+type SeriesColumnKey = "type" | "location" | "participants" | "status";
+/** Recurring Series sort keys ("start" = the first occurrence). */
+type SeriesSortKey = "type" | "start" | "status";
 
 /** One Recurring Series row: the series and its occurrences in this list. */
 interface SeriesRow {
@@ -1059,40 +1075,67 @@ interface SeriesRow {
   series?: ConnectionSeries;
   occurrences: Connection[];
   type: string;
-  frequency: string;
-  period: string;
+  /** "Weekly • Every Tuesday • 4 Occurrences (Dec 08 – Dec 29, 2026)". */
+  subtitle: string;
+  location: string;
+  participants: string;
   status: SeriesStatus;
 }
 
-const SERIES_COLUMNS: { key: SeriesColumnKey; label: string }[] = [
-  { key: "type", label: "Connection Type" },
-  { key: "frequency", label: "Recurrence Frequency" },
-  { key: "period", label: "Recurrence Period" },
-  { key: "status", label: "Series Status" },
+/** Recurring Series columns (BA screen): the Connections columns. */
+const SERIES_COLUMNS: {
+  label: string;
+  sort?: SeriesSortKey;
+  filter?: SeriesColumnKey;
+  center?: boolean;
+}[] = [
+  { label: "Connection Type", sort: "type", filter: "type" },
+  { label: "Sub Type" },
+  { label: "Start Date & Time", sort: "start" },
+  { label: "End Date & Time" },
+  { label: "Location", filter: "location" },
+  { label: "Attended", center: true },
+  { label: "Participants", filter: "participants" },
+  { label: "Status", sort: "status", filter: "status" },
 ];
+
+/** Series per Recurring Series page. */
+const SERIES_PAGE_SIZE = 10;
 
 const SERIES_STATUS_BADGE: Record<
   SeriesStatus,
-  "success" | "neutral" | "error"
+  "info" | "neutral" | "error"
 > = {
-  Active: "success",
+  Active: "info",
   Ended: "neutral",
   Cancelled: "error",
 };
 
-/** The Connections table's column headers, for occurrence rows. */
-const OCCURRENCE_HEADERS = [
-  "ID",
-  "START DATE & TIME",
-  "END DATE & TIME",
-  "CONNECTION TYPE",
-  "ATTENDED",
-  "PARTICIPANTS",
-  "PROGRAM(S)",
-  "HOME VISIT",
-  "STATUS",
-  "ACTIONS",
-];
+/** The "Recurring Series" tag next to a series' type. */
+const RECURRING_SERIES_BADGE = (
+  <Badge variant="info" bordered>
+    <RefreshCw aria-hidden="true" />
+    Recurring Series
+  </Badge>
+);
+
+/** Names in a Participants value ("A, B" → ["A", "B"]). */
+function participantNames(value: string | undefined): string[] {
+  return (value ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** Participants as a count (the names on hover), "—" when none. */
+function participantCount(value: string | undefined) {
+  const names = participantNames(value);
+  return names.length ? (
+    <span title={names.join(", ")}>{names.length}</span>
+  ) : (
+    "—"
+  );
+}
 
 export function ConnectionsSection({
   admissionProfileId,
@@ -1416,12 +1459,13 @@ export function ConnectionsSection({
     string | null
   >(null);
   const [seriesSort, setSeriesSort] = useState<{
-    key: SeriesColumnKey;
+    key: SeriesSortKey;
     direction: "asc" | "desc";
   } | null>(null);
   const [seriesFilters, setSeriesFilters] = useState<
     Partial<Record<SeriesColumnKey, string[]>>
   >({});
+  const [seriesPage, setSeriesPage] = useState(1);
   const youthSeries = useConnectionSeries(
     youthId ?? "",
     seriesSeedFor(youthId),
@@ -1468,13 +1512,9 @@ export function ConnectionsSection({
         series,
         occurrences,
         type: series?.type ?? occurrences[0].type,
-        frequency: series
-          ? describeConnectionRecurrence(
-              series.recurrence,
-              series.startDate,
-            )
-          : "—",
-        period: seriesPeriod(occurrences),
+        subtitle: seriesSubtitle(series, occurrences),
+        location: series?.location || occurrences[0].location || "—",
+        participants: series?.participants ?? occurrences[0].participants,
         status: seriesStatus(series ?? { status: "Active" }, occurrences),
       };
     });
@@ -2182,40 +2222,160 @@ export function ConnectionsSection({
     );
   };
 
+  // One occurrence row under an expanded series (BA screen): the
+  // Connections columns; View / Edit / Cancel (no delete).
+  const renderOccurrenceRow = (conn: Connection, seriesId: string) => {
+    const badgeStyle = getStatusBadgeStyle(conn.status);
+    return (
+      <TableRow key={conn.id} id={`series-${seriesId}-${conn.id}`}>
+        <TableCell wrap className="pl-10">
+          {conn.type}
+        </TableCell>
+        <TableCell style={{ color: "var(--slds-g-color-text-weak)" }}>
+          {conn.therapySessionVariant || connectionSubType(conn.type)}
+        </TableCell>
+        <TableCell>
+          {conn.startDate
+            ? `${conn.startDate}${conn.startTime ? " " + conn.startTime : ""}`
+            : "—"}
+        </TableCell>
+        <TableCell>
+          {conn.endDate
+            ? `${conn.endDate}${conn.endTime ? " " + conn.endTime : ""}`
+            : "—"}
+        </TableCell>
+        <TableCell>{conn.location || "—"}</TableCell>
+        <TableCell className="text-center">
+          {conn.attended ? (
+            <Check
+              className="inline size-4 text-primary"
+              aria-label="Attended"
+            />
+          ) : (
+            <span aria-label="Not attended">—</span>
+          )}
+        </TableCell>
+        <TableCell>{participantCount(conn.participants)}</TableCell>
+        <TableCell>
+          <span
+            className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap"
+            style={{
+              backgroundColor: badgeStyle.backgroundColor,
+              color: badgeStyle.color,
+              border: badgeStyle.border,
+            }}
+          >
+            {badgeStyle.label}
+          </span>
+        </TableCell>
+        <TableCell>
+          <div className="flex items-center justify-end gap-1">
+            <Separator
+              orientation="vertical"
+              className="mr-1 data-[orientation=vertical]:h-5"
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              title="View"
+              aria-label={`View connection ${conn.id}`}
+              onClick={() => handleViewConnection(conn)}
+            >
+              <Eye aria-hidden="true" />
+            </Button>
+            {/* External Transition Summary Plan rows (US 20532): View only. */}
+            {!externalPlanSummaryOf(conn) && (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  title="Edit"
+                  aria-label={`Edit connection ${conn.id}`}
+                  onClick={() => handleEditConnection(conn)}
+                >
+                  <Pencil aria-hidden="true" />
+                </Button>
+                {/* Cancel, via the existing Cancelled status. */}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  title="Cancel"
+                  aria-label={`Cancel connection ${conn.id}`}
+                  disabled={!canCancelOccurrence(conn)}
+                  onClick={() => handleCancelOccurrence(conn)}
+                >
+                  <XCircle aria-hidden="true" />
+                </Button>
+              </>
+            )}
+          </div>
+        </TableCell>
+      </TableRow>
+    );
+  };
+
   // ── Recurring Series tab (US 20507) ──
+  const seriesFilterValues = (r: SeriesRow, key: SeriesColumnKey) =>
+    key === "participants" ? participantNames(r.participants) : [r[key]];
   const seriesFilterOptions = Object.fromEntries(
-    SERIES_COLUMNS.map((c) => [
-      c.key,
-      [...new Set(seriesRows.map((r) => r[c.key]))].sort(),
+    (["type", "location", "participants", "status"] as const).map((key) => [
+      key,
+      [...new Set(seriesRows.flatMap((r) => seriesFilterValues(r, key)))].sort(),
     ]),
   ) as Record<SeriesColumnKey, string[]>;
-  const seriesSortValue = (r: SeriesRow, key: SeriesColumnKey) =>
-    key === "period"
-      ? (dayNumber(r.occurrences[0]?.startDate ?? "") ?? 0)
+  const seriesSortValue = (r: SeriesRow, key: SeriesSortKey) =>
+    key === "start"
+      ? occurrenceStartKey(r.occurrences[0] ?? { startDate: "", startTime: "" })
       : r[key].toLowerCase();
   const seriesSearch = searchText.trim().toLowerCase();
   const visibleSeriesRows = seriesRows
     .filter(
       (r) =>
-        SERIES_COLUMNS.every((c) => {
-          const selected = seriesFilters[c.key] ?? [];
-          return !selected.length || selected.includes(r[c.key]);
+        (Object.keys(seriesFilters) as SeriesColumnKey[]).every((key) => {
+          const selected = seriesFilters[key] ?? [];
+          return (
+            !selected.length ||
+            seriesFilterValues(r, key).some((v) => selected.includes(v))
+          );
         }) &&
+        // The toolbar's search and applied Filters (Type, Participants).
         (!seriesSearch ||
-          r.type.toLowerCase().includes(seriesSearch) ||
+          [r.type, r.location, r.participants ?? ""].some((v) =>
+            v.toLowerCase().includes(seriesSearch),
+          ) ||
           r.occurrences.some((o) =>
             o.id.toLowerCase().includes(seriesSearch),
-          )),
+          )) &&
+        (!connFiltersApplied ||
+          ((!connFilterType || r.type === connFilterType) &&
+            (!connFilterParticipants ||
+              (r.participants ?? "")
+                .toLowerCase()
+                .includes(connFilterParticipants.toLowerCase())))),
     )
     .sort((a, b) => {
       // Default: newest series first (as Connections sort by Start Date).
-      const key = seriesSort?.key ?? "period";
+      const key = seriesSort?.key ?? "start";
       const dir = seriesSort?.direction === "asc" ? 1 : -1;
       const x = seriesSortValue(a, key);
       const y = seriesSortValue(b, key);
       return x < y ? -dir : x > y ? dir : 0;
     });
-  const handleSeriesSort = (key: SeriesColumnKey) =>
+  // Footer pagination, by series.
+  const seriesTotalPages = Math.max(
+    1,
+    Math.ceil(visibleSeriesRows.length / SERIES_PAGE_SIZE),
+  );
+  const seriesPageSafe = Math.min(seriesPage, seriesTotalPages);
+  const seriesStart = (seriesPageSafe - 1) * SERIES_PAGE_SIZE;
+  const pagedSeriesRows = visibleSeriesRows.slice(
+    seriesStart,
+    seriesStart + SERIES_PAGE_SIZE,
+  );
+  const handleSeriesSort = (key: SeriesSortKey) =>
     setSeriesSort((cur) =>
       cur?.key !== key
         ? { key, direction: "asc" }
@@ -2952,7 +3112,8 @@ export function ConnectionsSection({
         </div>
           </TabsContent>
           <TabsContent value="series">
-        {/* Recurring Series: one row per series; expand for occurrences. */}
+        {/* Recurring Series (BA screen): the Connections columns, one parent
+            row per series; expanding it lists its occurrences below. */}
         <div className="overflow-x-auto">
           {visibleSeriesRows.length === 0 ? (
             <div className="py-8 px-4">
@@ -2966,21 +3127,36 @@ export function ConnectionsSection({
               />
             </div>
           ) : isMobile ? (
+            <>
             <MobileCardList label="Recurring Series">
-              {visibleSeriesRows.map((row) => {
+              {pagedSeriesRows.map((row) => {
                 const open = expandedSeries.has(row.seriesId);
                 return (
                   <MobileRecordCard
                     key={row.seriesId}
-                    title={row.type}
-                    badges={
-                      <Badge variant={SERIES_STATUS_BADGE[row.status]}>
-                        {row.status}
-                      </Badge>
+                    title={
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span>{row.type}</span>
+                          {RECURRING_SERIES_BADGE}
+                        </div>
+                        <p
+                          className="slds-text-3 font-normal"
+                          style={{ color: "var(--slds-g-color-text-weak)" }}
+                        >
+                          {row.subtitle}
+                        </p>
+                      </div>
                     }
                     fields={[
-                      ["Recurrence Frequency", row.frequency],
-                      ["Recurrence Period", row.period || "—"],
+                      ["Location", row.location],
+                      ["Participants", participantCount(row.participants)],
+                      [
+                        "Status",
+                        <Badge variant={SERIES_STATUS_BADGE[row.status]}>
+                          {row.status}
+                        </Badge>,
+                      ],
                     ]}
                     menuLabel={`${row.type} series`}
                     menu={seriesMenu(row)}
@@ -3022,15 +3198,23 @@ export function ConnectionsSection({
                 );
               })}
             </MobileCardList>
+            {seriesTotalPages > 1 && (
+              <MobilePager
+                page={seriesPageSafe}
+                totalPages={seriesTotalPages}
+                onPrevious={() => setSeriesPage(seriesPageSafe - 1)}
+                onNext={() => setSeriesPage(seriesPageSafe + 1)}
+              />
+            )}
+            </>
           ) : (
+            <>
             <Table>
               <TableHeader>
                 <TableRow hoverable={false}>
-                  <TableHead variant="slds" size="md" className="w-10">
-                    <span className="sr-only">Occurrences</span>
-                  </TableHead>
                   {SERIES_COLUMNS.map((column) => {
-                    const active = seriesSort?.key === column.key;
+                    const active =
+                      !!column.sort && seriesSort?.key === column.sort;
                     const SortIcon = !active
                       ? ArrowUpDown
                       : seriesSort?.direction === "asc"
@@ -3038,166 +3222,203 @@ export function ConnectionsSection({
                         : ArrowDown;
                     return (
                       <TableHead
-                        key={column.key}
+                        key={column.label}
                         variant="slds"
                         size="md"
                         active={active}
+                        className={column.center ? "text-center" : undefined}
                         aria-sort={
-                          active
-                            ? seriesSort?.direction === "asc"
-                              ? "ascending"
-                              : "descending"
-                            : "none"
+                          column.sort
+                            ? active
+                              ? seriesSort?.direction === "asc"
+                                ? "ascending"
+                                : "descending"
+                              : "none"
+                            : undefined
                         }
                       >
-                        <div className="inline-flex items-center gap-1">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="inline"
-                            onClick={() => handleSeriesSort(column.key)}
-                            aria-label={`Sort by ${column.label}`}
-                          >
-                            {column.label}
-                            <SortIcon
-                              className={
-                                active ? "size-3" : "size-3 opacity-40"
-                              }
-                            />
-                          </Button>
-                          <ColumnFilter
-                            label={column.label}
-                            options={seriesFilterOptions[column.key]}
-                            value={seriesFilters[column.key] ?? []}
-                            onValueChange={(value) =>
-                              setSeriesFilters((cur) => ({
-                                ...cur,
-                                [column.key]: value,
-                              }))
-                            }
-                          />
-                        </div>
+                        {column.sort || column.filter ? (
+                          <div className="inline-flex items-center gap-1">
+                            {column.sort ? (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="inline"
+                                onClick={() => handleSeriesSort(column.sort!)}
+                                aria-label={`Sort by ${column.label}`}
+                              >
+                                {column.label}
+                                <SortIcon
+                                  className={
+                                    active ? "size-3" : "size-3 opacity-40"
+                                  }
+                                />
+                              </Button>
+                            ) : (
+                              column.label
+                            )}
+                            {column.filter && (
+                              <ColumnFilter
+                                label={column.label}
+                                options={seriesFilterOptions[column.filter]}
+                                value={seriesFilters[column.filter] ?? []}
+                                onValueChange={(value) =>
+                                  setSeriesFilters((cur) => ({
+                                    ...cur,
+                                    [column.filter!]: value,
+                                  }))
+                                }
+                              />
+                            )}
+                          </div>
+                        ) : (
+                          column.label
+                        )}
                       </TableHead>
                     );
                   })}
-                  <TableHead variant="slds" size="md">
+                  <TableHead variant="slds" size="md" className="text-right">
                     Actions
                   </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {visibleSeriesRows.map((row) => {
+                {pagedSeriesRows.map((row) => {
                   const open = expandedSeries.has(row.seriesId);
+                  const menu = seriesMenu(row);
+                  const toggleLabel = `${open ? "Hide" : "Show"} occurrences (${row.occurrences.length})`;
+                  const controls = open
+                    ? row.occurrences
+                        .map((o) => `series-${row.seriesId}-${o.id}`)
+                        .join(" ")
+                    : undefined;
                   return (
                     <Fragment key={row.seriesId}>
-                      <TableRow>
-                        <TableCell>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-expanded={open}
-                            aria-controls={`series-${row.seriesId}`}
-                            aria-label={`Show occurrences (${row.occurrences.length})`}
-                            onClick={() => toggleSeries(row.seriesId)}
-                          >
-                            {open ? (
-                              <ChevronDown aria-hidden="true" />
-                            ) : (
-                              <ChevronRight aria-hidden="true" />
-                            )}
-                          </Button>
+                      <TableRow
+                        className={
+                          open
+                            ? "bg-[var(--slds-g-color-background-brand-primary-lighter)] hover:bg-[var(--slds-g-color-background-brand-primary-lighter)]"
+                            : undefined
+                        }
+                      >
+                        <TableCell wrap>
+                          <div className="flex items-start gap-2">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              className="text-primary"
+                              aria-expanded={open}
+                              aria-controls={controls}
+                              aria-label={toggleLabel}
+                              onClick={() => toggleSeries(row.seriesId)}
+                            >
+                              {open ? (
+                                <ChevronDown aria-hidden="true" />
+                              ) : (
+                                <ChevronRight aria-hidden="true" />
+                              )}
+                            </Button>
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-semibold">
+                                  {row.type}
+                                </span>
+                                {RECURRING_SERIES_BADGE}
+                              </div>
+                              <p
+                                className="slds-text-3"
+                                style={{
+                                  color: "var(--slds-g-color-text-weak)",
+                                }}
+                              >
+                                {row.subtitle}
+                              </p>
+                            </div>
+                          </div>
                         </TableCell>
-                        <TableCell>{row.type}</TableCell>
-                        <TableCell wrap>{row.frequency}</TableCell>
-                        <TableCell>{row.period || "—"}</TableCell>
+                        <TableCell />
+                        <TableCell />
+                        <TableCell />
+                        <TableCell>{row.location}</TableCell>
+                        <TableCell className="text-center">—</TableCell>
+                        <TableCell>
+                          {participantCount(row.participants)}
+                        </TableCell>
                         <TableCell>
                           <Badge variant={SERIES_STATUS_BADGE[row.status]}>
                             {row.status}
                           </Badge>
                         </TableCell>
                         <TableCell>
-                          <div className="flex gap-1">
+                          <div className="flex items-center justify-end gap-1">
                             <Button
                               type="button"
                               variant="ghost"
                               size="icon-xs"
-                              title="Edit Series"
-                              aria-label={`Edit Series: ${row.type}`}
-                              disabled={
-                                row.status === "Cancelled" || !row.series
-                              }
-                              onClick={() => handleEditSeries(row)}
+                              aria-expanded={open}
+                              aria-controls={controls}
+                              aria-label={toggleLabel}
+                              title={toggleLabel}
+                              onClick={() => toggleSeries(row.seriesId)}
                             >
-                              <Pencil aria-hidden="true" />
+                              {open ? (
+                                <ChevronUp aria-hidden="true" />
+                              ) : (
+                                <ChevronDown aria-hidden="true" />
+                              )}
                             </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon-xs"
-                              title="Cancel Series"
-                              aria-label={`Cancel Series: ${row.type}`}
-                              disabled={row.status !== "Active"}
-                              onClick={() =>
-                                setCancellingSeriesId(row.seriesId)
-                              }
-                            >
-                              <XCircle aria-hidden="true" />
-                            </Button>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  disabled={!menu.length}
+                                  aria-label={`Actions for ${row.type} series`}
+                                >
+                                  <MoreHorizontal aria-hidden="true" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                {menu.map((a) => (
+                                  <DropdownMenuItem
+                                    key={a.label}
+                                    variant={
+                                      a.destructive ? "destructive" : "default"
+                                    }
+                                    onSelect={a.onSelect}
+                                  >
+                                    {a.icon}
+                                    {a.label}
+                                  </DropdownMenuItem>
+                                ))}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
                           </div>
                         </TableCell>
                       </TableRow>
-                      {open && (
-                        <TableRow
-                          hoverable={false}
-                          id={`series-${row.seriesId}`}
-                        >
-                          {/* max-w-0: the occurrences scroll inside this
-                              row instead of widening the series table. */}
-                          <TableCell colSpan={6} className="p-0 max-w-0">
-                            <div className="overflow-x-auto">
-                            <table
-                              className="w-full"
-                              aria-label={`${row.type} occurrences`}
-                            >
-                              <thead>
-                                <tr
-                                  style={{
-                                    backgroundColor:
-                                      "var(--slds-g-color-background-alt)",
-                                  }}
-                                >
-                                  {OCCURRENCE_HEADERS.map((h) => (
-                                    <th
-                                      key={h}
-                                      className="px-3 py-2 text-left text-[11px] font-semibold"
-                                      style={{
-                                        color:
-                                          "var(--slds-g-color-text-default)",
-                                        borderBottom:
-                                          "1px solid var(--slds-g-color-border-base-1)",
-                                      }}
-                                    >
-                                      {h}
-                                    </th>
-                                  ))}
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {row.occurrences.map((o) =>
-                                  renderConnectionRow(o, true),
-                                )}
-                              </tbody>
-                            </table>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      )}
+                      {open &&
+                        row.occurrences.map((o) =>
+                          renderOccurrenceRow(o, row.seriesId),
+                        )}
                     </Fragment>
                   );
                 })}
               </TableBody>
             </Table>
+            <TablePaginationBar
+              className="px-4 py-3 border-t border-border"
+              start={seriesStart + 1}
+              end={seriesStart + pagedSeriesRows.length}
+              total={visibleSeriesRows.length}
+              countLabel="records"
+              currentPage={seriesPageSafe}
+              totalPages={seriesTotalPages}
+              onPrevious={() => setSeriesPage(seriesPageSafe - 1)}
+              onNext={() => setSeriesPage(seriesPageSafe + 1)}
+            />
+            </>
           )}
         </div>
           </TabsContent>

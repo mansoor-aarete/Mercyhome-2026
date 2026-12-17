@@ -8,8 +8,12 @@ import {
   MAX_SERIES_OCCURRENCES,
   RECURRENCE_LIMIT_MESSAGE,
   buildOccurrences,
+  calculatedEnds,
   cancelSeriesOccurrences,
   describeConnectionRecurrence,
+  describeRepeatInterval,
+  describeSchedulePreview,
+  formatChipDate,
   formatOccurrenceLine,
   generateRecurrenceDates,
   isFutureScheduled,
@@ -19,6 +23,7 @@ import {
   regenerateSeries,
   seriesPeriod,
   seriesStatus,
+  seriesSubtitle,
   type ConnectionRecurrence,
   type ConnectionSeries,
   type OccurrenceLike,
@@ -186,25 +191,118 @@ describe("occurrence slots, preview and descriptions", () => {
     ).toBe("12/01/2026 04:00 PM – 05:00 PM (Tuesday)");
   });
 
-  it("describes the recurrence for the Recurring Series row", () => {
-    expect(
-      describeConnectionRecurrence({
-        frequency: "Weekly",
-        every: 1,
-        weekdays: ["Thursday", "Tuesday"],
-        ends: "afterCount",
-        count: 4,
-      }),
-    ).toBe("Weekly – every 1 week on Tue, Thu");
+  it("describes the recurrence for the Recurring Series row (BA screen)", () => {
+    const weekly = (every: number, weekdays: string[]): ConnectionRecurrence => ({
+      frequency: "Weekly",
+      every,
+      weekdays,
+      ends: "afterCount",
+      count: 4,
+    });
+    expect(describeConnectionRecurrence(weekly(1, ["Tuesday"]), "12/08/2026")).toBe("Weekly • Every Tuesday");
+    expect(describeConnectionRecurrence(weekly(1, ["Thursday", "Tuesday"]))).toBe("Weekly • Every Tue, Thu");
+    expect(describeConnectionRecurrence(weekly(2, ["Thursday", "Tuesday"]))).toBe("Weekly • Every 2 weeks on Tue, Thu");
+    // Sunday comes last, as in the Repeat On pills (Mon … Sun).
+    expect(describeConnectionRecurrence(weekly(3, ["Sunday", "Monday"]))).toBe("Weekly • Every 3 weeks on Mon, Sun");
     expect(
       describeConnectionRecurrence({ frequency: "Daily", every: 2, weekdays: [], ends: "afterCount", count: 4 }),
-    ).toBe("Daily – every 2 days");
+    ).toBe("Daily • Every 2 days");
+    expect(
+      describeConnectionRecurrence({ frequency: "Daily", every: 1, weekdays: [], ends: "afterCount", count: 4 }),
+    ).toBe("Daily • Every day");
     expect(
       describeConnectionRecurrence(
         { frequency: "Monthly", every: 1, weekdays: [], ends: "afterCount", count: 4 },
+        "12/10/2026",
+      ),
+    ).toBe("Monthly • Every month on the 10th");
+    expect(
+      describeConnectionRecurrence(
+        { frequency: "Monthly", every: 2, weekdays: [], ends: "afterCount", count: 4 },
         "01/31/2027",
       ),
-    ).toBe("Monthly – every 1 month on day 31");
+    ).toBe("Monthly • Every 2 months on the 31st");
+    expect(
+      describeConnectionRecurrence(
+        { frequency: "Yearly", every: 1, weekdays: [], ends: "afterCount", count: 3 },
+        "12/08/2026",
+      ),
+    ).toBe("Yearly • Every year on December 8");
+  });
+
+  it("series subtitle: summary • N Occurrences (first – last)", () => {
+    const series = {
+      recurrence: { frequency: "Weekly", every: 1, weekdays: ["Tuesday"], ends: "afterCount", count: 4 } as ConnectionRecurrence,
+      startDate: "12/08/2026",
+    };
+    const occ = occurrenceSlots(dates("12/08/2026", series.recurrence), "10:00 AM", "11:00 AM", 0).map((s, i) => ({
+      ...s,
+      id: `o${i}`,
+    }));
+    expect(seriesSubtitle(series, occ)).toBe("Weekly • Every Tuesday • 4 Occurrences (Dec 08 – Dec 29, 2026)");
+    // Across a year end, both dates carry their year.
+    const twoWeekly = {
+      recurrence: { frequency: "Weekly", every: 2, weekdays: ["Tuesday", "Thursday"], ends: "afterCount", count: 4 } as ConnectionRecurrence,
+      startDate: "12/22/2026",
+    };
+    const occ2 = occurrenceSlots(dates("12/22/2026", twoWeekly.recurrence), "10:00 AM", "11:00 AM", 0).map((s, i) => ({
+      ...s,
+      id: `p${i}`,
+    }));
+    expect(seriesSubtitle(twoWeekly, occ2)).toBe(
+      "Weekly • Every 2 weeks on Tue, Thu • 4 Occurrences (Dec 22, 2026 – Jan 07, 2027)",
+    );
+    // Without the series record: the count part only.
+    expect(seriesSubtitle(undefined, occ.slice(0, 2))).toBe("2 Occurrences (Dec 08 – Dec 15, 2026)");
+  });
+
+  it("Schedule Preview sentence and date chips", () => {
+    const tue: ConnectionRecurrence = { frequency: "Weekly", every: 1, weekdays: ["Tuesday"], ends: "afterCount", count: 4 };
+    expect(describeSchedulePreview(tue, dates("12/08/2026", tue))).toBe(
+      "This connection will occur 4 times, every week on Tuesday, starting from 12/08/2026 and ending on 12/29/2026.",
+    );
+    const twoWeeks: ConnectionRecurrence = { frequency: "Weekly", every: 2, weekdays: ["Thursday", "Tuesday"], ends: "afterCount", count: 4 };
+    expect(describeSchedulePreview(twoWeeks, dates("12/08/2026", twoWeeks))).toBe(
+      "This connection will occur 4 times, every 2 weeks on Tuesday and Thursday, starting from 12/08/2026 and ending on 12/24/2026.",
+    );
+    const monthly: ConnectionRecurrence = { frequency: "Monthly", every: 1, weekdays: [], ends: "onDate", endsOnDate: "03/10/2027" };
+    expect(describeSchedulePreview(monthly, dates("12/10/2026", monthly))).toBe(
+      "This connection will occur 4 times, every month on the 10th, starting from 12/10/2026 and ending on 03/10/2027.",
+    );
+    const yearly: ConnectionRecurrence = { frequency: "Yearly", every: 1, weekdays: [], ends: "afterCount", count: 2 };
+    expect(describeSchedulePreview(yearly, dates("12/08/2026", yearly))).toBe(
+      "This connection will occur 2 times, every year on December 8, starting from 12/08/2026 and ending on 12/08/2027.",
+    );
+    const daily: ConnectionRecurrence = { frequency: "Daily", every: 2, weekdays: [], ends: "afterCount", count: 3 };
+    expect(describeSchedulePreview(daily, dates("12/08/2026", daily))).toBe(
+      "This connection will occur 3 times, every 2 days, starting from 12/08/2026 and ending on 12/12/2026.",
+    );
+    expect(describeRepeatInterval({ ...daily, every: 1 }, "12/08/2026")).toBe("every day");
+    expect(describeSchedulePreview(tue, [])).toBe("");
+    expect(formatChipDate("12/08/2026")).toBe("Dec 08, 2026");
+    expect(formatChipDate("01/31/2027")).toBe("Jan 31, 2027");
+    expect(formatChipDate("13/45/2026")).toBe("");
+  });
+
+  it("Ends: Number of Occurrences ↔ Recurrence End Date (the other one calculated)", () => {
+    const base = { frequency: "Weekly" as const, every: 1, weekdays: ["Tuesday"] };
+    // After a Number of Occurrences → the last date is calculated.
+    expect(calculatedEnds("12/08/2026", { ...base, ends: "afterCount", count: 4 })).toEqual({
+      count: 4,
+      endDate: "12/29/2026",
+    });
+    // On a Specific Date → the count is calculated (an end date that is not
+    // an occurrence day still ends the series on the last one before it).
+    expect(calculatedEnds("12/08/2026", { ...base, ends: "onDate", endsOnDate: "01/01/2027" })).toEqual({
+      count: 4,
+      endDate: "12/29/2026",
+    });
+    expect(
+      calculatedEnds("12/10/2026", { frequency: "Monthly", every: 1, weekdays: [], ends: "onDate", endsOnDate: "06/10/2027" }),
+    ).toEqual({ count: 7, endDate: "06/10/2027" });
+    // Not a valid schedule yet → nothing calculated.
+    expect(calculatedEnds("12/08/2026", { ...base, ends: "afterCount", count: 1 })).toBeNull();
+    expect(calculatedEnds("12/08/2026", { ...base, ends: "onDate", endsOnDate: "" })).toBeNull();
   });
 });
 
@@ -330,7 +428,7 @@ describe("All Connections vs readers of connections", () => {
     const list = [plain, ...weeklySeries()];
     expect(nonRecurring(list)).toEqual([plain]);
     expect(occurrencesOf(list, "CS-1").map((o) => o.id)).toEqual(["1-1", "1-2", "1-3", "1-4", "1-5", "1-6"]);
-    expect(seriesPeriod(occurrencesOf(list, "CS-1"))).toBe("11/24/2026 – 12/29/2026");
+    expect(seriesPeriod(occurrencesOf(list, "CS-1"))).toBe("Nov 24 – Dec 29, 2026");
   });
 
   it("the youth's connections hold every occurrence and never the series record", () => {

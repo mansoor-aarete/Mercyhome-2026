@@ -215,24 +215,120 @@ export function formatOccurrenceLine(s: OccurrenceSlot): string {
   return `${s.startDate} ${s.startTime} – ${endDate}${s.endTime} (${weekdayName(s.startDate)})`;
 }
 
-/** describeRecurrence-style text, e.g. "Weekly – every 1 week on Tue, Thu". */
-export function describeConnectionRecurrence(r: ConnectionRecurrence, startDate?: string): string {
-  const unit = { Daily: "day", Weekly: "week", Monthly: "month", Yearly: "year" }[r.frequency];
-  const every = `every ${r.every} ${unit}${r.every === 1 ? "" : "s"}`;
-  if (r.frequency === "Weekly") {
-    const days = WEEKDAY_NAMES.filter((d) => r.weekdays.includes(d)).map((d) => d.slice(0, 3));
-    return `Weekly – ${every} on ${days.join(", ")}`;
-  }
-  if (r.frequency === "Monthly" && startDate) return `Monthly – ${every} on day ${Number(startDate.slice(3, 5))}`;
-  if (r.frequency === "Yearly" && startDate) return `Yearly – ${every} on ${startDate.slice(0, 5)}`;
-  return `${r.frequency} – ${every}`;
+// ─── Summary text (BA screens) ──────────────────────────────────────────
+
+/** Weekdays in the form's Repeat On order: Mon … Sun. */
+export const REPEAT_ON_DAYS: readonly string[] = [...WEEKDAY_NAMES.slice(1), WEEKDAY_NAMES[0]];
+
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH_LONG = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+const UNIT = { Daily: "day", Weekly: "week", Monthly: "month", Yearly: "year" } as const;
+
+/** 1 → "1st", 2 → "2nd", 11 → "11th", 23 → "23rd". */
+function ordinal(n: number): string {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  const suffix = teen ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
+  return `${n}${suffix}`;
 }
 
-/** "MM/DD/YYYY – MM/DD/YYYY": first to last occurrence Start Date. */
+/** Selected weekdays, Mon … Sun. */
+function selectedDays(r: Pick<ConnectionRecurrence, "weekdays">): string[] {
+  return REPEAT_ON_DAYS.filter((d) => r.weekdays.includes(d));
+}
+
+/** "Tuesday", "Tuesday and Thursday", "Monday, Wednesday and Friday". */
+function joinNames(names: string[]): string {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** "every week" / "every 2 weeks". */
+function everyUnit(r: Pick<ConnectionRecurrence, "frequency" | "every">): string {
+  const unit = UNIT[r.frequency];
+  return r.every === 1 ? `every ${unit}` : `every ${r.every} ${unit}s`;
+}
+
+/** MM/DD/YYYY → "Dec 08, 2026" (Schedule Preview chips). "" when invalid. */
+export function formatChipDate(date: string): string {
+  const n = dayNumber(date);
+  if (n === null) return "";
+  const d = new Date(n * 86_400_000);
+  return `${MONTH_SHORT[d.getUTCMonth()]} ${String(d.getUTCDate()).padStart(2, "0")}, ${d.getUTCFullYear()}`;
+}
+
+/** The repeat part of the Schedule Preview sentence: "every week on
+ *  Tuesday", "every 2 days", "every month on the 10th", "every year on
+ *  December 8". */
+export function describeRepeatInterval(r: ConnectionRecurrence, startDate: string): string {
+  const every = everyUnit(r);
+  const n = dayNumber(startDate);
+  const d = n === null ? null : new Date(n * 86_400_000);
+  if (r.frequency === "Weekly") return `${every} on ${joinNames(selectedDays(r))}`;
+  if (r.frequency === "Monthly" && d) return `${every} on the ${ordinal(d.getUTCDate())}`;
+  if (r.frequency === "Yearly" && d) return `${every} on ${MONTH_LONG[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  return every;
+}
+
+/** Schedule Preview sentence: "This connection will occur 4 times, every
+ *  week on Tuesday, starting from 12/08/2026 and ending on 12/29/2026." */
+export function describeSchedulePreview(r: ConnectionRecurrence, dates: string[]): string {
+  if (!dates.length) return "";
+  return `This connection will occur ${dates.length} times, ${describeRepeatInterval(r, dates[0])}, starting from ${dates[0]} and ending on ${dates[dates.length - 1]}.`;
+}
+
+/** Series summary (Recurring Series row, occurrence Recurrence card):
+ *  "Weekly • Every Tuesday", "Weekly • Every 2 weeks on Tue, Thu",
+ *  "Monthly • Every month on the 10th", "Daily • Every 2 days". */
+export function describeConnectionRecurrence(r: ConnectionRecurrence, startDate?: string): string {
+  const every = everyUnit(r);
+  const n = startDate ? dayNumber(startDate) : null;
+  const d = n === null ? null : new Date(n * 86_400_000);
+  let repeat: string;
+  if (r.frequency === "Weekly") {
+    const days = selectedDays(r);
+    repeat =
+      r.every === 1
+        ? `every ${days.length === 1 ? days[0] : days.map((x) => x.slice(0, 3)).join(", ")}`
+        : `${every} on ${days.map((x) => x.slice(0, 3)).join(", ")}`;
+  } else if (r.frequency === "Monthly" && d) repeat = `${every} on the ${ordinal(d.getUTCDate())}`;
+  else if (r.frequency === "Yearly" && d) repeat = `${every} on ${MONTH_LONG[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  else repeat = every;
+  return `${r.frequency} • ${repeat.charAt(0).toUpperCase()}${repeat.slice(1)}`;
+}
+
+/** First to last occurrence Start Date: "Dec 08 – Dec 29, 2026", or
+ *  "Dec 08, 2026 – Jan 05, 2027" across years. "" when none. */
 export function seriesPeriod(occurrences: OccurrenceLike[]): string {
   const sorted = sortOccurrences(occurrences);
   if (!sorted.length) return "";
-  return `${sorted[0].startDate} – ${sorted[sorted.length - 1].startDate}`;
+  const first = formatChipDate(sorted[0].startDate);
+  const last = formatChipDate(sorted[sorted.length - 1].startDate);
+  const sameYear = first.slice(-4) === last.slice(-4);
+  return `${sameYear ? first.slice(0, -6) : first} – ${last}`;
+}
+
+/** Recurring Series subtitle: "Weekly • Every Tuesday • 4 Occurrences
+ *  (Dec 08 – Dec 29, 2026)". Without the series record: the count part. */
+export function seriesSubtitle(
+  series: Pick<ConnectionSeries, "recurrence" | "startDate"> | undefined,
+  occurrences: OccurrenceLike[],
+): string {
+  const n = occurrences.length;
+  const count = `${n} Occurrence${n === 1 ? "" : "s"}${n ? ` (${seriesPeriod(occurrences)})` : ""}`;
+  return series ? `${describeConnectionRecurrence(series.recurrence, series.startDate)} • ${count}` : count;
+}
+
+/** Ends, both always shown: the schedule's occurrence count and last date
+ *  (MM/DD/YYYY) — the calculated value of whichever field is not chosen.
+ *  null while the schedule is not valid. */
+export function calculatedEnds(
+  startDate: string,
+  r: Partial<ConnectionRecurrence>,
+): { count: number; endDate: string } | null {
+  const res = generateRecurrenceDates(startDate, r);
+  return res.ok ? { count: res.dates.length, endDate: res.dates[res.dates.length - 1] } : null;
 }
 
 // ─── Series management ──────────────────────────────────────────────────

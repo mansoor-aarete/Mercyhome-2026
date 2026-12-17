@@ -12,6 +12,7 @@ import {
   SlidersHorizontal,
   ChevronDown,
   ChevronUp,
+  CalendarDays,
   Check,
   X as XIcon,
   HelpCircle,
@@ -97,9 +98,12 @@ import {
   RECURRENCE_LIMIT_MESSAGE,
   RECURRENCE_UNIT,
   buildOccurrences,
+  REPEAT_ON_DAYS,
+  calculatedEnds,
   describeConnectionRecurrence,
+  describeSchedulePreview,
   durationDaysOf,
-  formatOccurrenceLine,
+  formatChipDate,
   generateRecurrenceDates,
   occurrenceSlots,
   occurrencesOf,
@@ -112,7 +116,14 @@ import {
   type RecurrenceFrequency,
   type SeriesEnds,
 } from "../../data/connectionRecurrence";
-import { WEEKDAY_NAMES } from "../../data/tutorRecurrence";
+import { Badge } from "../ui/badge";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "../ui/collapsible";
+import { Separator } from "../ui/separator";
+import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group";
 import {
   createAdmissionShadowReportTask,
   completeAdmissionShadowReportTask,
@@ -5646,9 +5657,6 @@ export function ConnectionFormDialog({
                               errors={recurrenceErrors}
                               seriesMode={isSeriesMode}
                               startDate={connectionFormData.startDate ?? ""}
-                              startTime={connectionFormData.startTime ?? ""}
-                              endDate={connectionFormData.endDate ?? ""}
-                              endTime={connectionFormData.endTime ?? ""}
                             />
                           )}
                           {/* One occurrence: read-only series summary. */}
@@ -8839,7 +8847,7 @@ function FieldError({
 // ─── Recurring Connections (US 20507) ──────────────────────────────────
 
 /** The Recurrence section's form values (text as typed). */
-interface RecurrenceDraft {
+export interface RecurrenceDraft {
   repeat: "no" | "yes";
   frequency: RecurrenceFrequency | "";
   every: string;
@@ -8890,6 +8898,11 @@ const RECURRENCE_LABEL_STYLE = {
   color: "var(--slds-g-color-text-weak)",
 };
 
+/** Repeat On: the brand ToggleGroup items as round pills (as the Goals
+ *  status pills), 44px tall on phones. */
+const REPEAT_ON_PILL_CLASS =
+  "flex-none data-[variant=brand]:flex-none rounded-full first:rounded-full last:rounded-full data-[variant=brand]:border-l px-4 max-md:min-h-11";
+
 function RequiredMark() {
   return (
     <>
@@ -8899,368 +8912,408 @@ function RequiredMark() {
   );
 }
 
+/** Schedule Preview shows at most this many date chips, then "+N more". */
+const PREVIEW_CHIP_LIMIT = 12;
+
 /**
- * Recurrence section (same Card look as Passes' Recurrence): Repeat
- * Connection? Yes/No, then Repeat Frequency, Repeat Every, Repeat On
- * (Weekly), Ends and a live preview of every occurrence. Series mode
- * (Edit Series) shows the schedule fields only.
+ * Recurrence section (BA screen): a collapsible brand-bordered Card with
+ * Repeat Connection? Yes/No, then Repeat Frequency, Repeat Every (unit
+ * suffix) and Repeat On pills (Weekly), Ends (Number of Occurrences ↔
+ * Recurrence End Date, the other one calculated) and the Schedule Preview.
+ * Series mode (Edit Series) shows the schedule fields only.
  */
-function ConnectionRecurrenceSection({
+export function ConnectionRecurrenceSection({
   draft,
   onChange,
   errors,
   seriesMode,
   startDate,
-  startTime,
-  endDate,
-  endTime,
 }: {
   draft: RecurrenceDraft;
   onChange: (next: RecurrenceDraft) => void;
   errors: RecurrenceFieldErrors;
   seriesMode: boolean;
   startDate: string;
-  startTime: string;
-  endDate: string;
-  endTime: string;
 }) {
+  const [open, setOpen] = useState(true);
   const set = (patch: Partial<RecurrenceDraft>) =>
     onChange({ ...draft, ...patch });
   const showSchedule = seriesMode || draft.repeat === "yes";
+  const recurrenceValue = draftToRecurrence(draft);
   const preview = showSchedule
-    ? generateRecurrenceDates(startDate, draftToRecurrence(draft))
+    ? generateRecurrenceDates(startDate, recurrenceValue)
     : null;
-  const slots =
-    preview && preview.ok
-      ? occurrenceSlots(
-          preview.dates,
-          startTime,
-          endTime,
-          durationDaysOf(startDate, endDate),
-        )
-      : [];
+  const dates = preview && preview.ok ? preview.dates : [];
+  // Ends: the field that is not chosen shows the calculated value.
+  const calculated = showSchedule
+    ? calculatedEnds(startDate, recurrenceValue)
+    : null;
+  const countValue =
+    draft.ends === "onDate"
+      ? calculated
+        ? String(calculated.count)
+        : ""
+      : draft.count;
+  const endDateValue =
+    draft.ends === "afterCount"
+      ? (calculated?.endDate ?? "")
+      : draft.endsOnDate;
+  const inputBorder = {
+    borderColor: "var(--slds-g-color-border-base-1)",
+  };
   return (
-    <Card variant="section">
-      <CardHeader size="sm" separated>
-        <CardTitle size="sm">Recurrence</CardTitle>
-      </CardHeader>
-      <CardContent size="sm">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
-          {!seriesMode && (
-            <div className="space-y-1.5 md:col-span-2">
-              <Label
-                id="recurrence-repeat-label"
-                className="slds-form-label"
-                style={RECURRENCE_LABEL_STYLE}
+    <Collapsible open={open} onOpenChange={setOpen} asChild>
+      <Card variant="section" className="border-primary">
+        <CardHeader
+          size="sm"
+          className="bg-[var(--slds-g-color-background-brand-primary-lighter)]"
+        >
+          <CardTitle className="slds-text-6 font-semibold text-primary">
+            <CollapsibleTrigger asChild>
+              <button
+                type="button"
+                className="flex w-full items-center gap-2 text-left outline-none rounded-sm focus-visible:ring-[3px] focus-visible:ring-ring/50 max-md:min-h-11"
               >
-                Repeat Connection?
-              </Label>
-              <RadioGroup
-                value={draft.repeat}
-                onValueChange={(v) =>
-                  set({ repeat: v === "yes" ? "yes" : "no" })
-                }
-                aria-labelledby="recurrence-repeat-label"
-                className="flex flex-wrap gap-x-6 gap-y-2"
-              >
-                <div className="flex items-center gap-2 max-md:min-h-11">
-                  <RadioGroupItem
-                    value="yes"
-                    id="recurrence-repeat-yes"
-                  />
-                  <Label
-                    htmlFor="recurrence-repeat-yes"
-                    className="slds-text-4 cursor-pointer"
-                  >
-                    Yes
-                  </Label>
-                </div>
-                <div className="flex items-center gap-2 max-md:min-h-11">
-                  <RadioGroupItem
-                    value="no"
-                    id="recurrence-repeat-no"
-                  />
-                  <Label
-                    htmlFor="recurrence-repeat-no"
-                    className="slds-text-4 cursor-pointer"
-                  >
-                    No
-                  </Label>
-                </div>
-              </RadioGroup>
-            </div>
-          )}
-
-          {showSchedule && (
-            <>
-              {/* Repeat Frequency */}
+                <CalendarDays aria-hidden="true" className="size-5 shrink-0" />
+                <span className="flex-1">Recurrence</span>
+                {open ? (
+                  <ChevronUp aria-hidden="true" className="size-5 shrink-0" />
+                ) : (
+                  <ChevronDown aria-hidden="true" className="size-5 shrink-0" />
+                )}
+              </button>
+            </CollapsibleTrigger>
+          </CardTitle>
+        </CardHeader>
+        <CollapsibleContent>
+          <CardContent size="sm" className="space-y-4">
+            {!seriesMode && (
               <div className="space-y-1.5">
                 <Label
-                  htmlFor="recurrence-frequency"
+                  id="recurrence-repeat-label"
                   className="slds-form-label"
                   style={RECURRENCE_LABEL_STYLE}
                 >
-                  Repeat Frequency
-                  <RequiredMark />
-                </Label>
-                <Select
-                  value={draft.frequency}
-                  onValueChange={(v) =>
-                    set({
-                      frequency: v as RecurrenceFrequency,
-                      // Weekly starts on the Start Date's weekday.
-                      weekdays:
-                        v === "Weekly" && !draft.weekdays.length
-                          ? [weekdayName(startDate)].filter(Boolean)
-                          : draft.weekdays,
-                    })
-                  }
-                >
-                  <SelectTrigger
-                    id="recurrence-frequency"
-                    className="h-9 slds-text-4 max-md:h-11"
-                    style={{
-                      borderColor:
-                        "var(--slds-g-color-border-base-1)",
-                    }}
-                    aria-invalid={!!errors.frequency}
-                  >
-                    <SelectValue placeholder="Please Select" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {RECURRENCE_FREQUENCIES.map((f) => (
-                      <SelectItem
-                        key={f}
-                        value={f}
-                        className="slds-text-4"
-                      >
-                        {f}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <FieldError message={errors.frequency} />
-              </div>
-
-              {/* Repeat Every */}
-              <div className="space-y-1.5">
-                <Label
-                  htmlFor="recurrence-every"
-                  className="slds-form-label"
-                  style={RECURRENCE_LABEL_STYLE}
-                >
-                  Repeat Every
-                  <RequiredMark />
-                </Label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    id="recurrence-every"
-                    type="number"
-                    min={1}
-                    inputMode="numeric"
-                    value={draft.every}
-                    onChange={(e) =>
-                      set({
-                        every: e.target.value.replace(/\D/g, ""),
-                      })
-                    }
-                    className="h-9 w-24 slds-text-4 max-md:h-11"
-                    style={{
-                      borderColor:
-                        "var(--slds-g-color-border-base-1)",
-                    }}
-                    aria-invalid={!!errors.every}
-                  />
-                  <span
-                    className="slds-text-4"
-                    style={RECURRENCE_LABEL_STYLE}
-                  >
-                    {draft.frequency
-                      ? RECURRENCE_UNIT[draft.frequency]
-                      : ""}
-                  </span>
-                </div>
-                <FieldError message={errors.every} />
-              </div>
-
-              {/* Repeat On (Weekly) */}
-              {draft.frequency === "Weekly" && (
-                <div className="space-y-1.5 md:col-span-2">
-                  <Label
-                    id="recurrence-weekdays-label"
-                    className="slds-form-label"
-                    style={RECURRENCE_LABEL_STYLE}
-                  >
-                    Repeat On
-                    <RequiredMark />
-                  </Label>
-                  <div
-                    role="group"
-                    aria-labelledby="recurrence-weekdays-label"
-                    className="flex flex-wrap gap-x-4 gap-y-2"
-                  >
-                    {WEEKDAY_NAMES.map((day) => (
-                      <div
-                        key={day}
-                        className="flex items-center gap-2 max-md:min-h-11"
-                      >
-                        <Checkbox
-                          id={`recurrence-day-${day}`}
-                          checked={draft.weekdays.includes(day)}
-                          onCheckedChange={(c) =>
-                            set({
-                              weekdays:
-                                c === true
-                                  ? [...draft.weekdays, day]
-                                  : draft.weekdays.filter(
-                                      (d) => d !== day,
-                                    ),
-                            })
-                          }
-                          aria-label={day}
-                        />
-                        <Label
-                          htmlFor={`recurrence-day-${day}`}
-                          className="slds-text-4 cursor-pointer"
-                        >
-                          {day.slice(0, 3)}
-                        </Label>
-                      </div>
-                    ))}
-                  </div>
-                  <FieldError message={errors.weekdays} />
-                </div>
-              )}
-
-              {/* Ends — the end of the SERIES (End Date/Time above stay the
-                  end of each occurrence). */}
-              <div className="space-y-1.5 md:col-span-2">
-                <Label
-                  id="recurrence-ends-label"
-                  className="slds-form-label"
-                  style={RECURRENCE_LABEL_STYLE}
-                >
-                  Ends
+                  Repeat Connection?
                   <RequiredMark />
                 </Label>
                 <RadioGroup
-                  value={draft.ends}
-                  onValueChange={(v) => set({ ends: v as SeriesEnds })}
-                  aria-labelledby="recurrence-ends-label"
-                  className="grid gap-3"
+                  value={draft.repeat}
+                  onValueChange={(v) =>
+                    set({ repeat: v === "yes" ? "yes" : "no" })
+                  }
+                  aria-labelledby="recurrence-repeat-label"
+                  className="flex flex-wrap gap-x-6 gap-y-2"
                 >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <RadioGroupItem
-                      value="afterCount"
-                      id="recurrence-ends-after"
-                    />
+                  <div className="flex items-center gap-2 max-md:min-h-11">
+                    <RadioGroupItem value="yes" id="recurrence-repeat-yes" />
                     <Label
-                      htmlFor="recurrence-ends-after"
+                      htmlFor="recurrence-repeat-yes"
                       className="slds-text-4 cursor-pointer"
                     >
-                      After
+                      Yes
                     </Label>
-                    <Input
-                      type="number"
-                      min={2}
-                      inputMode="numeric"
-                      aria-label="Number of occurrences"
-                      value={draft.count}
-                      onChange={(e) =>
-                        set({
-                          ends: "afterCount",
-                          count: e.target.value.replace(/\D/g, ""),
-                        })
-                      }
-                      className="h-9 w-24 slds-text-4 max-md:h-11"
-                      style={{
-                        borderColor:
-                          "var(--slds-g-color-border-base-1)",
-                      }}
-                      aria-invalid={!!errors.count}
-                    />
-                    <span className="slds-text-4">occurrences</span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <RadioGroupItem
-                      value="onDate"
-                      id="recurrence-ends-on"
-                    />
+                  <div className="flex items-center gap-2 max-md:min-h-11">
+                    <RadioGroupItem value="no" id="recurrence-repeat-no" />
                     <Label
-                      htmlFor="recurrence-ends-on"
+                      htmlFor="recurrence-repeat-no"
                       className="slds-text-4 cursor-pointer"
                     >
-                      On
+                      No
                     </Label>
-                    <Label
-                      htmlFor="recurrence-ends-on-date"
-                      className="sr-only"
-                    >
-                      Recurrence end date
-                    </Label>
-                    <div className="w-44 max-md:flex-1 max-md:min-w-0">
-                      <DateInput
-                        id="recurrence-ends-on-date"
-                        value={draft.endsOnDate}
-                        onChange={(v) =>
-                          set({ ends: "onDate", endsOnDate: v })
-                        }
-                        aria-invalid={!!errors.endsOnDate}
-                      />
-                    </div>
                   </div>
                 </RadioGroup>
-                <FieldError message={errors.ends} />
-                <FieldError message={errors.count} />
-                <FieldError message={errors.endsOnDate} />
-                <FieldError message={errors.limit} />
               </div>
+            )}
 
-              {/* Live preview */}
-              {slots.length > 0 && (
-                <div className="space-y-1.5 md:col-span-2">
+            {showSchedule && (
+              <>
+                {/* Repeat Frequency · Repeat Every · Repeat On (Weekly) */}
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-x-6 gap-y-4">
+                  <div className="space-y-1.5 min-w-0">
+                    <Label
+                      htmlFor="recurrence-frequency"
+                      className="slds-form-label"
+                      style={RECURRENCE_LABEL_STYLE}
+                    >
+                      Repeat Frequency
+                      <RequiredMark />
+                    </Label>
+                    <Select
+                      value={draft.frequency}
+                      onValueChange={(v) =>
+                        set({
+                          frequency: v as RecurrenceFrequency,
+                          // Weekly starts on the Start Date's weekday.
+                          weekdays:
+                            v === "Weekly" && !draft.weekdays.length
+                              ? [weekdayName(startDate)].filter(Boolean)
+                              : draft.weekdays,
+                        })
+                      }
+                    >
+                      <SelectTrigger
+                        id="recurrence-frequency"
+                        className="h-9 w-full slds-text-4 max-md:h-11"
+                        style={inputBorder}
+                        aria-invalid={!!errors.frequency}
+                      >
+                        <SelectValue placeholder="Please Select" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {RECURRENCE_FREQUENCIES.map((f) => (
+                          <SelectItem key={f} value={f} className="slds-text-4">
+                            {f}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FieldError message={errors.frequency} />
+                  </div>
+
+                  <div className="space-y-1.5 min-w-0">
+                    <Label
+                      htmlFor="recurrence-every"
+                      className="slds-form-label"
+                      style={RECURRENCE_LABEL_STYLE}
+                    >
+                      Repeat Every
+                      <RequiredMark />
+                    </Label>
+                    {/* Input with the unit joined on as a suffix box. */}
+                    <div className="flex items-stretch">
+                      <Input
+                        id="recurrence-every"
+                        type="number"
+                        min={1}
+                        inputMode="numeric"
+                        value={draft.every}
+                        onChange={(e) =>
+                          set({ every: e.target.value.replace(/\D/g, "") })
+                        }
+                        className={`h-9 min-w-0 flex-1 slds-text-4 max-md:h-11${draft.frequency ? " rounded-r-none" : ""}`}
+                        style={inputBorder}
+                        aria-invalid={!!errors.every}
+                        aria-describedby={
+                          draft.frequency ? "recurrence-every-unit" : undefined
+                        }
+                      />
+                      {draft.frequency && (
+                        <span
+                          id="recurrence-every-unit"
+                          className="inline-flex items-center rounded-r-md border border-l-0 px-3 slds-text-4 bg-[var(--slds-g-color-background-alt-2)]"
+                          style={{ ...inputBorder, ...RECURRENCE_LABEL_STYLE }}
+                        >
+                          {RECURRENCE_UNIT[draft.frequency]}
+                        </span>
+                      )}
+                    </div>
+                    <FieldError message={errors.every} />
+                  </div>
+
+                  {draft.frequency === "Weekly" && (
+                    <div className="space-y-1.5 min-w-0 md:col-span-2">
+                      <Label
+                        id="recurrence-weekdays-label"
+                        className="slds-form-label"
+                        style={RECURRENCE_LABEL_STYLE}
+                      >
+                        Repeat On
+                        <RequiredMark />
+                      </Label>
+                      <ToggleGroup
+                        type="multiple"
+                        variant="brand"
+                        value={draft.weekdays}
+                        onValueChange={(v) => set({ weekdays: v })}
+                        aria-labelledby="recurrence-weekdays-label"
+                        className="w-full flex-wrap gap-2 shadow-none data-[variant=brand]:shadow-none"
+                      >
+                        {REPEAT_ON_DAYS.map((day) => (
+                          <ToggleGroupItem
+                            key={day}
+                            value={day}
+                            aria-label={day}
+                            className={REPEAT_ON_PILL_CLASS}
+                          >
+                            {day.slice(0, 3)}
+                          </ToggleGroupItem>
+                        ))}
+                      </ToggleGroup>
+                      <FieldError message={errors.weekdays} />
+                    </div>
+                  )}
+                </div>
+
+                <Separator />
+
+                {/* Ends — the end of the SERIES (End Date/Time above stay the
+                    end of each occurrence). Both values always show; the one
+                    not chosen is calculated from the other. */}
+                <div className="space-y-1.5">
                   <Label
-                    id="recurrence-preview-label"
+                    id="recurrence-ends-label"
                     className="slds-form-label"
                     style={RECURRENCE_LABEL_STYLE}
                   >
-                    Scheduled occurrences ({slots.length})
+                    Ends
+                    <RequiredMark />
                   </Label>
-                  <ul
-                    aria-labelledby="recurrence-preview-label"
-                    className="max-h-48 overflow-y-auto overflow-x-hidden rounded-md border divide-y divide-[var(--slds-g-color-border-base-1)]"
-                    style={{
-                      borderColor:
-                        "var(--slds-g-color-border-base-1)",
-                    }}
+                  <RadioGroup
+                    value={draft.ends}
+                    onValueChange={(v) =>
+                      set({
+                        ends: v as SeriesEnds,
+                        // Switching keeps the schedule: the newly chosen
+                        // field starts from its calculated value.
+                        ...(v === "afterCount" &&
+                          !draft.count &&
+                          calculated && { count: String(calculated.count) }),
+                        ...(v === "onDate" &&
+                          !draft.endsOnDate &&
+                          calculated && { endsOnDate: calculated.endDate }),
+                      })
+                    }
+                    aria-labelledby="recurrence-ends-label"
+                    className="flex flex-col gap-4 md:flex-row md:items-start md:gap-6"
                   >
-                    {slots.map((slot) => (
-                      <li
-                        key={slot.startDate}
-                        className="px-3 py-1.5 slds-text-4 break-words"
-                        style={{
-                          color: "var(--slds-g-color-text-default)",
-                        }}
+                    <div className="space-y-3 min-w-0">
+                      <div className="flex items-center gap-2 max-md:min-h-11">
+                        <RadioGroupItem
+                          value="afterCount"
+                          id="recurrence-ends-after"
+                        />
+                        <Label
+                          htmlFor="recurrence-ends-after"
+                          className="slds-text-4 font-medium cursor-pointer"
+                        >
+                          After a Number of Occurrences
+                        </Label>
+                      </div>
+                      <div className="space-y-1.5 md:pl-6">
+                        <Label
+                          htmlFor="recurrence-count"
+                          className="slds-form-label"
+                          style={RECURRENCE_LABEL_STYLE}
+                        >
+                          Number of Occurrences
+                          <RequiredMark />
+                        </Label>
+                        <Input
+                          id="recurrence-count"
+                          type="number"
+                          min={2}
+                          inputMode="numeric"
+                          value={countValue}
+                          disabled={draft.ends === "onDate"}
+                          onChange={(e) =>
+                            set({
+                              ends: "afterCount",
+                              count: e.target.value.replace(/\D/g, ""),
+                            })
+                          }
+                          className="h-9 w-full md:w-52 slds-text-4 max-md:h-11"
+                          style={inputBorder}
+                          aria-invalid={!!errors.count}
+                        />
+                        <FieldError message={errors.count} />
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 max-md:min-h-11">
+                      <RadioGroupItem value="onDate" id="recurrence-ends-on" />
+                      <Label
+                        htmlFor="recurrence-ends-on"
+                        className="slds-text-4 font-medium cursor-pointer"
                       >
-                        {formatOccurrenceLine(slot)}
-                      </li>
-                    ))}
-                  </ul>
+                        On a Specific Date
+                      </Label>
+                    </div>
+                    <Separator
+                      orientation="vertical"
+                      className="max-md:hidden self-stretch data-[orientation=vertical]:h-auto"
+                    />
+                    <div className="space-y-1.5 min-w-0 md:flex-1 md:max-w-56">
+                      <Label
+                        htmlFor="recurrence-ends-on-date"
+                        className="slds-form-label"
+                        style={RECURRENCE_LABEL_STYLE}
+                      >
+                        Recurrence End Date
+                      </Label>
+                      <DateInput
+                        id="recurrence-ends-on-date"
+                        value={endDateValue}
+                        disabled={draft.ends === "afterCount"}
+                        onChange={(v) => set({ ends: "onDate", endsOnDate: v })}
+                        aria-invalid={!!errors.endsOnDate}
+                      />
+                      <FieldError message={errors.endsOnDate} />
+                    </div>
+                  </RadioGroup>
+                  <FieldError message={errors.ends} />
+                  <FieldError message={errors.limit} />
                 </div>
-              )}
-              <p
-                className="md:col-span-2 slds-text-3"
-                style={RECURRENCE_LABEL_STYLE}
-              >
-                {seriesMode
-                  ? "Only future Scheduled occurrences are updated. Past and finalized occurrences stay as they are."
-                  : "Start Date, Start Time, End Date and End Time above are the first occurrence. Each occurrence is saved as its own connection."}
-              </p>
-            </>
-          )}
-        </div>
-      </CardContent>
-    </Card>
+
+                {/* Schedule Preview */}
+                {dates.length > 0 && (
+                  <section
+                    aria-labelledby="recurrence-preview-label"
+                    className="rounded-md border border-primary/20 bg-[var(--slds-g-color-background-brand-primary-lighter)] p-3 space-y-2"
+                  >
+                    <div className="flex items-start gap-2">
+                      <CalendarDays
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-primary mt-0.5"
+                      />
+                      <div className="min-w-0 space-y-1">
+                        <p
+                          id="recurrence-preview-label"
+                          className="slds-text-4 font-semibold"
+                        >
+                          Schedule Preview
+                        </p>
+                        <p className="slds-text-3 break-words">
+                          {describeSchedulePreview(
+                            recurrenceValue as ConnectionRecurrence,
+                            dates,
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <ul
+                      aria-label="Occurrence dates"
+                      className="flex flex-wrap gap-2 pl-6"
+                    >
+                      {dates.slice(0, PREVIEW_CHIP_LIMIT).map((d) => (
+                        <li key={d}>
+                          <Badge variant="info" size="lg" className="font-semibold">
+                            {formatChipDate(d)}
+                          </Badge>
+                        </li>
+                      ))}
+                      {dates.length > PREVIEW_CHIP_LIMIT && (
+                        <li>
+                          <Badge variant="neutral" size="lg" className="font-semibold">
+                            +{dates.length - PREVIEW_CHIP_LIMIT} more
+                          </Badge>
+                        </li>
+                      )}
+                    </ul>
+                  </section>
+                )}
+                {seriesMode && (
+                  <p className="slds-text-3" style={RECURRENCE_LABEL_STYLE}>
+                    Only future Scheduled occurrences are updated. Past and
+                    finalized occurrences stay as they are.
+                  </p>
+                )}
+              </>
+            )}
+          </CardContent>
+        </CollapsibleContent>
+      </Card>
+    </Collapsible>
   );
 }
 
