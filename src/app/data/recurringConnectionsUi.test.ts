@@ -12,8 +12,8 @@ import {
 } from "../components/admissions/ConnectionFormDialog";
 import { ConnectionsSection } from "../components/admissions/ConnectionsSection";
 import { DEMO_SERIES, DEMO_SERIES_YOUTH_ID } from "./connectionSeriesDemo";
-import { resetConnectionSeriesStore } from "./connectionSeriesStore";
-import { resetYouthConnectionStore } from "./youthConnectionStore";
+import { resetConnectionSeriesStore, updateConnectionSeries } from "./connectionSeriesStore";
+import { resetYouthConnectionStore, updateYouthConnections } from "./youthConnectionStore";
 
 let host: HTMLDivElement;
 let root: Root;
@@ -206,12 +206,83 @@ describe("Recurring Series tab (BA screen 2)", () => {
     expect(parent.textContent).toContain("Recurring Series");
     expect(parent.textContent).toContain(`Weekly • Every Tuesday • ${count} Occurrences (`);
     expect(parent.textContent).toContain("Active");
-    // Participants as a count; the actions menu is there (no delete).
-    expect(parent.querySelectorAll("td")[6].textContent).toBe("2");
+    // Connection Type spans Sub Type / Start / End; then Location,
+    // Attended, Participants (a count), Status, Actions.
+    const cells = parent.querySelectorAll("td");
+    expect(cells).toHaveLength(6);
+    expect(cells[1].textContent).toBe(DEMO_SERIES.series.location);
+    expect(cells[3].textContent).toBe("2");
+    // The actions menu is there (no delete).
     expect(parent.querySelector('button[aria-label="Actions for Therapy Session series"]')).not.toBeNull();
     expect(parent.textContent).not.toContain("Delete");
     expect(host.textContent).toContain("records");
     expect(host.textContent).toContain("Page 1 of 1");
+  });
+
+  it("series row: one cell over four columns; name + badge on one line, summary on one line", () => {
+    renderSeries();
+    const first = host.querySelector("tbody tr td") as HTMLTableCellElement;
+    expect(first.colSpan).toBe(4);
+    // Table cells do not wrap (no `wrap`): the summary stays on one line.
+    expect(first.className).toContain("whitespace-nowrap");
+    const nameLine = first.querySelector(".font-semibold")!.parentElement!;
+    expect(nameLine.className).not.toContain("flex-wrap");
+    expect(nameLine.textContent).toBe("Therapy SessionRecurring Series");
+  });
+
+  it("occurrence rows: their own Location and Participants, like All Connections", () => {
+    renderSeries();
+    click(host.querySelector(`tbody button[aria-label="Show occurrences (${count})"]`));
+    const occ = host.querySelectorAll("tbody tr")[1].querySelectorAll("td");
+    expect(occ[4].textContent).toBe(DEMO_SERIES.series.location);
+    expect(occ[6].textContent).toBe("2");
+  });
+
+  it("times are MM/DD/YYYY h:mm AM/PM, also when the Start Time was saved as 24-hour", () => {
+    // A series saved with the popup's old default Start Time ("11:27").
+    const occ = [1, 2].map((n) => ({
+      id: `88-${n}`,
+      type: "Therapy Session",
+      status: "Scheduled",
+      startDate: `12/${n === 1 ? 18 : 25}/2026`,
+      endDate: `12/${n === 1 ? 18 : 25}/2026`,
+      startTime: "11:27",
+      endTime: "12:11 PM",
+      location: "DePalmaGarden",
+      participants: "Sohan Jadhavrao, Emily Johnson",
+      attended: false,
+      seriesId: "CS-88",
+      occurrenceIndex: n,
+    }));
+    const plain = { ...occ[0], id: "88-0", seriesId: undefined, occurrenceIndex: undefined, startTime: "14:05", endTime: "3:00 PM" };
+    updateYouthConnections("88", [plain, ...occ], []);
+    updateConnectionSeries("88", [
+      { ...DEMO_SERIES.series, seriesId: "CS-88", youthId: "88", startDate: "12/18/2026", startTime: "11:27", endTime: "12:11 PM", location: "DePalmaGarden", participants: occ[0].participants },
+    ], []);
+    act(() => root.render(createElement(ConnectionsSectionFC, { youthId: "88", initialTab: "series" })));
+    click(host.querySelector('tbody button[aria-label="Show occurrences (2)"]'));
+    const row = host.querySelectorAll("tbody tr")[1].querySelectorAll("td");
+    expect(row[2].textContent).toBe("12/18/2026 11:27 AM");
+    expect(row[3].textContent).toBe("12/18/2026 12:11 PM");
+    expect(row[4].textContent).toBe("DePalmaGarden");
+    expect(row[6].textContent).toBe("2");
+    const parent = host.querySelectorAll("tbody tr")[0].querySelectorAll("td");
+    expect(parent[1].textContent).toBe("DePalmaGarden");
+    expect(parent[3].textContent).toBe("2");
+    // All Connections: the same formatter.
+    act(() => root.unmount());
+    root = createRoot(host);
+    act(() => root.render(createElement(ConnectionsSectionFC, { youthId: "88", initialTab: "all" })));
+    expect(host.querySelector("tbody")!.textContent).toContain("12/18/2026 2:05 PM");
+    // Phone cards.
+    act(() => root.unmount());
+    root = createRoot(host);
+    setWidth(390);
+    act(() => root.render(createElement(ConnectionsSectionFC, { youthId: "88", initialTab: "series" })));
+    const card = host.querySelector('ul[aria-label="Recurring Series"] li')!;
+    click([...card.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Show occurrences")) ?? null);
+    expect(card.textContent).toContain("12/18/2026 11:27 AM");
+    expect(card.textContent).not.toMatch(/11:27(?! AM)/);
   });
 
   it("expand: occurrence rows with View / Edit / Cancel; collapse hides them", () => {

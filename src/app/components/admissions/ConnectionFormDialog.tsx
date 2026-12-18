@@ -56,7 +56,7 @@ import {
 } from "../ui/tabs";
 import { SubstanceUseAssessmentFields } from "./SubstanceUseAssessmentFields";
 import { DateInput } from "../ui/date-input";
-import { TimeInput } from "../ui/time-input";
+import { TimeInput, to12Hour } from "../ui/time-input";
 import { RichTextEditor } from "../ui/rich-text-editor";
 import { CopingSkillModal } from "./CopingSkillModal";
 import { TriggerModal } from "./TriggerModal";
@@ -109,6 +109,7 @@ import {
   occurrencesOf,
   regenerateSeries,
   weekdayName,
+  withSeriesParticipants,
   type ConnectionRecurrence,
   type ConnectionSeries,
   type OccurrenceSlot,
@@ -2179,11 +2180,12 @@ export function ConnectionFormDialog({
       const day = String(today.getDate()).padStart(2, "0");
       return `${month}/${day}/${year}`;
     };
+    // Saved as the field shows it ("h:mm AM/PM"), like a typed time.
     const getCurrentTimeLocal = () => {
       const now = new Date();
       const hours = String(now.getHours()).padStart(2, "0");
       const minutes = String(now.getMinutes()).padStart(2, "0");
-      return `${hours}:${minutes}`;
+      return to12Hour(`${hours}:${minutes}`);
     };
     if (editingConnection) {
       parentGuardiansAddedRef.current =
@@ -3108,11 +3110,14 @@ export function ConnectionFormDialog({
           occurrenceIndex: _templateIndex,
           ...details
         } = savedConnection;
-        const base = {
-          ...details,
-          status: "Scheduled" as ConnectionStatus,
-          attended: false,
-        };
+        const base = withSeriesParticipants(
+          {
+            ...details,
+            status: "Scheduled" as ConnectionStatus,
+            attended: false,
+          },
+          connectionParticipants,
+        );
         const idBase = editingSeries.seriesId.replace(/^CS-/, "");
         const { removed, added } = regenerateSeries(
           occurrencesOf(connections, editingSeries.seriesId),
@@ -3142,7 +3147,7 @@ export function ConnectionFormDialog({
         recurrence?.saveSeries(
           buildSeriesRecord(
             editingSeries.seriesId,
-            savedConnection,
+            withSeriesParticipants(savedConnection, connectionParticipants),
             editingSeries,
           ),
         );
@@ -3371,15 +3376,21 @@ export function ConnectionFormDialog({
         // status).
         const idBase = newConnection.id;
         const seriesId = `CS-${idBase}`;
-        const occurrences = buildOccurrences(
+        // Location and Participants entered in the popup are kept on the
+        // series record and on every occurrence.
+        const seriesBase = withSeriesParticipants(
           newConnection,
+          connectionParticipants,
+        );
+        const occurrences = buildOccurrences(
+          seriesBase,
           seriesSlots,
           seriesId,
           (i) => `${idBase}-${i + 1}`,
         ) as Connection[];
         setConnections([...occurrences, ...connections]);
         recurrence?.saveSeries(
-          buildSeriesRecord(seriesId, newConnection),
+          buildSeriesRecord(seriesId, seriesBase),
         );
         seriesFollowUps = occurrences.map((o) => [o, null]);
         toast.success(

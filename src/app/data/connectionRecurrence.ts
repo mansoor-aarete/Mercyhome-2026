@@ -379,6 +379,27 @@ export function nonRecurring<T extends { seriesId?: string }>(list: T[]): T[] {
 }
 
 /**
+ * The Participants a series keeps on its record and on every occurrence.
+ * Types whose participants are entered only in the popup's Participants
+ * table (Therapy, Advocate, Milieu, Parent / Family Contact …) save no
+ * names of their own: those get the table's names, comma separated, as
+ * every other type saves them.
+ */
+export function withSeriesParticipants<T extends { participants?: string }>(
+  base: T,
+  rows: readonly { participant: string }[],
+): T {
+  if (base.participants) return base;
+  return {
+    ...base,
+    participants: rows
+      .map((r) => r.participant)
+      .filter(Boolean)
+      .join(", "),
+  };
+}
+
+/**
  * Builds the occurrence records for a schedule: each is `base` (every form
  * detail) with its own dates, the seriesId and its occurrence index.
  */

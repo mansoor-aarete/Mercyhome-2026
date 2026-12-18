@@ -27,6 +27,7 @@ export interface DemoOccurrence extends OccurrenceLike {
   status: string;
   attended: boolean;
   participants: string;
+  location: string;
   programs: string;
   homeVisit: boolean;
   department: string;
@@ -55,12 +56,14 @@ export function buildDemoSeries(now: Date = new Date()): {
   const generated = generateRecurrenceDates(startDate, recurrence);
   const dates = generated.ok ? generated.dates : [];
   const participants = "Emily Johnson, Dr. Sarah Thompson";
+  const location = "Conference Room - IS";
   const built: DemoOccurrence[] = buildOccurrences(
     {
       type: "Therapy Session",
       status: "Scheduled",
       attended: false,
       participants,
+      location,
       programs: "Residential",
       homeVisit: false,
       department: "Clinical Services",
@@ -92,6 +95,7 @@ export function buildDemoSeries(now: Date = new Date()): {
       startTime: "04:00 PM",
       endTime: "05:00 PM",
       durationDays: 0,
+      location,
       participants,
       status: "Active",
       createdAt: new Date(back * 86_400_000).toISOString(),

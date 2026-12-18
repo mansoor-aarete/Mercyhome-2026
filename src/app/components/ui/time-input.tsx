@@ -121,7 +121,7 @@ function to24Hour(time12: string): string {
 
 // Convert a 24-hour "HH:MM" value to "H:MM AM/PM" for display.
 // Values already containing AM/PM are returned unchanged.
-function to12Hour(val: string): string {
+export function to12Hour(val: string): string {
   if (!val || val.includes("AM") || val.includes("PM"))
     return val;
   const match = val.match(/^(\d{1,2}):(\d{2})$/);

@@ -88,6 +88,7 @@ import { CONNECTION_FORM_YOUTH } from "../../data/mockYouthProgramData";
 import { CONSTITUENTS } from "../../data/mockConstituents";
 import { toast } from "sonner";
 import { DateInput } from "../ui/date-input";
+import { to12Hour } from "../ui/time-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
 import {
   AttemptSelect,
@@ -1514,7 +1515,7 @@ export function ConnectionsSection({
         type: series?.type ?? occurrences[0].type,
         subtitle: seriesSubtitle(series, occurrences),
         location: series?.location || occurrences[0].location || "—",
-        participants: series?.participants ?? occurrences[0].participants,
+        participants: series?.participants || occurrences[0].participants,
         status: seriesStatus(series ?? { status: "Active" }, occurrences),
       };
     });
@@ -1944,7 +1945,7 @@ export function ConnectionsSection({
         }}
       >
         {conn.startDate
-          ? `${conn.startDate}${conn.startTime ? " " + conn.startTime : ""}`
+          ? `${conn.startDate}${conn.startTime ? " " + to12Hour(conn.startTime) : ""}`
           : "—"}
       </td>
       <td
@@ -1957,7 +1958,7 @@ export function ConnectionsSection({
         }}
       >
         {conn.endDate
-          ? `${conn.endDate}${conn.endTime ? " " + conn.endTime : ""}`
+          ? `${conn.endDate}${conn.endTime ? " " + to12Hour(conn.endTime) : ""}`
           : "—"}
       </td>
       <td
@@ -2155,7 +2156,7 @@ export function ConnectionsSection({
           [
             "Start Date & Time",
             conn.startDate
-              ? `${conn.startDate}${conn.startTime ? " " + conn.startTime : ""}`
+              ? `${conn.startDate}${conn.startTime ? " " + to12Hour(conn.startTime) : ""}`
               : "—",
           ],
           ["Participants", conn.participants || "—"],
@@ -2164,7 +2165,7 @@ export function ConnectionsSection({
           [
             "End Date & Time",
             conn.endDate
-              ? `${conn.endDate}${conn.endTime ? " " + conn.endTime : ""}`
+              ? `${conn.endDate}${conn.endTime ? " " + to12Hour(conn.endTime) : ""}`
               : "—",
           ],
           [
@@ -2236,15 +2237,16 @@ export function ConnectionsSection({
         </TableCell>
         <TableCell>
           {conn.startDate
-            ? `${conn.startDate}${conn.startTime ? " " + conn.startTime : ""}`
+            ? `${conn.startDate}${conn.startTime ? " " + to12Hour(conn.startTime) : ""}`
             : "—"}
         </TableCell>
         <TableCell>
           {conn.endDate
-            ? `${conn.endDate}${conn.endTime ? " " + conn.endTime : ""}`
+            ? `${conn.endDate}${conn.endTime ? " " + to12Hour(conn.endTime) : ""}`
             : "—"}
         </TableCell>
-        <TableCell>{conn.location || "—"}</TableCell>
+        {/* Wraps like the All Connections Location cell. */}
+        <TableCell wrap>{conn.location || "—"}</TableCell>
         <TableCell className="text-center">
           {conn.attended ? (
             <Check
@@ -3301,7 +3303,10 @@ export function ConnectionsSection({
                             : undefined
                         }
                       >
-                        <TableCell wrap>
+                        {/* Connection Type spans Sub Type, Start and End
+                            (empty for a series): name + badge on one line,
+                            the summary on one line under it. */}
+                        <TableCell colSpan={4}>
                           <div className="flex items-start gap-2">
                             <Button
                               type="button"
@@ -3320,7 +3325,7 @@ export function ConnectionsSection({
                               )}
                             </Button>
                             <div className="min-w-0 space-y-0.5">
-                              <div className="flex flex-wrap items-center gap-2">
+                              <div className="flex items-center gap-2">
                                 <span className="font-semibold">
                                   {row.type}
                                 </span>
@@ -3337,10 +3342,7 @@ export function ConnectionsSection({
                             </div>
                           </div>
                         </TableCell>
-                        <TableCell />
-                        <TableCell />
-                        <TableCell />
-                        <TableCell>{row.location}</TableCell>
+                        <TableCell wrap>{row.location}</TableCell>
                         <TableCell className="text-center">—</TableCell>
                         <TableCell>
                           {participantCount(row.participants)}

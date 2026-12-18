@@ -24,6 +24,7 @@ import {
   seriesPeriod,
   seriesStatus,
   seriesSubtitle,
+  withSeriesParticipants,
   type ConnectionRecurrence,
   type ConnectionSeries,
   type OccurrenceLike,
@@ -381,6 +382,54 @@ describe("Edit Series (regenerateSeries)", () => {
     });
     expect(removed).toHaveLength(3);
     expect(added.map((o) => o.startDate)).toEqual(["12/15/2026"]);
+  });
+});
+
+describe("Location and Participants on the series and every occurrence", () => {
+  // The popup's Participants table (Therapy Session saves no names of its own).
+  const rows = [
+    { participant: "Sohan Jadhavrao", role: "Organizer" },
+    { participant: "Emily Johnson", role: "Youth" },
+  ];
+  const slots = occurrenceSlots(
+    dates("12/18/2026", { frequency: "Weekly", every: 1, weekdays: ["Friday"], ends: "afterCount", count: 3 }),
+    "11:27 AM",
+    "12:11 PM",
+    0,
+  );
+
+  it("table-only participants: every occurrence gets the names and the Location", () => {
+    const base = withSeriesParticipants(
+      { type: "Therapy Session", status: "Scheduled", location: "DePalmaGarden", participants: "" },
+      rows,
+    );
+    expect(base.participants).toBe("Sohan Jadhavrao, Emily Johnson");
+    const occ = buildOccurrences(base, slots, "CS-9", (i) => `9-${i + 1}`);
+    expect(occ).toHaveLength(3);
+    for (const o of occ) {
+      expect(o.location).toBe("DePalmaGarden");
+      expect(o.participants).toBe("Sohan Jadhavrao, Emily Johnson");
+    }
+  });
+
+  it("a type that saves its own participants keeps them", () => {
+    const base = { type: "Tutor Session", location: "Other", participants: "A. Tutor, B. Tutee" };
+    expect(withSeriesParticipants(base, rows)).toBe(base);
+  });
+
+  it("Edit Series: regenerated occurrences keep Location and Participants", () => {
+    const base = withSeriesParticipants({ type: "Therapy Session", status: "Scheduled", location: "Speh Lawn", participants: "" }, rows);
+    const { added } = regenerateSeries(
+      weeklySeries(),
+      occurrenceSlots(dates("12/18/2026", { frequency: "Weekly", every: 1, weekdays: ["Friday"], ends: "afterCount", count: 2 }), "09:00 AM", "10:00 AM", 0),
+      (s, first) => buildOccurrences(base, s, "CS-1", (i) => `1-${first + i}`, first) as Occ[],
+      NOW,
+    );
+    expect(added.length).toBeGreaterThan(0);
+    for (const o of added) {
+      expect(o.location).toBe("Speh Lawn");
+      expect((o as Occ & { participants?: string }).participants).toBe("Sohan Jadhavrao, Emily Johnson");
+    }
   });
 });
 
