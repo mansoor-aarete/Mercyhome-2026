@@ -15,7 +15,9 @@ import {
 } from "./popover";
 import {
   Command,
+  CommandEmpty,
   CommandGroup,
+  CommandInput,
   CommandItem,
   CommandList,
 } from "./command";
@@ -45,6 +47,10 @@ export interface MultiSelectProps {
    * key selections by a stable id while showing a name. Defaults to the
    * value itself (existing behaviour, unchanged). */
   getOptionLabel?: (value: string) => string;
+  /** Additive, default false (existing behaviour, unchanged): a search box
+   * at the top of the list that filters the options as you type. */
+  searchable?: boolean;
+  searchPlaceholder?: string;
 }
 
 // Multi-value picklist: a Select-styled trigger opening a Command list where
@@ -62,6 +68,8 @@ function MultiSelect({
   showSelected = true,
   display = "badges",
   getOptionLabel = (v: string) => v,
+  searchable = false,
+  searchPlaceholder = "Search...",
   ...aria
 }: MultiSelectProps) {
   const inline = display === "inline";
@@ -141,12 +149,22 @@ function MultiSelect({
             className={inline ? "outline-none" : undefined}
             aria-label={inline ? aria["aria-label"] : undefined}
           >
-            <CommandList>
+            {searchable && <CommandInput placeholder={searchPlaceholder} />}
+            {/* Inside a modal Dialog the list is portalled outside the
+                dialog, whose scroll lock would swallow wheel / touch
+                scrolling; keep those events on the list. No effect outside
+                a dialog. */}
+            <CommandList
+              onWheel={(e) => e.stopPropagation()}
+              onTouchMove={(e) => e.stopPropagation()}
+            >
+              {searchable && <CommandEmpty>No results</CommandEmpty>}
               <CommandGroup>
                 {options.map((option) => (
                   <CommandItem
                     key={option}
                     value={option}
+                    keywords={searchable ? [getOptionLabel(option)] : undefined}
                     onSelect={() => toggle(option)}
                     // Phones (< md): 44px option rows, same as SelectItem.
                     className="max-md:min-h-11"

@@ -1,7 +1,8 @@
-import { useState, useRef, useEffect } from "react";
-import { createPortal } from "react-dom";
-import { Plus, Eye, Pencil, BookOpen, Copy, Search, AlertCircle, X, ChevronDown, RefreshCw, AlertTriangle } from "@/app/lib/lucide-icons";
+import { useState } from "react";
+import { Plus, Eye, Pencil, BookOpen, Copy, Search, AlertCircle, RefreshCw, AlertTriangle } from "@/app/lib/lucide-icons";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
+import { MultiSelect } from "../ui/multi-select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 import { toast } from "sonner@2.0.3";
 import {
   SCHOOL_SETUP_SAVE_FAILED,
@@ -196,183 +197,32 @@ const EMPTY_YEAR_FORM: YearForm = {
 
 const EMPTY_TERM_FORM: TermForm = { term: "", startDate: "", endDate: "", reportingPeriods: [] };
 
-// ── Portal Select (single-select dropdown via portal) ─────────────────────────
+// ── Dropdowns ─────────────────────────────────────────────────────────────────
+// The dialogs use the shared ui Select / MultiSelect: they open inside the
+// Dialog's layer, so options can be clicked, scrolled with the wheel and
+// used with the keyboard (Esc closes only the list), also on phones.
 
-interface MenuPos { top: number; left: number; width: number; }
-
-function PortalSelect({
-  value, onChange, options, placeholder, hasError = false,
+function OptionSelect({
+  id, value, onChange, options, placeholder, hasError = false,
 }: {
+  id: string;
   value: string;
   onChange: (v: string) => void;
   options: string[];
   placeholder: string;
   hasError?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const [menuPos, setMenuPos] = useState<MenuPos | null>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const MENU_MAX_H = 240;
-  const MENU_GAP = 4;
-
-  function calcPos() {
-    if (!triggerRef.current) return;
-    const r = triggerRef.current.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - r.bottom - MENU_GAP;
-    const openAbove = spaceBelow < MENU_MAX_H && r.top > MENU_MAX_H;
-    setMenuPos({ top: openAbove ? r.top - MENU_MAX_H - MENU_GAP : r.bottom + MENU_GAP, left: r.left, width: r.width });
-  }
-
-  useEffect(() => {
-    if (!open) return;
-    calcPos();
-    const onScroll = () => calcPos();
-    window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", onScroll);
-    return () => { window.removeEventListener("scroll", onScroll, true); window.removeEventListener("resize", onScroll); };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    function handler(e: MouseEvent) {
-      const t = e.target as Node;
-      if (triggerRef.current && !triggerRef.current.contains(t) && menuRef.current && !menuRef.current.contains(t)) setOpen(false);
-    }
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [open]);
-
-  const menu = open && menuPos
-    ? createPortal(
-        <div ref={menuRef} style={{ position: "fixed", top: menuPos.top, left: menuPos.left, width: menuPos.width, zIndex: 9999, border: "1px solid var(--slds-g-color-border-base-1)", borderRadius: 4, backgroundColor: "var(--slds-g-color-background-base)", boxShadow: "0 4px 16px rgba(0,0,0,0.12)", overflow: "hidden", maxHeight: MENU_MAX_H }}>
-          <div className="overflow-y-auto" style={{ maxHeight: MENU_MAX_H }}>
-            {options.map((opt) => (
-              <button key={opt} type="button" onClick={() => { onChange(opt); setOpen(false); }}
-                className="w-full flex items-center px-3 py-2 text-[12px] text-left transition-colors hover:bg-[#f3f3f3]"
-                style={{ color: "var(--slds-g-color-text-default)", fontWeight: opt === value ? 600 : 400, backgroundColor: opt === value ? "rgba(20,95,51,0.06)" : undefined }}>
-                {opt}
-              </button>
-            ))}
-          </div>
-        </div>,
-        document.body,
-      )
-    : null;
-
   return (
-    <>
-      <button ref={triggerRef} type="button" onClick={() => setOpen((p) => !p)}
-        className="h-9 w-full px-3 flex items-center justify-between rounded slds-text-4 focus:outline-none focus:ring-1 focus:ring-[#145F33] text-left"
-        style={{ border: `1px solid ${hasError ? "#c23934" : "var(--slds-g-color-border-base-1)"}`, backgroundColor: "var(--slds-g-color-background-base)", color: value ? "var(--slds-g-color-text-default)" : "var(--slds-g-color-text-weak)", borderRadius: 4 }}>
-        <span className="truncate">{value || placeholder}</span>
-        <ChevronDown className="h-3.5 w-3.5 flex-shrink-0 ml-1" style={{ color: "var(--slds-g-color-text-weak)" }} />
-      </button>
-      {menu}
-    </>
-  );
-}
-
-// ── Multi-Select (portal-based) ───────────────────────────────────────────────
-
-function MultiSelect({
-  options, selected, onChange, placeholder, searchable = false, hasError = false,
-}: {
-  options: string[]; selected: string[]; onChange: (v: string[]) => void;
-  placeholder: string; searchable?: boolean; hasError?: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const [menuPos, setMenuPos] = useState<MenuPos | null>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const MENU_MAX_H = 240;
-  const MENU_GAP = 4;
-
-  function calcPos() {
-    if (!triggerRef.current) return;
-    const r = triggerRef.current.getBoundingClientRect();
-    const spaceBelow = window.innerHeight - r.bottom - MENU_GAP;
-    const openAbove = spaceBelow < MENU_MAX_H && r.top > MENU_MAX_H;
-    setMenuPos({ top: openAbove ? r.top - MENU_MAX_H - MENU_GAP : r.bottom + MENU_GAP, left: r.left, width: r.width });
-  }
-
-  useEffect(() => {
-    if (!open) return;
-    calcPos();
-    const onScroll = () => calcPos();
-    window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", onScroll);
-    return () => { window.removeEventListener("scroll", onScroll, true); window.removeEventListener("resize", onScroll); };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    function handler(e: MouseEvent) {
-      const t = e.target as Node;
-      if (triggerRef.current && !triggerRef.current.contains(t) && menuRef.current && !menuRef.current.contains(t)) setOpen(false);
-    }
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [open]);
-
-  const filtered = searchable ? options.filter((o) => o.toLowerCase().includes(search.toLowerCase())) : options;
-  function toggle(v: string) { onChange(selected.includes(v) ? selected.filter((s) => s !== v) : [...selected, v]); }
-
-  const menu = open && menuPos
-    ? createPortal(
-        <div ref={menuRef} style={{ position: "fixed", top: menuPos.top, left: menuPos.left, width: menuPos.width, zIndex: 9999, border: "1px solid var(--slds-g-color-border-base-1)", borderRadius: 4, backgroundColor: "var(--slds-g-color-background-base)", boxShadow: "0 4px 16px rgba(0,0,0,0.12)", overflow: "hidden", maxHeight: MENU_MAX_H }}>
-          {searchable && (
-            <div className="px-2 py-2 border-b" style={{ borderColor: "var(--slds-g-color-border-base-1)" }}>
-              <div className="relative">
-                <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3" style={{ color: "var(--slds-g-color-text-weak)" }} />
-                <input type="text" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search..."
-                  className="h-7 w-full pl-6 pr-2 rounded text-[12px] focus:outline-none"
-                  style={{ border: "1px solid var(--slds-g-color-border-base-1)", backgroundColor: "var(--slds-g-color-background-base)" }} />
-              </div>
-            </div>
-          )}
-          <div className="overflow-y-auto" style={{ maxHeight: searchable ? 192 : MENU_MAX_H }}>
-            {filtered.map((opt) => (
-              <button key={opt} type="button" onClick={() => toggle(opt)}
-                className="w-full flex items-center gap-2 px-3 py-2 text-[12px] text-left transition-colors hover:bg-[#f3f3f3]"
-                style={{ color: "var(--slds-g-color-text-default)" }}>
-                <input type="checkbox" readOnly checked={selected.includes(opt)} className="h-3.5 w-3.5 rounded flex-shrink-0" style={{ accentColor: "#145F33" }} />
-                <span>{opt}</span>
-              </button>
-            ))}
-            {filtered.length === 0 && <p className="px-3 py-3 text-[12px]" style={{ color: "var(--slds-g-color-text-weak)" }}>No results</p>}
-          </div>
-        </div>,
-        document.body,
-      )
-    : null;
-
-  return (
-    <div>
-      <button ref={triggerRef} type="button" onClick={() => setOpen((p) => !p)}
-        className="h-9 w-full px-3 flex items-center justify-between rounded slds-text-4 focus:outline-none focus:ring-1 focus:ring-[#145F33] text-left"
-        style={{ border: `1px solid ${hasError ? "#c23934" : "var(--slds-g-color-border-base-1)"}`, backgroundColor: "var(--slds-g-color-background-base)", color: selected.length ? "var(--slds-g-color-text-default)" : "var(--slds-g-color-text-weak)", borderRadius: 4 }}>
-        <span className="truncate">
-          {selected.length === 0 ? placeholder : selected.length === 1 ? selected[0] : `${selected.length} selected`}
-        </span>
-        <ChevronDown className="h-3.5 w-3.5 flex-shrink-0 ml-1" style={{ color: "var(--slds-g-color-text-weak)" }} />
-      </button>
-      {selected.length > 0 && (
-        <div className="flex flex-wrap gap-1 mt-1.5">
-          {selected.map((v) => (
-            <span key={v} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium"
-              style={{ backgroundColor: "rgba(20,95,51,0.1)", color: "#145F33", border: "1px solid rgba(20,95,51,0.2)" }}>
-              {v}
-              <button type="button" onClick={(e) => { e.stopPropagation(); toggle(v); }} className="hover:opacity-70" aria-label={`Remove ${v}`}>
-                <X className="h-2.5 w-2.5" />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-      {menu}
-    </div>
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger id={id} className="w-full" aria-invalid={hasError || undefined}>
+        <SelectValue placeholder={placeholder} />
+      </SelectTrigger>
+      <SelectContent className="max-h-[260px]">
+        {options.map((opt) => (
+          <SelectItem key={opt} value={opt}>{opt}</SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -984,8 +834,8 @@ export function AcademicTermsView({
                 <div className="space-y-4">
                   {/* Description */}
                   <div className="space-y-1.5">
-                    <label className={labelCls} style={labelStyle}>Description <span className="text-red-600">*</span></label>
-                    <PortalSelect value={yearForm.description} onChange={(v) => setYearField("description", v)}
+                    <label htmlFor="academic-year-description" className={labelCls} style={labelStyle}>Description <span className="text-red-600">*</span></label>
+                    <OptionSelect id="academic-year-description" value={yearForm.description} onChange={(v) => setYearField("description", v)}
                       options={DESCRIPTION_VALUES} placeholder="Select Academic Year" hasError={!!yearErrors.description} />
                     {yearErrors.description && errMsg(yearErrors.description)}
                   </div>
@@ -993,8 +843,8 @@ export function AcademicTermsView({
                   {/* Term Type + GPA Calculation */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <label className={labelCls} style={labelStyle}>Term Type <span className="text-red-600">*</span></label>
-                      <PortalSelect value={yearForm.termType} onChange={(v) => setYearField("termType", v)}
+                      <label htmlFor="academic-year-term-type" className={labelCls} style={labelStyle}>Term Type <span className="text-red-600">*</span></label>
+                      <OptionSelect id="academic-year-term-type" value={yearForm.termType} onChange={(v) => setYearField("termType", v)}
                         options={TERM_TYPES} placeholder="Select Term Type" hasError={!!yearErrors.termType} />
                       {yearErrors.termType && errMsg(yearErrors.termType)}
                     </div>
@@ -1127,9 +977,9 @@ export function AcademicTermsView({
               </div>
               {termErrors.overlap && errMsg(termErrors.overlap)}
               <div className="space-y-1.5">
-                <label className={labelCls} style={labelStyle}>Reporting Period</label>
-                <MultiSelect options={REPORTING_PERIOD_VALUES} selected={termForm.reportingPeriods}
-                  onChange={(v) => setTermField("reportingPeriods", v)} placeholder="Select Reporting Periods" />
+                <label htmlFor="academic-term-reporting-periods" className={labelCls} style={labelStyle}>Reporting Period</label>
+                <MultiSelect id="academic-term-reporting-periods" options={REPORTING_PERIOD_VALUES} value={termForm.reportingPeriods}
+                  onValueChange={(v) => setTermField("reportingPeriods", v)} placeholder="Select Reporting Periods" />
               </div>
               <div className="flex items-center justify-end gap-2 pt-2" style={{ borderTop: "1px solid var(--slds-g-color-border-base-1)" }}>
                 {secondaryBtn("Cancel", () => setTermModalMode(null))}
@@ -1228,9 +1078,9 @@ export function AcademicTermsView({
           <div className="space-y-4 pt-2">
             <div className="space-y-1.5">
               <label className={labelCls} style={labelStyle}>Grading Codes <span className="text-red-600">*</span></label>
-              <MultiSelect options={GRADING_CODES} selected={selectedGradingCodes}
-                onChange={(v) => { setSelectedGradingCodes(v); setGradingError(""); }}
-                placeholder="Select grading codes" searchable hasError={!!gradingError} />
+              <MultiSelect options={GRADING_CODES} value={selectedGradingCodes}
+                onValueChange={(v) => { setSelectedGradingCodes(v); setGradingError(""); }}
+                placeholder="Select grading codes" searchable aria-label="Grading codes" aria-invalid={!!gradingError || undefined} />
               {gradingError && errMsg(gradingError)}
             </div>
             <div className="flex items-center justify-end gap-2 pt-2" style={{ borderTop: "1px solid var(--slds-g-color-border-base-1)" }}>
