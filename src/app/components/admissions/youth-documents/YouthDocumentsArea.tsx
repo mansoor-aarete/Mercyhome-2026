@@ -11,6 +11,7 @@ import {
   FileText,
   Lock,
   RefreshCw,
+  Send,
   Upload,
 } from "@/app/lib/lucide-icons";
 import { toast } from "sonner";
@@ -84,6 +85,18 @@ import {
 } from "./YouthDocumentsPersonaSwitcher";
 import { YouthDocumentFormDialog } from "./YouthDocumentFormDialog";
 import { YouthDocumentRecordDialog } from "./YouthDocumentRecordDialog";
+import {
+  attestationDocumentKey,
+  documentAttestationStatus,
+  isAttestationEligible,
+  useAttestationRequests,
+} from "../../../data/attestationRequestStore";
+import { AttestationStatusBadge } from "../attestation/AttestationStatusBadge";
+import { AttestationDetailsDialog } from "../attestation/AttestationDetailsDialog";
+import {
+  SendForAttestationDialog,
+  type AttestationDocumentRef,
+} from "../attestation/SendForAttestationDialog";
 
 // Youth Documents (US 20147) — Youth's Profile > Admissions > Overview >
 // Documents. Rows are the Youth's AUTHORIZED documents grouped by effective
@@ -307,9 +320,8 @@ function LegacyDocuments({ youthId }: { youthId: string }) {
 // Information and Consent documents. PROTOTYPE: no portal or email — the
 // document store has no status / history field, so the "Renewal requested"
 // flag is kept in memory for the session only.
-const isRenewable = (documentType: string) =>
-  documentType === "Release of Information" ||
-  documentType.startsWith("Consent/Agreement");
+// The same documents US 20579 can send for attestation: one shared rule.
+const isRenewable = isAttestationEligible;
 const renewalRequested = new Set<string>();
 
 function VerifiedYouthDocuments({
@@ -356,6 +368,48 @@ function VerifiedYouthDocuments({
     toast.success(`Renewal request sent to ${youthName}'s portal`);
   };
   const tableId = `youth-documents-table-${ownerKey.replace(/[^A-Za-z0-9_-]/g, "_")}`;
+
+  // Send for Attestation (US 20579): the same store, dialogs and status as
+  // the Documents Checklist, keyed by this youth's Constituent ID.
+  const attestationRead = useAttestationRequests();
+  const [sendTarget, setSendTarget] =
+    useState<AttestationDocumentRef | null>(null);
+  const [detailsTarget, setDetailsTarget] =
+    useState<AttestationDocumentRef | null>(null);
+  const attestationRef = (d: {
+    documentType: string;
+    documentName: string;
+  }): AttestationDocumentRef => ({
+    documentKey: attestationDocumentKey(d.documentType, d.documentName),
+    documentName: d.documentName,
+    documentType: d.documentType,
+  });
+  const attestationCell = (d: {
+    documentType: string;
+    documentName: string;
+  }) => {
+    if (!youthId || !isAttestationEligible(d.documentType))
+      return (
+        <span className="text-[var(--slds-g-color-text-weak)]">—</span>
+      );
+    const ref = attestationRef(d);
+    const status = documentAttestationStatus(
+      attestationRead.status === "ok" ? attestationRead.requests : [],
+      youthId,
+      ref.documentKey,
+    );
+    return (
+      <AttestationStatusBadge
+        status={status}
+        documentName={d.documentName}
+        onOpen={
+          status === "Not Sent" ? undefined : () => setDetailsTarget(ref)
+        }
+      />
+    );
+  };
+  // Desktop: two more columns after the six approved ones.
+  const columnCount = DOC_COLUMNS.length + (youthId ? 2 : 0);
 
   // Reads go through the service; a failure shows an error with Retry.
   useEffect(() => {
@@ -758,6 +812,11 @@ function VerifiedYouthDocuments({
                           </span>,
                         ],
                         ["Date Filed", isoToMdy(d.dateFiled)],
+                        ...(youthId
+                          ? ([
+                              ["Attestation Status", attestationCell(d)],
+                            ] as [string, React.ReactNode][])
+                          : []),
                       ]}
                       moreFields={[
                         ["Date Executed", isoToMdy(d.dateExecuted)],
@@ -772,19 +831,32 @@ function VerifiedYouthDocuments({
                         )
                       }
                       menuLabel={d.documentName}
-                      menu={
-                        renewOnPhone &&
-                        isRenewable(d.documentType) &&
-                        !renewed.has(d.id)
-                          ? [
-                              {
-                                label: "Click to renew",
-                                icon: <RefreshCw aria-hidden="true" />,
-                                onSelect: () => requestRenewal(d.id),
-                              },
-                            ]
-                          : undefined
-                      }
+                      menu={(() => {
+                        const items = [
+                          ...(renewOnPhone &&
+                          isRenewable(d.documentType) &&
+                          !renewed.has(d.id)
+                            ? [
+                                {
+                                  label: "Click to renew",
+                                  icon: <RefreshCw aria-hidden="true" />,
+                                  onSelect: () => requestRenewal(d.id),
+                                },
+                              ]
+                            : []),
+                          ...(youthId && isAttestationEligible(d.documentType)
+                            ? [
+                                {
+                                  label: "Send for Attestation",
+                                  icon: <Send aria-hidden="true" />,
+                                  onSelect: () =>
+                                    setSendTarget(attestationRef(d)),
+                                },
+                              ]
+                            : []),
+                        ];
+                        return items.length ? items : undefined;
+                      })()}
                     />
                   ))}
                 </Fragment>
@@ -818,12 +890,22 @@ function VerifiedYouthDocuments({
                   {DOC_COLUMNS.map((c) =>
                     renderHeader(c.key, c.label),
                   )}
+                  {youthId && (
+                    <>
+                      <TableHead variant="slds" size="md">
+                        Attestation Status
+                      </TableHead>
+                      <TableHead variant="slds" size="md">
+                        Actions
+                      </TableHead>
+                    </>
+                  )}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {result.totalRows === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={DOC_COLUMNS.length}>
+                    <TableCell colSpan={columnCount}>
                       <div className="flex flex-col items-center gap-2 py-8">
                         <p>
                           No documents match the selected
@@ -845,7 +927,7 @@ function VerifiedYouthDocuments({
                     <Fragment key={g.folder}>
                       <TableRow className="bg-[var(--slds-g-color-background-alt)] hover:bg-[var(--slds-g-color-background-alt)]">
                         <TableCell
-                          colSpan={DOC_COLUMNS.length}
+                          colSpan={columnCount}
                           className="px-4 font-semibold whitespace-normal [overflow-wrap:anywhere]"
                         >
                           {g.folder}{" "}
@@ -900,6 +982,27 @@ function VerifiedYouthDocuments({
                           <TableCell className="px-4 whitespace-nowrap">
                             {isoToMdy(d.expirationDate)}
                           </TableCell>
+                          {youthId && (
+                            <>
+                              <TableCell className="px-4">
+                                {attestationCell(d)}
+                              </TableCell>
+                              <TableCell className="px-4">
+                                {isAttestationEligible(d.documentType) && (
+                                  <Button
+                                    size="xs"
+                                    variant="outline-primary"
+                                    onClick={() =>
+                                      setSendTarget(attestationRef(d))
+                                    }
+                                  >
+                                    <Send aria-hidden="true" />
+                                    Send for Attestation
+                                  </Button>
+                                )}
+                              </TableCell>
+                            </>
+                          )}
                         </TableRow>
                       ))}
                     </Fragment>
@@ -957,6 +1060,24 @@ function VerifiedYouthDocuments({
         onEdit={(d) => setEditId(d.id)}
       />
 
+      {sendTarget && youthId && (
+        <SendForAttestationDialog
+          youthId={youthId}
+          youthName={youthName}
+          documents={[sendTarget]}
+          onClose={() => setSendTarget(null)}
+        />
+      )}
+      {detailsTarget && youthId && (
+        <AttestationDetailsDialog
+          youthId={youthId}
+          youthName={youthName}
+          documentKey={detailsTarget.documentKey}
+          documentName={detailsTarget.documentName}
+          onClose={() => setDetailsTarget(null)}
+        />
+      )}
+
       {/* Mounted only while open so every session starts from a fresh
           form. */}
       {uploadOpen && (
@@ -999,6 +1120,8 @@ function VerifiedYouthDocuments({
         setViewId(null);
         setEditId(null);
         setUploadOpen(false);
+        setSendTarget(null);
+        setDetailsTarget(null);
         setActivity({ dirty: false, busy: false });
       }}
     >

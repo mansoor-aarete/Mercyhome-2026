@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   Download,
   FileText,
   Plus,
   Search,
+  Send,
   Upload,
 } from "@/app/lib/lucide-icons";
 import { toast } from "sonner@2.0.3";
@@ -62,6 +63,24 @@ import {
 import { buildTablePdf } from "../../lib/simplePdf";
 import { ROITrackingSection } from "./ROITrackingSection";
 import { YouthDocumentFormDialog } from "./youth-documents/YouthDocumentFormDialog";
+import { useIsMobile } from "../ui/use-mobile";
+import {
+  MobileCardList,
+  MobileRecordCard,
+} from "../pages/CommunityCareMobileList";
+import {
+  documentAttestationStatus,
+  isAttestationEligible,
+  useAttestationRequests,
+  type AttestationStatus,
+} from "../../data/attestationRequestStore";
+import { resolveYouthConstituent } from "../../lib/youthIdentity";
+import { AttestationStatusBadge } from "./attestation/AttestationStatusBadge";
+import { AttestationDetailsDialog } from "./attestation/AttestationDetailsDialog";
+import {
+  SendForAttestationDialog,
+  type AttestationDocumentRef,
+} from "./attestation/SendForAttestationDialog";
 
 type StatusFilter = "all" | "received" | "pending" | "not-applicable";
 
@@ -149,6 +168,24 @@ function downloadFolderPdf({
   URL.revokeObjectURL(url);
 }
 
+/** Send for Attestation (US 20579) on the checklist: null when the record
+ *  has no verified Youth (attestation is keyed by the youth's Constituent
+ *  ID). Checklist entries ARE the predefined documents: an entry's id is its
+ *  documentKey, so every line of a repeatable entry shares one status. */
+interface ChecklistAttestation {
+  statusOf: (item: AdmissionsChecklistItemDefinition) => AttestationStatus;
+  selected: ReadonlySet<string>;
+  onSelect: (itemIds: string[], selected: boolean) => void;
+  onSend: (items: AdmissionsChecklistItemDefinition[]) => void;
+  onOpenDetails: (item: AdmissionsChecklistItemDefinition) => void;
+}
+
+const attestationEligible = (
+  attestation: ChecklistAttestation | null,
+  item: AdmissionsChecklistItemDefinition,
+): attestation is ChecklistAttestation =>
+  !!attestation && isAttestationEligible(item.documentType);
+
 function ChecklistRow({
   item,
   line,
@@ -158,6 +195,8 @@ function ChecklistRow({
   disabled,
   onUpload,
   onAddMore,
+  attestation,
+  isMobile,
 }: {
   item: AdmissionsChecklistItemDefinition;
   line: AdmissionsChecklistLine;
@@ -170,11 +209,16 @@ function ChecklistRow({
     line: AdmissionsChecklistLine,
   ) => void;
   onAddMore: (item: AdmissionsChecklistItemDefinition) => void;
+  attestation: ChecklistAttestation | null;
+  isMobile: boolean;
 }) {
   const dateFiled = document?.dateFiled ?? line.dateFiled;
   const dateExecuted = document?.dateExecuted ?? line.dateExecuted;
   const bilingual = !!item.formCodes?.Spanish;
   const formCode = item.formCodes?.[line.language];
+  const lineName = `${item.name}${instanceIndex > 0 ? ` #${instanceIndex + 1}` : ""}`;
+  const eligible = attestationEligible(attestation, item);
+  const attestationStatus = eligible ? attestation.statusOf(item) : null;
 
   const update = (
     patch: Parameters<typeof updateChecklistLine>[2],
@@ -187,8 +231,183 @@ function ChecklistRow({
     if (successMessage) toast.success(successMessage);
   };
 
+  const version = bilingual ? (
+    <Select
+      value={line.language}
+      disabled={disabled || line.notApplicable}
+      onValueChange={(language) =>
+        update({
+          language: language as AdmissionsChecklistLine["language"],
+        })
+      }
+    >
+      <SelectTrigger
+        size="sm"
+        aria-label={`Version for ${item.name}`}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="English">English</SelectItem>
+        <SelectItem value="Spanish">Spanish</SelectItem>
+      </SelectContent>
+    </Select>
+  ) : (
+    <span className="slds-text-3 text-[var(--slds-g-color-text-weak)]">
+      —
+    </span>
+  );
+
+  const received = (
+    <div className="flex items-center gap-2">
+      <Checkbox
+        checked={line.received}
+        disabled={disabled || line.notApplicable}
+        aria-label={`Received ${item.name}${instanceIndex ? ` ${instanceIndex + 1}` : ""}`}
+        onCheckedChange={(checked) =>
+          update({ received: checked === true })
+        }
+      />
+      <span className="slds-text-3 text-[var(--slds-g-color-text-default)]">
+        Received
+      </span>
+    </div>
+  );
+
+  const attestationCell = attestationStatus ? (
+    <AttestationStatusBadge
+      status={attestationStatus}
+      documentName={item.name}
+      onOpen={
+        attestationStatus === "Not Sent"
+          ? undefined
+          : () => attestation!.onOpenDetails(item)
+      }
+    />
+  ) : (
+    <span className="slds-text-3 text-[var(--slds-g-color-text-weak)]">
+      —
+    </span>
+  );
+
+  const actionButtons = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        size="xs"
+        variant="outline"
+        disabled={disabled || line.notApplicable}
+        onClick={() => onUpload(item, line)}
+      >
+        <Upload aria-hidden="true" />
+        {line.documentId ? "Upload Another" : "Upload"}
+      </Button>
+      <Button
+        size="xs"
+        variant="ghost"
+        disabled={disabled}
+        onClick={() =>
+          update(
+            { notApplicable: !line.notApplicable },
+            line.notApplicable
+              ? "Checklist item restored."
+              : "Checklist item marked N/A.",
+          )
+        }
+      >
+        {line.notApplicable ? "Restore" : "N/A"}
+      </Button>
+      {item.repeatable && instanceIndex === 0 && (
+        <Button
+          size="xs"
+          variant="ghost"
+          disabled={disabled}
+          onClick={() => onAddMore(item)}
+        >
+          <Plus aria-hidden="true" />
+          Add more
+        </Button>
+      )}
+      {/* Phones offer it in the card's ⋯ menu instead. */}
+      {eligible && !isMobile && (
+        <Button
+          size="xs"
+          variant="outline-primary"
+          onClick={() => attestation.onSend([item])}
+        >
+          <Send aria-hidden="true" />
+          Send for Attestation
+        </Button>
+      )}
+    </div>
+  );
+
+  // Phones (US 20579 §8): the line as a card; Send for Attestation in the
+  // card's ⋯ menu. Every control of the desktop row is kept.
+  if (isMobile)
+    return (
+      <MobileRecordCard
+        title={
+          <>
+            {lineName}
+            {item.required && (
+              <span className="ml-1 text-destructive" aria-label="Required">
+                *
+              </span>
+            )}
+            {formCode && !item.name.startsWith(formCode) && (
+              <div className="mt-0.5 slds-text-2 font-normal text-[var(--slds-g-color-text-weak)]">
+                {formCode}
+              </div>
+            )}
+          </>
+        }
+        fields={[
+          ["Status", <StatusBadge line={line} />],
+          ...(attestation
+            ? ([["Attestation Status", attestationCell]] as [string, ReactNode][])
+            : []),
+          ["Date Filed", dateFiled ? isoToMdy(dateFiled) : "—"],
+        ]}
+        moreFields={[
+          ["Version", version],
+          ["Date Executed/Completed", dateExecuted ? isoToMdy(dateExecuted) : "—"],
+        ]}
+        actions={
+          <div className="space-y-2">
+            {received}
+            {actionButtons}
+          </div>
+        }
+        menuLabel={lineName}
+        menu={
+          eligible
+            ? [
+                {
+                  label: "Send for Attestation",
+                  icon: <Send aria-hidden="true" />,
+                  onSelect: () => attestation.onSend([item]),
+                },
+              ]
+            : undefined
+        }
+      />
+    );
+
   return (
     <TableRow>
+      {attestation && (
+        <TableCell className="w-10 px-4 py-3">
+          {eligible && (
+            <Checkbox
+              checked={attestation.selected.has(item.id)}
+              aria-label={`Select ${lineName} for attestation`}
+              onCheckedChange={(checked) =>
+                attestation.onSelect([item.id], checked === true)
+              }
+            />
+          )}
+        </TableCell>
+      )}
       <TableCell wrap className="min-w-64 px-4 py-3">
         <div className="flex items-start gap-2">
           <FileText
@@ -213,49 +432,8 @@ function ChecklistRow({
           </div>
         </div>
       </TableCell>
-      <TableCell className="min-w-32 px-4 py-3">
-        {bilingual ? (
-          <Select
-            value={line.language}
-            disabled={disabled || line.notApplicable}
-            onValueChange={(language) =>
-              update({
-                language: language as AdmissionsChecklistLine["language"],
-              })
-            }
-          >
-            <SelectTrigger
-              size="sm"
-              aria-label={`Version for ${item.name}`}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="English">English</SelectItem>
-              <SelectItem value="Spanish">Spanish</SelectItem>
-            </SelectContent>
-          </Select>
-        ) : (
-          <span className="slds-text-3 text-[var(--slds-g-color-text-weak)]">
-            —
-          </span>
-        )}
-      </TableCell>
-      <TableCell className="px-4 py-3">
-        <div className="flex items-center gap-2">
-          <Checkbox
-            checked={line.received}
-            disabled={disabled || line.notApplicable}
-            aria-label={`Received ${item.name}${instanceIndex ? ` ${instanceIndex + 1}` : ""}`}
-            onCheckedChange={(checked) =>
-              update({ received: checked === true })
-            }
-          />
-          <span className="slds-text-3 text-[var(--slds-g-color-text-default)]">
-            Received
-          </span>
-        </div>
-      </TableCell>
+      <TableCell className="min-w-32 px-4 py-3">{version}</TableCell>
+      <TableCell className="px-4 py-3">{received}</TableCell>
       <TableCell className="px-4 py-3 slds-text-3 text-[var(--slds-g-color-text-weak)]">
         {dateFiled ? isoToMdy(dateFiled) : "—"}
       </TableCell>
@@ -265,45 +443,10 @@ function ChecklistRow({
       <TableCell className="px-4 py-3">
         <StatusBadge line={line} />
       </TableCell>
-      <TableCell className="min-w-56 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="xs"
-            variant="outline"
-            disabled={disabled || line.notApplicable}
-            onClick={() => onUpload(item, line)}
-          >
-            <Upload aria-hidden="true" />
-            {line.documentId ? "Upload Another" : "Upload"}
-          </Button>
-          <Button
-            size="xs"
-            variant="ghost"
-            disabled={disabled}
-            onClick={() =>
-              update(
-                { notApplicable: !line.notApplicable },
-                line.notApplicable
-                  ? "Checklist item restored."
-                  : "Checklist item marked N/A.",
-              )
-            }
-          >
-            {line.notApplicable ? "Restore" : "N/A"}
-          </Button>
-          {item.repeatable && instanceIndex === 0 && (
-            <Button
-              size="xs"
-              variant="ghost"
-              disabled={disabled}
-              onClick={() => onAddMore(item)}
-            >
-              <Plus aria-hidden="true" />
-              Add more
-            </Button>
-          )}
-        </div>
-      </TableCell>
+      {attestation && (
+        <TableCell className="px-4 py-3">{attestationCell}</TableCell>
+      )}
+      <TableCell className="min-w-56 px-4 py-3">{actionButtons}</TableCell>
     </TableRow>
   );
 }
@@ -317,6 +460,8 @@ function FolderAccordion({
   disabled,
   onUpload,
   onAddMore,
+  attestation,
+  isMobile,
 }: {
   section: AdmissionsChecklistSectionDefinition;
   lines: AdmissionsChecklistLine[];
@@ -329,11 +474,44 @@ function FolderAccordion({
     line: AdmissionsChecklistLine,
   ) => void;
   onAddMore: (item: AdmissionsChecklistItemDefinition) => void;
+  attestation: ChecklistAttestation | null;
+  isMobile: boolean;
 }) {
   const sectionLines = lines.filter((line) =>
     section.items.some((item) => item.id === line.itemId),
   );
   const received = sectionLines.filter((line) => line.received).length;
+  // Select-all for this folder's eligible entries (US 20579 bulk send).
+  const eligibleIds = section.items
+    .filter((item) => attestationEligible(attestation, item))
+    .map((item) => item.id);
+  const selectedCount = eligibleIds.filter((id) =>
+    attestation?.selected.has(id),
+  ).length;
+  const columnCount = attestation ? 9 : 7;
+  const rows = section.items.flatMap((item) =>
+    lines
+      .filter((line) => line.itemId === item.id)
+      .map((line, index) => (
+        <ChecklistRow
+          key={line.id}
+          item={item}
+          line={line}
+          instanceIndex={index}
+          checklistKey={checklistKey}
+          document={
+            line.documentId
+              ? documents.get(line.documentId)
+              : undefined
+          }
+          disabled={disabled}
+          onUpload={onUpload}
+          onAddMore={onAddMore}
+          attestation={attestation}
+          isMobile={isMobile}
+        />
+      )),
+  );
 
   return (
     <AccordionItem
@@ -374,9 +552,37 @@ function FolderAccordion({
         </Button>
       </div>
       <AccordionContent className="p-0">
-        <Table className="min-w-[1040px]">
+        {isMobile ? (
+          section.items.length === 0 ? (
+            <p className="px-4 py-6 text-center slds-text-3 text-[var(--slds-g-color-text-weak)]">
+              No checklist documents are configured for this folder.
+            </p>
+          ) : (
+            <MobileCardList label={section.name}>{rows}</MobileCardList>
+          )
+        ) : (
+        <Table className={attestation ? "min-w-[1280px]" : "min-w-[1040px]"}>
           <TableHeader>
             <TableRow hoverable={false}>
+              {attestation && (
+                <TableHead variant="slds" className="w-10">
+                  {eligibleIds.length > 0 && (
+                    <Checkbox
+                      checked={
+                        selectedCount === 0
+                          ? false
+                          : selectedCount === eligibleIds.length
+                            ? true
+                            : "indeterminate"
+                      }
+                      aria-label={`Select all in ${section.name} for attestation`}
+                      onCheckedChange={(checked) =>
+                        attestation.onSelect(eligibleIds, checked === true)
+                      }
+                    />
+                  )}
+                </TableHead>
+              )}
               <TableHead variant="slds">Document</TableHead>
               <TableHead variant="slds">Version</TableHead>
               <TableHead variant="slds">Received</TableHead>
@@ -385,6 +591,9 @@ function FolderAccordion({
                 Date Executed/Completed
               </TableHead>
               <TableHead variant="slds">Status</TableHead>
+              {attestation && (
+                <TableHead variant="slds">Attestation Status</TableHead>
+              )}
               <TableHead variant="slds">Actions</TableHead>
             </TableRow>
           </TableHeader>
@@ -392,37 +601,18 @@ function FolderAccordion({
             {section.items.length === 0 ? (
               <TableRow hoverable={false}>
                 <TableCell
-                  colSpan={7}
+                  colSpan={columnCount}
                   className="px-4 py-6 text-center slds-text-3 text-[var(--slds-g-color-text-weak)]"
                 >
                   No checklist documents are configured for this folder.
                 </TableCell>
               </TableRow>
             ) : (
-              section.items.flatMap((item) =>
-                lines
-                  .filter((line) => line.itemId === item.id)
-                  .map((line, index) => (
-                    <ChecklistRow
-                      key={line.id}
-                      item={item}
-                      line={line}
-                      instanceIndex={index}
-                      checklistKey={checklistKey}
-                      document={
-                        line.documentId
-                          ? documents.get(line.documentId)
-                          : undefined
-                      }
-                      disabled={disabled}
-                      onUpload={onUpload}
-                      onAddMore={onAddMore}
-                    />
-                  )),
-              )
+              rows
             )}
           </TableBody>
         </Table>
+        )}
       </AccordionContent>
     </AccordionItem>
   );
@@ -465,6 +655,49 @@ export function DocumentsChecklistPanel({
   const checklist = useAdmissionsDocumentChecklist(scope);
   const youthDocuments = useYouthDocuments(scope);
   const roiRecords = useROIRecords(scope);
+  const isMobile = useIsMobile();
+  // Send for Attestation (US 20579): keyed by the youth's Constituent ID, so
+  // only a record with a verified Youth offers it.
+  const youthId = scope?.primary.kind === "youth" ? scope.primary.id : null;
+  const youthName = youthId ? (resolveYouthConstituent(youthId)?.name ?? "") : "";
+  const attestationRead = useAttestationRequests();
+  const [attestationSelected, setAttestationSelected] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [sendTarget, setSendTarget] = useState<AttestationDocumentRef[] | null>(
+    null,
+  );
+  const [detailsTarget, setDetailsTarget] =
+    useState<AdmissionsChecklistItemDefinition | null>(null);
+  const toAttestationDoc = (
+    item: AdmissionsChecklistItemDefinition,
+  ): AttestationDocumentRef => ({
+    documentKey: item.id,
+    documentName: item.documentName,
+    documentType: item.documentType,
+  });
+  const attestation: ChecklistAttestation | null = youthId
+    ? {
+        statusOf: (item) =>
+          documentAttestationStatus(
+            attestationRead.status === "ok" ? attestationRead.requests : [],
+            youthId,
+            item.id,
+          ),
+        selected: attestationSelected,
+        onSelect: (ids, on) =>
+          setAttestationSelected((current) => {
+            const next = new Set(current);
+            ids.forEach((id) => (on ? next.add(id) : next.delete(id)));
+            return next;
+          }),
+        onSend: (items) => setSendTarget(items.map(toAttestationDoc)),
+        onOpenDetails: setDetailsTarget,
+      }
+    : null;
+  const bulkItems = ADMISSIONS_CHECKLIST_SECTIONS.flatMap(
+    (section) => section.items,
+  ).filter((item) => attestationSelected.has(item.id));
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [uploadTarget, setUploadTarget] = useState<{
@@ -612,6 +845,16 @@ export function DocumentsChecklistPanel({
               {label}
             </Button>
           ))}
+          {attestation && bulkItems.length > 0 && !isMobile && (
+            <Button
+              size="sm"
+              variant="outline-primary"
+              onClick={() => attestation.onSend(bulkItems)}
+            >
+              <Send aria-hidden="true" />
+              Send for Attestation ({bulkItems.length})
+            </Button>
+          )}
         </div>
         <Input
           size="md"
@@ -666,6 +909,8 @@ export function DocumentsChecklistPanel({
                   setUploadTarget({ item, line })
                 }
                 onAddMore={handleAddMore}
+                attestation={attestation}
+                isMobile={isMobile}
               />
             ),
           )}
@@ -691,6 +936,31 @@ export function DocumentsChecklistPanel({
             Clear filters
           </Button>
         </div>
+      )}
+
+      {sendTarget && youthId && (
+        <SendForAttestationDialog
+          youthId={youthId}
+          youthName={youthName}
+          documents={sendTarget}
+          onClose={() => setSendTarget(null)}
+          onSent={() =>
+            setAttestationSelected((current) => {
+              const next = new Set(current);
+              sendTarget.forEach((d) => next.delete(d.documentKey));
+              return next;
+            })
+          }
+        />
+      )}
+      {detailsTarget && youthId && (
+        <AttestationDetailsDialog
+          youthId={youthId}
+          youthName={youthName}
+          documentKey={detailsTarget.id}
+          documentName={detailsTarget.documentName}
+          onClose={() => setDetailsTarget(null)}
+        />
       )}
 
       {uploadTarget && scope && (
