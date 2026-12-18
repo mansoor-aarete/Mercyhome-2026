@@ -277,6 +277,7 @@ import {
 } from "./CssrsScreenerFields";
 import { LeadDetailTutorScheduledSessionsTab } from "./LeadDetailTutorScheduledSessionsTab";
 import { YouthAcademicsView } from "./YouthAcademicsView";
+import { caseDetailsSchoolForLead } from "../../data/academicSchools";
 import { LeadDetailClassesTab } from "./LeadDetailClassesTab";
 import { LeadDetailNeedsDialog } from "./LeadDetailNeedsDialog";
 import { ConstituentDetailsView } from "./ConstituentDetailsView";
@@ -1747,8 +1748,11 @@ Contact Information:
     intendedProgram: "A Program #2",
     category: "Closing",
     schoolType: "Current", // "Current" or "Intended"
-    currentIntendedSchool: "Existing",
-    grade: "Grade 10",
+    // US 20580 Part D1: the school + grade recorded for this Admission (the
+    // same one Academics shows); no recorded school → empty.
+    currentIntendedSchool:
+      caseDetailsSchoolForLead(String(lead.id))?.schoolName ?? "",
+    grade: caseDetailsSchoolForLead(String(lead.id))?.grade ?? "Grade 10",
     iep504Plan: "Yes",
   });
 
@@ -13019,7 +13023,15 @@ Contact Information:
                   )}
                   {!isCommunityCareMemberNav &&
                     activeOverviewSection ===
-                    "relationships" && <RelationshipsSection />}
+                    "relationships" && (
+                    <RelationshipsSection
+                      constituentId={
+                        youthConstituentId !== null
+                          ? String(youthConstituentId)
+                          : undefined
+                      }
+                    />
+                  )}
                   {!isCommunityCareMemberNav &&
                     activeOverviewSection === "connections" && (
                     <ConnectionsSection

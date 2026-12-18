@@ -124,7 +124,7 @@ describe("Courses tab (Screens 06–08)", () => {
     expect(text()).toContain("Assigned courses (3)")
     expect(rowsOf("Assigned courses")).toEqual([
       ["English II", "English Language Arts", "View grades"],
-      ["Algebra II", "Mathematics", "View grades"],
+      ["Algebra II", "Math", "View grades"],
       ["Chemistry", "Science", "View grades"],
     ])
     // Screen-08 has no Homework link.

@@ -4,10 +4,13 @@
 // search over every other school in the system. Schools already ACTIVE for
 // the youth are never offered. Each selected school is linked with today as
 // its start date; a ready school also enrols the youth in its current term.
+// Part D1: each link also adds a "School" relationship to the youth's
+// Relationships (Start Date = today).
 
 import { useMemo, useState } from "react"
 import { toast } from "sonner"
 import { Alert, AlertDescription } from "../../ui/alert"
+import { addSchoolRelationshipsForLinks } from "../../../data/constituentRelationshipStore"
 import { Badge } from "../../ui/badge"
 import { Button } from "../../ui/button"
 import { Card } from "../../ui/card"
@@ -117,6 +120,7 @@ export function LinkSchoolsDialog({
       setError(result.error)
       return
     }
+    addSchoolRelationshipsForLinks(youthId, result.value)
     toast.success(
       n === 1 ? `${findSchool(selected[0])?.name ?? "School"} linked.` : `${n} schools linked.`,
     )
@@ -181,7 +185,7 @@ export function LinkSchoolsDialog({
           <Alert variant="success">
             <AlertDescription>
               <p>
-                Each selected school is linked with a{" "}
+                Each selected school will create a relationship with a{" "}
                 <strong>start date of today ({formatIsoMdy(todayIso())})</strong>. You can select more
                 than one.
               </p>

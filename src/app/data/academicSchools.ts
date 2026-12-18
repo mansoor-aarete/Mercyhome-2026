@@ -1,60 +1,67 @@
-// Schools in the system (US 20580 Part A) — one shared, read-only module.
+// Schools in the system (US 20580) — one shared, read-only module.
 //
-// The school list is the one Admissions → Case Details → Case Information
-// already uses for its School lookup (moved here unchanged; Case Details
-// starts from it exactly as before). Academics adds each school's academic
-// setup: terms, levels and a course catalogue. PROTOTYPE: school setup is not
-// built, so this is demo data. A school with no term is "Setup incomplete".
+// Part D1: a school IS a School-role Organization constituent. The list is
+// every Organization constituent with role School (the 10 seeded schools +
+// any created in the session, e.g. Case Details "+ New School"). Each
+// school's academic setup (levels, terms + reporting periods, courses with an
+// academic level) comes from schoolSetupStore, keyed by the org's
+// Constituent ID; an org with no setup has none ("Setup incomplete").
 //
-// Term ids are global numbers because the existing academic pieces key on
-// them (School Transportation per Youth + term, report-card periods, grade
-// and homework seeds). Roosevelt High School reuses the existing mock terms
-// 1, 2 and 4 and Lincoln Elementary the old term 3, so the existing demo
-// courses, report cards, grades and homework stay attached.
+// Academics keys links, courses, report cards and transport on a school id.
+// The 10 seeded schools keep ids "1"–"10" (CASE_SCHOOL_ACCOUNTS maps them to
+// their org); a school created later uses its Constituent ID as its id.
+// Term ids are global numbers (the seed keeps the Part A–C term ids).
 
 import { ALL_LEADS } from "./mockLeadsData"
+import { CONSTITUENTS, hasRole, type Constituent } from "./mockConstituents"
+import { getSchoolSetup, yearKey, type SchoolSetup } from "./schoolSetupStore"
 import { isoToMdy, mdyToIso, toLocalIso } from "../lib/dateFormat"
 import { STAFF_DIRECTORY } from "../lib/admissionShadowReportTask"
 
-/** The Case Details school lookup record (unchanged shape). */
+/** The Case Details school lookup record. */
 export interface CaseSchoolAccount {
   id: string
   name: string
   type: string
   level: string
+  /** The School Organization constituent (US 20580 Part D1). */
+  constituentId: number
 }
 
-/** Case Details' "Current/Intended School" list. */
+/** The 10 seeded schools: Academics school id → School Organization. */
 export const CASE_SCHOOL_ACCOUNTS: readonly CaseSchoolAccount[] = [
-  { id: "1", name: "Lincoln Elementary", type: "Public", level: "Elementary School" },
-  { id: "2", name: "Washington Middle School", type: "Public", level: "Middle School" },
-  { id: "3", name: "Roosevelt High School", type: "Public", level: "High School" },
-  { id: "4", name: "Jefferson Academy", type: "Charter", level: "K-12" },
-  { id: "5", name: "St. Mary's School", type: "Private", level: "K-12" },
-  { id: "6", name: "Holy Cross Academy", type: "Private", level: "High School" },
-  { id: "7", name: "Chicago Public School #42", type: "Public", level: "Elementary School" },
-  { id: "8", name: "Simeon Career Academy", type: "Public", level: "High School" },
-  { id: "9", name: "De La Salle Institute", type: "Private", level: "High School" },
-  { id: "10", name: "Morgan Park High School", type: "Public", level: "High School" },
+  { id: "1", name: "Lincoln Elementary", type: "Public", level: "Elementary School", constituentId: 9501 },
+  { id: "2", name: "Washington Middle School", type: "Public", level: "Middle School", constituentId: 9502 },
+  { id: "3", name: "Roosevelt High School", type: "Public", level: "High School", constituentId: 9503 },
+  { id: "4", name: "Jefferson Academy", type: "Charter", level: "K-12", constituentId: 9504 },
+  { id: "5", name: "St. Mary's School", type: "Private", level: "K-12", constituentId: 9505 },
+  { id: "6", name: "Holy Cross Academy", type: "Private", level: "High School", constituentId: 9506 },
+  { id: "7", name: "Chicago Public School #42", type: "Public", level: "Elementary School", constituentId: 9507 },
+  { id: "8", name: "Simeon Career Academy", type: "Public", level: "High School", constituentId: 9508 },
+  { id: "9", name: "De La Salle Institute", type: "Private", level: "High School", constituentId: 9509 },
+  { id: "10", name: "Morgan Park High School", type: "Public", level: "High School", constituentId: 9510 },
 ]
 
 /** Same shape as the academic term the existing Academics pieces use. */
 export interface SchoolTerm {
   id: number
   school: string
+  /** "{Academic Year} - {Term}" */
   term: string
   /** MM/DD/YYYY */
   startDate: string
   /** MM/DD/YYYY */
   endDate: string
+  /** The term's reporting period names (may be empty). */
+  reportingPeriods: readonly string[]
 }
 
 export interface SchoolCourse {
   id: number
   courseName: string
   subject: string
-  /** Academic levels this course is suggested for (US 20580 Part B). */
-  suggestedFor?: readonly string[]
+  /** The academic level the course is for (Part D1). */
+  level: string
 }
 
 /** An academic level set up at a school; only active levels can be used
@@ -67,137 +74,113 @@ export interface SchoolLevel {
 export interface SystemSchool extends CaseSchoolAccount {
   terms: SchoolTerm[]
   levels: SchoolLevel[]
-  /** The school's course catalogue. */
+  /** The school's active courses. */
   courses: SchoolCourse[]
-  /** Optional per-term course list (otherwise the catalogue is offered). */
-  coursesByTerm: Record<number, SchoolCourse[]>
 }
 
-// The existing Academics course catalogue (unchanged).
-const CATALOGUE: SchoolCourse[] = [
-  { id: 10, courseName: "Algebra I", subject: "Mathematics" },
-  { id: 11, courseName: "Algebra II", subject: "Mathematics" },
-  { id: 12, courseName: "Biology", subject: "Science" },
-  { id: 13, courseName: "Chemistry", subject: "Science" },
-  { id: 14, courseName: "English I", subject: "English Language Arts" },
-  { id: 15, courseName: "English II", subject: "English Language Arts" },
-  { id: 16, courseName: "Art 120: Figures and Shapes", subject: "Fine Arts" },
-  { id: 17, courseName: "Art 200: Painting", subject: "Fine Arts" },
-  { id: 18, courseName: "U.S. History", subject: "Social Studies" },
-  { id: 19, courseName: "World Geography", subject: "Social Studies" },
-  { id: 20, courseName: "Physical Education", subject: "Health & PE" },
-  { id: 21, courseName: "Computer Science I", subject: "Technology" },
-]
-const pick = (...ids: number[]) => CATALOGUE.filter((c) => ids.includes(c.id))
-/** A catalogue course with the level(s) it is suggested for. */
-const suggest = (id: number, ...levels: string[]): SchoolCourse => ({
-  ...CATALOGUE.find((c) => c.id === id)!,
-  suggestedFor: levels,
-})
-
-const levels = (names: string[], notActive: string[] = []): SchoolLevel[] =>
-  names.map((name) => ({ name, active: !notActive.includes(name) }))
-const HIGH_SCHOOL = ["Grade 9", "Grade 10", "Grade 11", "Grade 12"]
-
-type Setup = Pick<SystemSchool, "levels" | "courses"> &
-  Partial<Pick<SystemSchool, "coursesByTerm">> & {
-    terms: Omit<SchoolTerm, "school">[]
-  }
-
-// Demo academic setup per school id. Schools not listed have no term yet.
-// Part B demo: Roosevelt High School's current term (4) offers 3 courses
-// suggested for Grade 10 + 1 that isn't; Simeon Career Academy has Grade 10
-// and Grade 11 set up but NOT active.
-const SETUP: Record<string, Setup> = {
-  "1": {
-    levels: levels(["Grade 3", "Grade 4", "Grade 5"]),
-    courses: pick(14, 12, 19),
-    terms: [
-      { id: 3, term: "2023-2024 School Year - Semester 2", startDate: "01/22/2024", endDate: "05/10/2024" },
-      { id: 101, term: "2025-2026 School Year", startDate: "08/20/2025", endDate: "06/05/2026" },
-      { id: 102, term: "2026-2027 School Year - Semester 1", startDate: "08/24/2026", endDate: "01/15/2027" },
-    ],
-  },
-  "2": {
-    levels: levels(["Grade 6", "Grade 7", "Grade 8"]),
-    courses: pick(14, 10, 12, 18, 20),
-    terms: [
-      { id: 202, term: "2023-2024 School Year", startDate: "08/21/2023", endDate: "06/07/2024" },
-      { id: 201, term: "2026-2027 School Year - Trimester 2", startDate: "11/30/2026", endDate: "03/05/2027" },
-    ],
-  },
-  "3": {
-    levels: levels(HIGH_SCHOOL),
-    courses: CATALOGUE,
-    coursesByTerm: {
-      4: [
-        suggest(15, "Grade 10", "Grade 11"),
-        suggest(11, "Grade 10", "Grade 11"),
-        suggest(13, "Grade 10", "Grade 11"),
-        suggest(17),
-      ],
-    },
-    terms: [
-      { id: 1, term: "2024-2025 School Year - Semester 1", startDate: "08/26/2024", endDate: "01/17/2025" },
-      { id: 2, term: "2024-2025 School Year - Semester 2", startDate: "01/21/2025", endDate: "05/30/2025" },
-      { id: 4, term: "2026-2027 School Year - Semester 1", startDate: "08/24/2026", endDate: "01/15/2027" },
-      { id: 5, term: "2026-2027 School Year - Semester 2", startDate: "01/19/2027", endDate: "06/04/2027" },
-    ],
-  },
-  "8": {
-    levels: levels(HIGH_SCHOOL, ["Grade 10", "Grade 11"]),
-    courses: pick(14, 11, 13, 21),
-    coursesByTerm: {
-      801: [
-        suggest(14, "Grade 9", "Grade 10"),
-        suggest(11, "Grade 11", "Grade 12"),
-        suggest(13, "Grade 11", "Grade 12"),
-        suggest(21, "Grade 12"),
-      ],
-    },
-    terms: [
-      { id: 802, term: "2026-2027 School Year - Quarter 1", startDate: "08/24/2026", endDate: "10/30/2026" },
-      { id: 801, term: "2026-2027 School Year - Quarter 2", startDate: "11/02/2026", endDate: "01/22/2027" },
-    ],
-  },
-  "9": {
-    levels: levels(HIGH_SCHOOL),
-    courses: pick(15, 11, 13, 18),
-    terms: [
-      { id: 901, term: "2026-2027 School Year - Semester 1", startDate: "08/19/2026", endDate: "01/08/2027" },
-    ],
-  },
+/** Terms of a setup, labelled "{Academic Year} - {Term}" (each term once). */
+function setupTerms(name: string, setup: SchoolSetup): SchoolTerm[] {
+  const seen = new Set<number>()
+  const terms: SchoolTerm[] = []
+  for (const y of setup.years)
+    for (const t of setup.termsByYear[yearKey(y.description)] ?? []) {
+      if (seen.has(t.id)) continue
+      seen.add(t.id)
+      terms.push({
+        id: t.id,
+        school: name,
+        term: `${y.description} - ${t.term}`,
+        startDate: t.startDate,
+        endDate: t.endDate,
+        reportingPeriods: t.reportingPeriods,
+      })
+    }
+  return terms
 }
 
-export const SYSTEM_SCHOOLS: readonly SystemSchool[] = CASE_SCHOOL_ACCOUNTS.map((s) => {
-  const setup = SETUP[s.id]
+/** Type / level of schools created in the session ("+ New School"). */
+const NEW_SCHOOL_DETAILS = new Map<number, { type: string; level: string }>()
+
+function toSystemSchool(c: Constituent): SystemSchool {
+  const acct = CASE_SCHOOL_ACCOUNTS.find((a) => a.constituentId === c.id)
+  const setup = getSchoolSetup(c.id)
+  const extra = NEW_SCHOOL_DETAILS.get(c.id)
   return {
-    ...s,
-    levels: setup?.levels ?? [],
-    courses: setup?.courses ?? [],
-    coursesByTerm: setup?.coursesByTerm ?? {},
-    terms: (setup?.terms ?? []).map((t) => ({ ...t, school: s.name })),
+    id: acct?.id ?? String(c.id),
+    name: c.name,
+    type: acct?.type ?? extra?.type ?? "",
+    level: acct?.level ?? extra?.level ?? "",
+    constituentId: c.id,
+    terms: setupTerms(c.name, setup),
+    levels: setup.levels.map((l) => ({ name: l.academicLevel, active: l.active })),
+    courses: setup.courses
+      .filter((x) => x.status === "Active")
+      .map((x) => ({ id: x.id, courseName: x.courseName, subject: x.subjectArea, level: x.academicLevel })),
   }
-})
+}
 
+/** Every School-role Organization constituent: the seeded schools in their
+ *  usual order, then any created in the session. */
+export function listSystemSchools(): SystemSchool[] {
+  const rank = (c: Constituent) => {
+    const i = CASE_SCHOOL_ACCOUNTS.findIndex((a) => a.constituentId === c.id)
+    return i === -1 ? CASE_SCHOOL_ACCOUNTS.length : i
+  }
+  return CONSTITUENTS.filter((c) => c.type === "Organization" && hasRole(c, "School"))
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i)
+    .map(({ c }) => toSystemSchool(c))
+}
+
+/** A school by its Academics id; undefined when its org no longer exists. */
 export function findSchool(id: string): SystemSchool | undefined {
-  return SYSTEM_SCHOOLS.find((s) => s.id === id)
+  return listSystemSchools().find((s) => s.id === id)
 }
 
-/** The courses a school offers in a term: the term's own list, else the
- *  school's catalogue. */
-export function termCourseList(school: SystemSchool, termId: number): SchoolCourse[] {
-  return school.coursesByTerm[termId] ?? school.courses
+/** Creates a School-role Organization constituent (Case Details "+ New
+ *  School"). It shows in Constituents, Academics and Case Details. Not kept
+ *  after a refresh (constituents are in-memory). */
+export function createSchoolOrg(input: {
+  name: string
+  type?: string
+  level?: string
+  phone?: string
+  address?: { line1: string; city: string; state: string; zip: string }
+  now?: Date
+}): SystemSchool {
+  const id = Math.max(0, ...CONSTITUENTS.map((c) => c.id)) + 1
+  const name = input.name.trim()
+  const address = input.address && Object.values(input.address).some((v) => v.trim()) ? input.address : undefined
+  CONSTITUENTS.unshift({
+    id,
+    name,
+    orgName: name,
+    type: "Organization",
+    role: "School",
+    status: "Active",
+    program: "Education",
+    lastUpdated: todayIso(input.now),
+    ...(input.phone?.trim() ? { phone: input.phone.trim() } : {}),
+    ...(address ? { address } : {}),
+  })
+  NEW_SCHOOL_DETAILS.set(id, { type: input.type ?? "", level: input.level ?? "" })
+  return toSystemSchool(CONSTITUENTS[0])
 }
 
-/** Courses of a term suggested for an academic level. */
+/** The courses a school offers in a term (the school's course list). */
+export function termCourseList(school: SystemSchool, _termId?: number): SchoolCourse[] {
+  return school.courses
+}
+
+/** Courses suggested for an academic level: the school's courses whose
+ *  Academic Level is that level. No level → none. */
 export function suggestedCourses(
   school: SystemSchool,
   termId: number,
   level: string,
 ): SchoolCourse[] {
   if (!level) return []
-  return termCourseList(school, termId).filter((c) => c.suggestedFor?.includes(level))
+  return termCourseList(school, termId).filter((c) => c.level === level)
 }
 
 /** A level is active at a school only when the school has it set up as
@@ -266,7 +249,7 @@ export function termOptionLabel(t: SchoolTerm): string {
 export function searchSchools(query: string): SystemSchool[] {
   const q = query.trim().toLowerCase()
   if (!q) return []
-  return SYSTEM_SCHOOLS.filter((s) => s.name.toLowerCase().includes(q) || s.id === q)
+  return listSystemSchools().filter((s) => s.name.toLowerCase().includes(q) || s.id === q)
 }
 
 // ─── Admissions school (read only) ──────────────────────────────────────────
@@ -278,13 +261,25 @@ export interface AdmissionsSchool {
 }
 
 // Case Details keeps Case Information (incl. Current/Intended School + Grade)
-// only in component state — it starts every lead at "Existing" / "Grade 10"
-// and saves nothing, and "Existing" is not a school in the list. So there is
-// nothing to read back. PROTOTYPE: the Admissions school + grade per lead is
-// recorded here, read-only. Never written by Academics.
+// only in component state and saves nothing. PROTOTYPE: the school + grade
+// recorded per Admission is here; Case Details starts from it (Part D1) and
+// Academics reads it. Never written by Academics.
 const ADMISSIONS_CASE_SCHOOLS: Record<string, { schoolId: string; grade: string }> = {
   // Demo Admission linked to Youth Constituent 1 (Emily Johnson).
   "L-DEMO-20093": { schoolId: "3", grade: "Grade 10" },
+}
+
+/** The school (name) + grade recorded on an Admission's Case Details; null
+ *  when none is recorded or the school no longer exists. On a Youth
+ *  Constituent profile (numeric id) it is the youth's linked Admission's. */
+export function caseDetailsSchoolForLead(
+  leadId: string,
+): { schoolName: string; grade: string } | null {
+  const rec = ADMISSIONS_CASE_SCHOOLS[leadId]
+  const school = rec && findSchool(rec.schoolId)
+  if (school) return { schoolName: school.name, grade: rec.grade }
+  const viaYouth = /^\d+$/.test(leadId) ? admissionsSchoolForYouth(leadId) : null
+  return viaYouth ? { schoolName: viaYouth.school.name, grade: viaYouth.grade } : null
 }
 
 /** The Grade recorded on the youth's Admissions Case Details (read only) —

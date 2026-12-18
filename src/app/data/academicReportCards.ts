@@ -2,7 +2,8 @@
 // so the Courses tab's "View grades" (US 20580 Part B, Screen-09) reads the
 // SAME report cards the Report Cards tab shows. Report cards are
 // per reporting period; a period belongs to one academic term (term ids are
-// global, so a term = one school + term). Final grades are keyed by the
+// global, so a term = one school + term; Part D1: the periods come from the
+// term's setup). Final grades are keyed by the
 // assigned course id. Part C: Academics shows report cards READ ONLY (the
 // add/edit screens were removed); this file holds the periods, the demo
 // records per youth, and the read helpers. PROTOTYPE data.
@@ -26,14 +27,18 @@ export interface ReportingPeriod {
   period: string
 }
 
-/** Reporting periods per academic term (existing 1–3; Part B demo adds
- *  Roosevelt High School term 4 and Simeon Career Academy term 801). */
-export const REPORTING_PERIODS_BY_TERM: Record<number, ReportingPeriod[]> = {
-  1: [{ id: 11, period: "Quarter 1" }, { id: 12, period: "Quarter 2" }],
-  2: [{ id: 21, period: "Semester 2" }],
-  3: [{ id: 31, period: "Spring Quarter" }],
-  4: [{ id: 41, period: "Period 1" }, { id: 42, period: "Period 2" }],
-  801: [{ id: 8011, period: "Period 1" }, { id: 8012, period: "Period 2" }],
+/** The default reporting periods of a term that has none set up. */
+export const DEFAULT_REPORTING_PERIODS = ["Period 1", "Period 2"] as const
+
+/** A term's reporting periods (Part D1: from the school's Academic Terms
+ *  setup; none set up → "Period 1" / "Period 2"). Period id = term id × 10 +
+ *  position (1-based), so the Part A–C report cards keep their periods. */
+export function reportingPeriodsForTerm(term: {
+  id: number
+  reportingPeriods?: readonly string[]
+}): ReportingPeriod[] {
+  const names = term.reportingPeriods?.length ? term.reportingPeriods : DEFAULT_REPORTING_PERIODS
+  return names.map((period, i) => ({ id: term.id * 10 + i + 1, period }))
 }
 
 /** The existing demo report card (term 2, Semester 2). */
@@ -114,11 +119,11 @@ export interface CourseGradeRow {
 /** One course's final grade + credit per reporting period of its term, read
  *  from the report cards. Never edited here. */
 export function courseGradeRows(
-  term: { id: number; term: string },
+  term: { id: number; term: string; reportingPeriods?: readonly string[] },
   courseId: number,
   cards: Record<number, ReportCardRecord>,
 ): CourseGradeRow[] {
-  return (REPORTING_PERIODS_BY_TERM[term.id] ?? []).map((p) => {
+  return reportingPeriodsForTerm(term).map((p) => {
     const entry = cards[p.id]?.finalGrades[courseId]
     return {
       periodId: p.id,
@@ -141,10 +146,10 @@ export interface PeriodOption {
 /** The term's reporting periods, each marked Available when it has a report
  *  card. */
 export function reportPeriodOptions(
-  term: { id: number; term: string },
+  term: { id: number; term: string; reportingPeriods?: readonly string[] },
   cards: Record<number, ReportCardRecord>,
 ): PeriodOption[] {
-  return (REPORTING_PERIODS_BY_TERM[term.id] ?? []).map((p) => ({
+  return reportingPeriodsForTerm(term).map((p) => ({
     id: p.id,
     label: `${term.term} · ${p.period}`,
     available: !!cards[p.id],

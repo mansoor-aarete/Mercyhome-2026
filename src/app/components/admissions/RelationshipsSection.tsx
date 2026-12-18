@@ -21,6 +21,11 @@ import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
 import { useCommunityCareTableFilters } from "../pages/useCommunityCareConnectionFilters";
 import { useIsMobile } from "../ui/use-mobile";
 import { MobileCardList, MobileRecordCard, type MobileField } from "../pages/CommunityCareMobileList";
+import {
+    relationshipsOf,
+    updateConstituentRelationship,
+    useConstituentRelationships,
+} from "../../data/constituentRelationshipStore";
 
 interface Relationship {
     id: string;
@@ -124,7 +129,7 @@ const CONSTITUENT_RELATIONSHIP_OPTIONS = [
     "Aunt", "Brother", "Brother-in-law", "Business Associate", "Boyfriend",
     "Career Resources Coordinator", "Admissions Case Manager", "Case Worker",
     "Admissions Clinician", "Mother", "Father", "Parent", "Guardian", "Sibling",
-    "Grandparent", "Foster Parent", "Other",
+    "Grandparent", "Foster Parent", "School", "Other",
 ];
 
 const NONE = "__none__";
@@ -217,7 +222,11 @@ export function RelationshipsSection({
     relationshipStaffNames,
     relationshipColumnLabel = "RELATIONSHIP",
     memberOptions,
+    constituentId,
 }: {
+    /** Optional (US 20580 Part D1): whose saved relationships to show as
+     *  well — e.g. the "School" rows added by Academics. */
+    constituentId?: string;
     /** Community Care: replace the Relationship select with a Member
      *  multi-select (shown first in the dialog). */
     memberOptions?: string[];
@@ -282,6 +291,17 @@ export function RelationshipsSection({
             ? { ...r, members: memberOptions.find((o) => o.endsWith(`(${r.relationship})`)) ?? "" }
             : r,
     ));
+    // Saved rows of this constituent (US 20580 Part D1), after the sample rows.
+    const savedRows = useConstituentRelationships();
+    const storeRows: Relationship[] = useMemo(
+        () =>
+            constituentId
+                ? relationshipsOf(savedRows, constituentId).map(({ constituentId: _owner, schoolLinkId: _link, ...r }) => r)
+                : [],
+        [savedRows, constituentId],
+    );
+    const isStoreRow = (id: string) => storeRows.some((r) => r.id === id);
+    const allRelationships = useMemo(() => [...relationships, ...storeRows], [relationships, storeRows]);
     const [isRelationshipDialogOpen, setIsRelationshipDialogOpen] = useState(false);
     const [editingRelationship, setEditingRelationship] = useState<Relationship | null>(null);
     const [relationshipFormData, setRelationshipFormData] = useState<Partial<Relationship>>({});
@@ -394,8 +414,9 @@ export function RelationshipsSection({
     // Related-to choices: sample constituents plus anyone added via Add Constituent.
     const relatedToOptions = [
         ...mockRelatedConstituents.map((c) => ({ value: c.id, label: c.name })),
-        ...relationships
+        ...allRelationships
             .filter((r) => r.relatedToName && !mockRelatedConstituents.some((c) => c.id === r.relatedTo))
+            .filter((r, i, all) => all.findIndex((x) => x.relatedTo === r.relatedTo) === i)
             .map((r) => ({ value: r.relatedTo, label: r.relatedToName as string })),
     ];
 
@@ -425,7 +446,25 @@ export function RelationshipsSection({
         setRelationshipErrors(errors);
         if (Object.keys(errors).length) return;
 
-        if (editingRelationship) {
+        if (editingRelationship && isStoreRow(editingRelationship.id)) {
+            const f = relationshipFormData;
+            if (!updateConstituentRelationship(editingRelationship.id, {
+                relatedTo: f.relatedTo,
+                relationship: f.relationship,
+                startDate: f.startDate,
+                endDate: f.endDate ?? "",
+                involvementLevel: f.involvementLevel ?? "",
+                relationshipQuality: f.relationshipQuality ?? "",
+                comments: f.comments ?? "",
+                emergencyContact: !!f.emergencyContact,
+                legalGuardian: !!f.legalGuardian,
+                eligibleForPass: !!f.eligibleForPass,
+                hasNotes: !!f.hasNotes,
+            })) {
+                setRelationshipErrors({ relatedTo: "The change couldn't be saved. Nothing was changed. Please try again." });
+                return;
+            }
+        } else if (editingRelationship) {
             setRelationships(relationships.map(r => 
                 r.id === editingRelationship.id 
                     ? { ...editingRelationship, ...relationshipFormData } as Relationship
@@ -818,7 +857,7 @@ export function RelationshipsSection({
     };
 
     // Filter relationships based on search term
-    const filteredRelationships = relationships.filter(relationship => {
+    const filteredRelationships = allRelationships.filter(relationship => {
         if (!relationshipsSearchTerm) return true;
         const search = relationshipsSearchTerm.toLowerCase();
         const relatedConstituent = mockRelatedConstituents.find(c => c.id === relationship.relatedTo);

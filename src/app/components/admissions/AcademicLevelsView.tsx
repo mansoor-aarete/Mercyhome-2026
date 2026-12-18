@@ -7,6 +7,11 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { toast } from "sonner@2.0.3";
+import {
+  SCHOOL_SETUP_SAVE_FAILED,
+  updateSchoolSetup,
+  useSchoolSetup,
+} from "../../data/schoolSetupStore";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -17,6 +22,9 @@ const LEVEL_VALUES = [
   "Grade 3",
   "Grade 4",
   "Grade 5",
+  "Grade 6",
+  "Grade 7",
+  "Grade 8",
   "Grade 9",
   "Grade 10",
   "Grade 11",
@@ -72,8 +80,26 @@ const EMPTY_FORM: FormState = {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function AcademicLevelsView() {
-  const [levels, setLevels] = useState<AcademicLevel[]>(SAMPLE_LEVELS);
+export function AcademicLevelsView({
+  orgId,
+}: {
+  /** School Organization Constituent ID (US 20580 Part D1): levels are read
+   *  from / saved to that school's setup. Without it (other org roles) the
+   *  view keeps its own sample list. */
+  orgId?: number;
+} = {}) {
+  const shared = useSchoolSetup(orgId ?? "");
+  const [localLevels, setLocalLevels] =
+    useState<AcademicLevel[]>(SAMPLE_LEVELS);
+  const levels: AcademicLevel[] =
+    orgId !== undefined ? shared.levels : localLevels;
+  const setLevels = (change: (prev: AcademicLevel[]) => AcademicLevel[]) => {
+    if (orgId === undefined) setLocalLevels(change);
+    else if (
+      !updateSchoolSetup(orgId, (s) => ({ ...s, levels: change(s.levels) }))
+    )
+      toast.error(SCHOOL_SETUP_SAVE_FAILED);
+  };
   const [search, setSearch] = useState("");
   const [modalMode, setModalMode] = useState<ModalMode>(null);
   const [selectedLevel, setSelectedLevel] = useState<AcademicLevel | null>(null);

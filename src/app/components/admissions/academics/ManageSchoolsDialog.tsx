@@ -1,7 +1,8 @@
 // "Manage schools" (US 20580 Part A, Screens 02 + 18) — the ONLY place to
 // link or end a youth's school relationship. Active schools with their start
-// date and an "End relationship" link; PAST SCHOOLS with their period and
-// "View history" (closes the dialog and shows that school read-only).
+// date and an "End relationship" link; PAST SCHOOLS with their period and an
+// "Ended" badge (Part D1: no action — past schools are picked in the School
+// selector).
 
 import { Plus } from "@/app/lib/lucide-icons"
 import { Badge } from "../../ui/badge"
@@ -25,6 +26,7 @@ import {
   TableRow,
 } from "../../ui/table"
 import { findSchool, formatIsoMdy } from "../../../data/academicSchools"
+import { useSchoolSetups } from "../../../data/schoolSetupStore"
 import {
   useYouthSchools,
   youthSchoolLinks,
@@ -40,17 +42,20 @@ export function ManageSchoolsDialog({
   onClose,
   onLinkSchool,
   onEnd,
-  onViewHistory,
 }: {
   youthId: string
   youthName: string
   onClose: () => void
   onLinkSchool: () => void
   onEnd: (link: YouthSchoolLink) => void
-  onViewHistory: (link: YouthSchoolLink) => void
 }) {
   const read = useYouthSchools()
-  const { active, past } = youthSchoolLinks(read.status === "ok" ? read.links : [], youthId)
+  useSchoolSetups()
+  // A linked school whose School org no longer exists is left out quietly.
+  const all = youthSchoolLinks(read.status === "ok" ? read.links : [], youthId)
+  const known = (l: YouthSchoolLink) => !!findSchool(l.schoolId)
+  const active = all.active.filter(known)
+  const past = all.past.filter(known)
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -120,17 +125,6 @@ export function ManageSchoolsDialog({
                         </TableCell>
                         <TableCell>
                           <Badge variant="neutral">Ended</Badge>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <Button
-                            variant="link"
-                            size="inline"
-                            className="max-md:min-h-11"
-                            aria-label={`View history for ${schoolName(l)}`}
-                            onClick={() => onViewHistory(l)}
-                          >
-                            View history
-                          </Button>
                         </TableCell>
                       </TableRow>
                     ))}

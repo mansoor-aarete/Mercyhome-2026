@@ -364,6 +364,13 @@ function extraOption(
  *  own "Unknown" / default values; no dates are invented. */
 export function mentorContactSeed(c: Constituent) {
   const md = c.mentorDetails;
+  // US 20580 Part D1: a School org's own address/phone (other orgs unchanged).
+  if (!md && c.type === "Organization" && c.role === "School")
+    return {
+      addresses: c.address ? [{ ...c.address, line2: "" }] : [],
+      phones: c.phone ? [{ number: c.phone }] : [],
+      emails: c.email ? [{ address: c.email }] : [],
+    };
   if (!md) return undefined;
   const a = md.address;
   return {
@@ -7223,13 +7230,31 @@ export function OrganizationConstituentDetailPage({
                 <EducationCareerView />
               )}
               {activeTab === "academicCourses" && (
-                <AcademicCoursesView />
+                <AcademicCoursesView
+                  orgId={
+                    constituent.role === "School"
+                      ? constituent.id
+                      : undefined
+                  }
+                />
               )}
               {activeTab === "academicLevels" && (
-                <AcademicLevelsView />
+                <AcademicLevelsView
+                  orgId={
+                    constituent.role === "School"
+                      ? constituent.id
+                      : undefined
+                  }
+                />
               )}
               {activeTab === "academicTerms" && (
-                <AcademicTermsView />
+                <AcademicTermsView
+                  orgId={
+                    constituent.role === "School"
+                      ? constituent.id
+                      : undefined
+                  }
+                />
               )}
               {activeTab === "postSecondaryOptions" && (
                 <PostSecondaryOptionsView />

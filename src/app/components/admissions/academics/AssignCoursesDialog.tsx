@@ -60,7 +60,7 @@ export function AssignCoursesDialog({
       courseId: c.id,
       courseName: c.courseName,
       subject: c.subject,
-      suggested: !!level && !!c.suggestedFor?.includes(level),
+      suggested: !!level && c.level === level,
     })),
     // An assigned course the term no longer offers stays listed (ticked).
     ...assigned

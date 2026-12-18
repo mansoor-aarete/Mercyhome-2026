@@ -13,6 +13,11 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { toast } from "sonner@2.0.3";
+import {
+  SCHOOL_SETUP_SAVE_FAILED,
+  updateSchoolSetup,
+  useSchoolSetup,
+} from "../../data/schoolSetupStore";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -63,6 +68,8 @@ interface AcademicCourse {
   courseName: string;
   subjectArea: string;
   abilityGroup: string;
+  /** School orgs only (US 20580 Part D1): one of the school's levels. */
+  academicLevel: string;
   startDate: string;
   endDate: string;
   status: string;
@@ -75,6 +82,7 @@ interface FormState {
   courseName: string;
   subjectArea: string;
   abilityGroup: string;
+  academicLevel: string;
   startDate: string;
   endDate: string;
   comments: string;
@@ -88,6 +96,7 @@ const SAMPLE_COURSES: AcademicCourse[] = [
     courseName: "Math",
     subjectArea: "Math",
     abilityGroup: "Special Education",
+    academicLevel: "",
     startDate: "08/20/2025",
     endDate: "05/30/2026",
     status: "Active",
@@ -98,6 +107,7 @@ const SAMPLE_COURSES: AcademicCourse[] = [
     courseName: "Reading",
     subjectArea: "English Language Arts",
     abilityGroup: "Special Education",
+    academicLevel: "",
     startDate: "08/20/2025",
     endDate: "05/30/2026",
     status: "Active",
@@ -108,6 +118,7 @@ const SAMPLE_COURSES: AcademicCourse[] = [
     courseName: "Physical Education",
     subjectArea: "Physical Education and/or Health",
     abilityGroup: "Standard",
+    academicLevel: "",
     startDate: "08/20/2025",
     endDate: "05/30/2026",
     status: "Active",
@@ -119,6 +130,7 @@ const EMPTY_FORM: FormState = {
   courseName: "",
   subjectArea: "",
   abilityGroup: "",
+  academicLevel: "",
   startDate: "",
   endDate: "",
   comments: "",
@@ -140,9 +152,30 @@ function displayDate(s: string): string {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function AcademicCoursesView() {
-  const [courses, setCourses] =
+export function AcademicCoursesView({
+  orgId,
+}: {
+  /** School Organization Constituent ID (US 20580 Part D1): courses are read
+   *  from / saved to that school's setup, each with a required Academic
+   *  Level from the school's levels. Without it (other org roles) the view
+   *  keeps its own sample list and has no Academic Level. */
+  orgId?: number;
+} = {}) {
+  const isSchool = orgId !== undefined;
+  const shared = useSchoolSetup(orgId ?? "");
+  const [localCourses, setLocalCourses] =
     useState<AcademicCourse[]>(SAMPLE_COURSES);
+  const courses: AcademicCourse[] = isSchool ? shared.courses : localCourses;
+  const setCourses = (
+    change: (prev: AcademicCourse[]) => AcademicCourse[],
+  ) => {
+    if (!isSchool) setLocalCourses(change);
+    else if (
+      !updateSchoolSetup(orgId, (s) => ({ ...s, courses: change(s.courses) }))
+    )
+      toast.error(SCHOOL_SETUP_SAVE_FAILED);
+  };
+
   const [search, setSearch] = useState("");
   const [modalMode, setModalMode] = useState<ModalMode>(null);
   const [selectedCourse, setSelectedCourse] =
@@ -151,6 +184,13 @@ export function AcademicCoursesView() {
     ...EMPTY_FORM,
   });
   const [errors, setErrors] = useState<Partial<FormState>>({});
+  // The school's academic levels (+ the course's own level if it is no
+  // longer one of them, so editing never blanks it).
+  const schoolLevels = shared.levels.map((l) => l.academicLevel);
+  const levelOptions =
+    form.academicLevel && !schoolLevels.includes(form.academicLevel)
+      ? [...schoolLevels, form.academicLevel]
+      : schoolLevels;
 
   // ── Derived ────────────────────────────────────────────────────────────────
 
@@ -160,7 +200,8 @@ export function AcademicCoursesView() {
     return (
       c.courseName.toLowerCase().includes(q) ||
       c.subjectArea.toLowerCase().includes(q) ||
-      c.abilityGroup.toLowerCase().includes(q)
+      c.abilityGroup.toLowerCase().includes(q) ||
+      (isSchool && c.academicLevel.toLowerCase().includes(q))
     );
   });
 
@@ -179,6 +220,8 @@ export function AcademicCoursesView() {
       errs.courseName = "Course Name is required";
     if (!form.subjectArea)
       errs.subjectArea = "Subject Area is required";
+    if (isSchool && !form.academicLevel)
+      errs.academicLevel = "Academic Level is required";
     if (form.startDate && form.endDate) {
       const s = parseDateMMDDYYYY(form.startDate);
       const e = parseDateMMDDYYYY(form.endDate);
@@ -200,6 +243,7 @@ export function AcademicCoursesView() {
       courseName: c.courseName,
       subjectArea: c.subjectArea,
       abilityGroup: c.abilityGroup,
+      academicLevel: c.academicLevel,
       startDate: c.startDate,
       endDate: c.endDate,
       comments: c.comments,
@@ -358,6 +402,7 @@ export function AcademicCoursesView() {
                   {[
                     "Course Name",
                     "Subject Area",
+                    ...(isSchool ? ["Academic Level"] : []),
                     "Ability Group",
                     "Start Date",
                     "End Date",
@@ -418,6 +463,17 @@ export function AcademicCoursesView() {
                       >
                         {row.subjectArea}
                       </td>
+                      {isSchool && (
+                        <td
+                          className="px-4 py-3 whitespace-nowrap"
+                          style={{
+                            color:
+                              "var(--slds-g-color-text-default)",
+                          }}
+                        >
+                          {row.academicLevel || "—"}
+                        </td>
+                      )}
                       <td
                         className="px-4 py-3 whitespace-nowrap"
                         style={{
@@ -581,6 +637,14 @@ export function AcademicCoursesView() {
                 [
                   ["Course Name", selectedCourse.courseName],
                   ["Subject Area", selectedCourse.subjectArea],
+                  ...(isSchool
+                    ? [
+                        [
+                          "Academic Level",
+                          selectedCourse.academicLevel || "—",
+                        ],
+                      ]
+                    : []),
                   [
                     "Ability Group",
                     selectedCourse.abilityGroup || "—",
@@ -729,6 +793,51 @@ export function AcademicCoursesView() {
                   </select>
                 </div>
               </div>
+
+              {/* Academic Level (School orgs) */}
+              {isSchool && (
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="course-academic-level"
+                    className={labelCls}
+                    style={labelStyle}
+                  >
+                    Academic Level{" "}
+                    <span className="text-red-600">*</span>
+                  </label>
+                  <select
+                    id="course-academic-level"
+                    value={form.academicLevel}
+                    onChange={(e) =>
+                      setField("academicLevel", e.target.value)
+                    }
+                    aria-invalid={!!errors.academicLevel}
+                    className="h-9 w-full px-3 rounded slds-text-4 focus:outline-none focus:ring-1 focus:ring-[#145F33]"
+                    style={inputStyle(!!errors.academicLevel)}
+                  >
+                    <option value="">
+                      {levelOptions.length > 0
+                        ? "Select Academic Level"
+                        : "No academic levels set up"}
+                    </option>
+                    {levelOptions.map((l) => (
+                      <option key={l} value={l}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                  {errors.academicLevel && (
+                    <p
+                      role="alert"
+                      className="flex items-center gap-1 text-[11px]"
+                      style={{ color: "#c23934" }}
+                    >
+                      <AlertCircle className="h-3 w-3 flex-shrink-0" />
+                      {errors.academicLevel}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {/* Start Date + End Date */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

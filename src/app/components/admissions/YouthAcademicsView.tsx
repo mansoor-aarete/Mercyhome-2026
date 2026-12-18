@@ -106,6 +106,8 @@ import {
   type ReportCardRecord,
 } from "../../data/academicReportCards";
 import { resolveYouthConstituent } from "../../lib/youthIdentity";
+import { useSchoolSetups } from "../../data/schoolSetupStore";
+import { addSchoolRelationshipsForLinks } from "../../data/constituentRelationshipStore";
 
 // ─── School Transportation Details (US 20232) ───────────────────────────────
 
@@ -203,13 +205,21 @@ export function YouthAcademicsView({
   // ── School links (US 20580) ────────────────────────────────────────────────
   const isMobile = useIsMobile();
   const read = useYouthSchools();
+  // School setup (terms, levels, courses) — re-render when it changes.
+  const setups = useSchoolSetups();
   const links = read.status === "ok" ? read.links : [];
   const notices = read.status === "ok" ? read.notices : [];
   const allCourses = read.status === "ok" ? read.courses : [];
   const allProgress = read.status === "ok" ? read.progress : [];
-  const { active, past } = youthId
-    ? youthSchoolLinks(links, youthId)
-    : { active: [], past: [] };
+  // A linked school whose School org no longer exists is left out quietly.
+  const { active, past } = useMemo(() => {
+    const all = youthId
+      ? youthSchoolLinks(links, youthId)
+      : { active: [], past: [] };
+    const known = (l: YouthSchoolLink) => !!findSchool(l.schoolId);
+    return { active: all.active.filter(known), past: all.past.filter(known) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [links, youthId, setups]);
   const admissions = youthId ? admissionsSchoolForYouth(youthId) : null;
   const admissionsLinked =
     !!admissions && active.some((l) => l.schoolId === admissions.school.id);
@@ -223,7 +233,11 @@ export function YouthAcademicsView({
   const isPast = link?.status === "Ended";
   // Past schools are read-only history; phones are view only (US 20513).
   const locked = readOnly || isPast;
-  const terms = useMemo(() => (link ? linkTerms(link) : []), [link]);
+  const terms = useMemo(
+    () => (link ? linkTerms(link) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [link, setups],
+  );
   const [termByLink, setTermByLink] = useState<Record<string, number>>({});
   const selectedTermId = link
     ? (termByLink[link.id] !== undefined &&
@@ -235,6 +249,11 @@ export function YouthAcademicsView({
   const noTerm = !!link && (!school || !isSchoolReady(school) || terms.length === 0);
   const isCurrentTerm =
     !!school && !!selectedTerm && currentTerm(school)?.id === selectedTerm.id;
+  // The day the youth was enrolled in the selected term (on linking).
+  const enrolledOn =
+    link && !isPast && selectedTermId !== null
+      ? link.enrolments.find((e) => e.termId === selectedTermId)?.date
+      : undefined;
 
   const [tab, setTab] = useState<AcademicsTab>("courses");
   const [manageOpen, setManageOpen] = useState(false);
@@ -373,6 +392,7 @@ export function YouthAcademicsView({
       toast.error(result.error);
       return;
     }
+    addSchoolRelationshipsForLinks(youthId, result.value);
     toast.success(`${admissions.school.name} linked.`);
     setSelectedLinkId(result.value[0].id);
     setEndedBanner(null);
@@ -434,10 +454,6 @@ export function YouthAcademicsView({
           onEnd={(l) => {
             setManageOpen(false);
             setEndTarget(l);
-          }}
-          onViewHistory={(l) => {
-            setManageOpen(false);
-            selectSchool(l.id);
           }}
         />
       )}
@@ -652,6 +668,11 @@ export function YouthAcademicsView({
                   Current term
                 </Badge>
               ) : null}
+              {enrolledOn && (
+                <p className="mb-2 slds-text-3 text-[var(--slds-g-color-text-weak)] max-md:mb-0">
+                  Enrolled automatically on {formatIsoMdy(enrolledOn)}
+                </p>
+              )}
             </div>
           )}
           {manageButton && <div className="ml-auto max-md:hidden">{manageButton}</div>}

@@ -65,12 +65,14 @@ afterEach(() => {
 })
 
 describe("school levels + suggested courses", () => {
-  it("suggests 3 of the 4 term-4 courses for Grade 10; level active per school", () => {
+  it("suggests the 3 Grade 10 courses of the 6; level active per school", () => {
     expect(termCourseList(roosevelt, 4).map((c) => c.courseName)).toEqual([
       "English II",
       "Algebra II",
       "Chemistry",
       "Art 200: Painting",
+      "U.S. History",
+      "Algebra I",
     ])
     expect(suggestedCourses(roosevelt, 4, "Grade 10").map((c) => c.courseName).sort()).toEqual([
       "Algebra II",
@@ -181,8 +183,11 @@ describe("course grades come from the report cards", () => {
         credit: null,
       },
     ])
-    // A term without reporting periods has no rows.
-    expect(courseGradeRows(roosevelt.terms.find((t) => t.id === 5)!, 1, cards)).toEqual([])
+    // Term 5's own periods (Quarter 3 / Quarter 4), nothing entered yet.
+    expect(courseGradeRows(roosevelt.terms.find((t) => t.id === 5)!, 1, cards).map((r) => [r.periodId, r.grade])).toEqual([
+      [51, null],
+      [52, null],
+    ])
   })
 })
 

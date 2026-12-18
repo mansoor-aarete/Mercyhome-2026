@@ -67,8 +67,10 @@ describe("schools in the system", () => {
   it("current term by today's date; no term = setup incomplete", () => {
     expect(currentTerm(findSchool("3")!, NOW)!.term).toBe("2026-2027 School Year - Semester 1")
     expect(currentTerm(findSchool("3")!, new Date(2027, 1, 1))!.term).toBe("2026-2027 School Year - Semester 2")
-    expect(isSchoolReady(findSchool("4")!)).toBe(false)
-    expect(currentTerm(findSchool("4")!, NOW)).toBeNull()
+    expect(isSchoolReady(findSchool("4")!)).toBe(true)
+    // Chicago Public School #42 has no term (Part D1).
+    expect(isSchoolReady(findSchool("7")!)).toBe(false)
+    expect(currentTerm(findSchool("7")!, NOW)).toBeNull()
     expect(termOptionLabel(findSchool("8")!.terms.find((t) => t.id === 801)!)).toBe(
       "2026-2027 School Year - Quarter 2 · 11/02/26 – 01/22/27",
     )
@@ -121,7 +123,7 @@ describe("link", () => {
   })
 
   it("a school with no term is linked but not enrolled", () => {
-    expect(linkSchools("1", ["4"]).ok).toBe(true)
+    expect(linkSchools("1", ["7"]).ok).toBe(true)
     expect(linksOf("1").active[0].enrolments).toEqual([])
   })
 
@@ -147,19 +149,19 @@ describe("link", () => {
 
 describe("notify (no term)", () => {
   it("records who/when once per youth + school + missing item", () => {
-    linkSchools("1", ["4"])
-    const r = notifyMissingTerm({ youthId: "1", youthName: "Emily Johnson", schoolId: "4", person: ANGELA })
+    linkSchools("1", ["7"])
+    const r = notifyMissingTerm({ youthId: "1", youthName: "Emily Johnson", schoolId: "7", person: ANGELA })
     expect(r.ok).toBe(true)
-    const n = noticeFor(ok().notices, "1", "4", "term")!
+    const n = noticeFor(ok().notices, "1", "7", "term")!
     expect([n.personName, n.personRole, n.missing]).toEqual(["Angela Kim", "ECR Director", "term"])
     expect(n.at.startsWith("2026-12-18")).toBe(true)
-    expect(n.message).toContain("Jefferson Academy")
+    expect(n.message).toContain("Chicago Public School #42")
     expect(n.message).toContain("Emily Johnson")
     expect(n.message).toContain("Missing: academic term")
     const again = notifyMissingTerm({
       youthId: "1",
       youthName: "Emily Johnson",
-      schoolId: "4",
+      schoolId: "7",
       person: { id: "ecr-002", name: "Carlos Vega", role: "ECR Team" },
     })
     expect(again).toEqual({ ok: false, error: ALREADY_NOTIFIED })

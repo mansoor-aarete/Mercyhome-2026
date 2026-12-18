@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "../../ui/select"
 import { findSchool, formatIsoMdy, todayIso } from "../../../data/academicSchools"
+import { endSchoolRelationshipRow } from "../../../data/constituentRelationshipStore"
 import {
   END_REASONS,
   endSchoolRelationship,
@@ -55,6 +56,8 @@ export function EndRelationshipDialog({
       setError(result.error)
       return
     }
+    // The youth's "School" relationship row gets the same End Date.
+    endSchoolRelationshipRow(link.id, result.value.endDate ?? "")
     onEnded(result.value)
   }
 

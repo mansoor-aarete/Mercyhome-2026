@@ -138,22 +138,22 @@ describe("Manage schools + Link schools", () => {
     expect(d.textContent).toContain("Roosevelt High School (3)")
     expect(d.textContent).toContain("From Admissions · Intended school")
     expect(d.textContent).toContain("Linked before · ended 12/04/2026")
-    expect(d.textContent).toContain("Each selected school is linked with a start date of today (12/18/2026).")
+    expect(d.textContent).toContain("Each selected school will create a relationship with a start date of today (12/18/2026). You can select more than one.")
     // The Admissions school starts ticked.
     expect(byText("Link 1 school", d)).toBeTruthy()
     const search = d.querySelector('input[aria-label="Search schools by name or ID"]') as HTMLInputElement
     act(() => {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
-      set.call(search, "Jeff")
+      set.call(search, "Morgan")
       search.dispatchEvent(new Event("input", { bubbles: true }))
     })
-    expect(d.textContent).toContain("Jefferson Academy (4)")
+    expect(d.textContent).toContain("Morgan Park High School (10)")
     expect(d.textContent).toContain("Setup incomplete")
     expect(d.textContent).toContain("No term set up yet")
-    click(d.querySelector("#link-school-4"))
+    click(d.querySelector("#link-school-10"))
     click(byText("Link 2 schools", d))
     expect(dialog()).toBeNull()
-    expect(links("1").active.map((l) => l.schoolId)).toEqual(["3", "4"])
+    expect(links("1").active.map((l) => l.schoolId)).toEqual(["3", "10"])
     // Manage schools now lists both as Active; already-active schools aren't offered.
     click(byText("Manage schools", host))
     d = dialog()!
@@ -170,12 +170,12 @@ describe("Manage schools + Link schools", () => {
 
 describe("school with no term (Screens 04/05)", () => {
   it("shows No term yet, the strip and dotted tabs; Notify records once", () => {
-    linkSchools("1", ["4"])
+    linkSchools("1", ["7"])
     render(1)
     expect(text()).toContain("No term yet")
     expect(host.querySelector("#academics-term")).toBeNull()
     expect(text()).toContain(
-      "Jefferson Academy has no term yet. Emily is linked and will be enrolled automatically once a term is added. Choose who to notify.",
+      "Chicago Public School #42 has no term yet. Emily is linked and will be enrolled automatically once a term is added. Choose who to notify.",
     )
     expect([...host.querySelectorAll('[role="tab"]')].every((t) => t.textContent?.includes("(no term yet)"))).toBe(true)
     expect(text()).toContain(
@@ -276,7 +276,7 @@ describe("phone (US 20513 view only)", () => {
     expect(byText("Manage schools", host)).toBeUndefined()
     act(() => root.unmount())
     root = createRoot(host)
-    linkSchools("1", ["4"])
+    linkSchools("1", ["7"])
     render(1, true)
     expect(text()).toContain("Choose who to notify.")
     expect(byText("Notify", host)).toBeUndefined()

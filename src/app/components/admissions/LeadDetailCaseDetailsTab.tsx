@@ -117,7 +117,8 @@ import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
 import type { DocumentOwnerScope } from "../../data/youthDocumentTypes";
 import {
-  CASE_SCHOOL_ACCOUNTS,
+  createSchoolOrg,
+  listSystemSchools,
   type CaseSchoolAccount,
 } from "../../data/academicSchools";
 
@@ -189,11 +190,9 @@ export function LeadDetailCaseDetailsTab({
     isPrimaryAddress: false,
     phoneNumber: "",
   });
-  // US 20580: the school list now lives in the shared academicSchools module
-  // (same 10 schools); "+ New School" still adds to this local copy.
-  const [caseSchoolAccounts, setCaseSchoolAccounts] = useState<
-    CaseSchoolAccount[]
-  >(() => [...CASE_SCHOOL_ACCOUNTS]);
+  // US 20580 Part D1: the school list = every School-role Organization
+  // constituent (the same list Academics uses); "+ New School" creates one.
+  const caseSchoolAccounts: CaseSchoolAccount[] = listSystemSchools();
   // Phones (< md): the Releases Sent and Process Steps tables as Card rows.
   const isMobile = useIsMobile();
 
@@ -2778,19 +2777,23 @@ export function LeadDetailCaseDetailsTab({
                       onClick={() => {
                         if (!caseNewSchoolData.name.trim())
                           return;
-                        const newSchool = {
-                          id: `new-${Date.now()}`,
-                          name: caseNewSchoolData.name.trim(),
+                        // A new School-role Organization constituent
+                        // (shows in Constituents, Academics and here).
+                        const newSchool = createSchoolOrg({
+                          name: caseNewSchoolData.name,
                           type:
                             caseNewSchoolData.schoolType ||
                             "Other",
                           level:
                             caseNewSchoolData.schoolLevel || "",
-                        };
-                        setCaseSchoolAccounts((prev) => [
-                          ...prev,
-                          newSchool,
-                        ]);
+                          phone: caseNewSchoolData.phoneNumber,
+                          address: {
+                            line1: caseNewSchoolData.street.trim(),
+                            city: caseNewSchoolData.city.trim(),
+                            state: caseNewSchoolData.state.trim(),
+                            zip: caseNewSchoolData.zipCode.trim(),
+                          },
+                        });
                         setCaseInfoFormData({
                           ...caseInfoFormData,
                           currentIntendedSchool: newSchool.name,

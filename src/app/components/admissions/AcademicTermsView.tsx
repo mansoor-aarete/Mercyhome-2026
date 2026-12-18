@@ -3,6 +3,11 @@ import { createPortal } from "react-dom";
 import { Plus, Eye, Pencil, BookOpen, Copy, Search, AlertCircle, X, ChevronDown, RefreshCw, AlertTriangle } from "@/app/lib/lucide-icons";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
 import { toast } from "sonner@2.0.3";
+import {
+  SCHOOL_SETUP_SAVE_FAILED,
+  updateSchoolSetup,
+  useSchoolSetup,
+} from "../../data/schoolSetupStore";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -496,17 +501,43 @@ function primaryBtn(label: string, onClick: () => void) {
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export function AcademicTermsView() {
+export function AcademicTermsView({
+  orgId,
+}: {
+  /** School Organization Constituent ID (US 20580 Part D1): academic years
+   *  and terms (with reporting periods) are read from / saved to that
+   *  school's setup. Without it (other org roles) the view keeps its own
+   *  sample data. */
+  orgId?: number;
+} = {}) {
+  const shared = useSchoolSetup(orgId ?? "");
+  const saveShared = (change: Parameters<typeof updateSchoolSetup>[1]) => {
+    if (orgId !== undefined && !updateSchoolSetup(orgId, change))
+      toast.error(SCHOOL_SETUP_SAVE_FAILED);
+  };
   // ── Academic Year state ────────────────────────────────────────────────────
-  const [academicYears, setAcademicYears] = useState<AcademicYear[]>(INITIAL_ACADEMIC_YEARS);
-  const [selectedYearId, setSelectedYearId] = useState<number | null>(INITIAL_ACADEMIC_YEARS[0].id);
+  const [localYears, setLocalYears] = useState<AcademicYear[]>(INITIAL_ACADEMIC_YEARS);
+  const academicYears: AcademicYear[] = orgId !== undefined ? shared.years : localYears;
+  const setAcademicYears = (change: (prev: AcademicYear[]) => AcademicYear[]) =>
+    orgId === undefined ? setLocalYears(change) : saveShared((s) => ({ ...s, years: change(s.years) }));
+  const [selectedYearId, setSelectedYearId] = useState<number | null>(academicYears[0]?.id ?? null);
   const [yearModalMode, setYearModalMode] = useState<YearModalMode>(null);
   const [selectedYear, setSelectedYear] = useState<AcademicYear | null>(null);
   const [yearForm, setYearForm] = useState<YearForm>({ ...EMPTY_YEAR_FORM });
   const [yearErrors, setYearErrors] = useState<YearErrors>({});
 
   // ── Term state ─────────────────────────────────────────────────────────────
-  const [termsByYear, setTermsByYear] = useState<Record<string, AcademicTerm[]>>(INITIAL_TERMS);
+  const [localTerms, setLocalTerms] = useState<Record<string, AcademicTerm[]>>(INITIAL_TERMS);
+  const termsByYear: Record<string, AcademicTerm[]> = orgId !== undefined ? shared.termsByYear : localTerms;
+  const setTermsByYear = (change: (prev: Record<string, AcademicTerm[]>) => Record<string, AcademicTerm[]>) =>
+    orgId === undefined
+      ? setLocalTerms(change)
+      : saveShared((s) => ({ ...s, termsByYear: change(s.termsByYear) }));
+  // The term Courses list: the school's courses (else the sample list).
+  const termCourseSource: SchoolCourse[] =
+    orgId !== undefined
+      ? shared.courses.map((c) => ({ id: c.id, course: c.courseName, abilityGroup: c.abilityGroup, subjectArea: c.subjectArea, grading: [] }))
+      : SAMPLE_COURSES;
   const [termSearch, setTermSearch] = useState("");
   const [termModalMode, setTermModalMode] = useState<TermModalMode>(null);
   const [selectedTerm, setSelectedTerm] = useState<AcademicTerm | null>(null);
@@ -643,7 +674,7 @@ export function AcademicTermsView() {
 
   function openCourses(t: AcademicTerm) {
     setCoursesTerm(t);
-    setCourseRows(SAMPLE_COURSES.map((c) => ({ ...c, selected: false })));
+    setCourseRows(termCourseSource.map((c) => ({ ...c, selected: false })));
     setAssignGradingOpen(false); setSelectedGradingCodes([]); setGradingError("");
     setCoursesOpen(true);
   }
@@ -1131,7 +1162,7 @@ export function AcademicTermsView() {
           <div className="flex items-center gap-2 flex-wrap flex-shrink-0 py-2" style={{ borderBottom: "1px solid var(--slds-g-color-border-base-1)" }}>
             <button onClick={handleAssignGrading} className="h-8 px-3 rounded-full text-[12px] font-medium text-white flex items-center gap-1.5 transition-colors" style={{ backgroundColor: "#145F33" }}
               onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = "#0e4524")} onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = "#145F33")}>Assign Grading</button>
-            <button onClick={() => setCourseRows(SAMPLE_COURSES.map((c) => ({ ...c, selected: false })))}
+            <button onClick={() => setCourseRows(termCourseSource.map((c) => ({ ...c, selected: false })))}
               className="h-8 w-8 rounded-full flex items-center justify-center" style={{ border: "1px solid var(--slds-g-color-border-base-1)", backgroundColor: "var(--slds-g-color-background-base)" }} title="Refresh">
               <RefreshCw className="h-3.5 w-3.5" style={{ color: "var(--slds-g-color-text-weak)" }} />
             </button>
