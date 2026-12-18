@@ -1,10 +1,11 @@
-// Report card data for Academics — moved out of YouthReportCardView unchanged
+// Report card data for Academics — moved out of the old Report Cards view
 // so the Courses tab's "View grades" (US 20580 Part B, Screen-09) reads the
-// SAME report cards the Report Cards tab shows and edits. Report cards are
+// SAME report cards the Report Cards tab shows. Report cards are
 // per reporting period; a period belongs to one academic term (term ids are
 // global, so a term = one school + term). Final grades are keyed by the
-// assigned course id. PROTOTYPE: report cards still live in page state, as
-// they do today; this file only holds the periods and the demo records.
+// assigned course id. Part C: Academics shows report cards READ ONLY (the
+// add/edit screens were removed); this file holds the periods, the demo
+// records per youth, and the read helpers. PROTOTYPE data.
 
 export interface FinalGradeEntry {
   grade: string
@@ -126,4 +127,73 @@ export function courseGradeRows(
       credit: entry?.creditEarned?.trim() ? entry.creditEarned : null,
     }
   })
+}
+
+// ─── Report Cards tab (US 20580 Part C) — read only ─────────────────────────
+
+export interface PeriodOption {
+  id: number
+  /** "{Term} · {Period}" */
+  label: string
+  available: boolean
+}
+
+/** The term's reporting periods, each marked Available when it has a report
+ *  card. */
+export function reportPeriodOptions(
+  term: { id: number; term: string },
+  cards: Record<number, ReportCardRecord>,
+): PeriodOption[] {
+  return (REPORTING_PERIODS_BY_TERM[term.id] ?? []).map((p) => ({
+    id: p.id,
+    label: `${term.term} · ${p.period}`,
+    available: !!cards[p.id],
+  }))
+}
+
+/** Default period: the latest one with a report card, else the first. */
+export function defaultReportPeriodId(options: readonly PeriodOption[]): number | null {
+  return [...options].reverse().find((o) => o.available)?.id ?? options[0]?.id ?? null
+}
+
+/** GPA with 2 decimals ("3.5" → "3.50"); text that isn't a number as is. */
+export function formatGpa(gpa: string): string {
+  const n = Number(gpa)
+  return gpa.trim() === "" ? "" : Number.isFinite(n) ? n.toFixed(2) : gpa
+}
+
+export interface ReportCardCourseRow {
+  courseId: number
+  course: string
+  grade: string
+  credit: string
+}
+
+/** One row per course on a report card, named from the youth's assigned
+ *  courses (else the term's course list), in that order. */
+export function reportCardCourseRows(
+  card: ReportCardRecord,
+  termId: number,
+  assigned: readonly { id: number; courseName: string }[],
+  offered: readonly { id: number; courseName: string }[],
+): ReportCardCourseRow[] {
+  const name = (id: number) =>
+    assigned.find((a) => a.id === id)?.courseName ??
+    offered.find((c) => assignedCourseId(termId, c.id) === id)?.courseName ??
+    `Course ${id}`
+  // Assigned order first, then the term's course-list order, then id.
+  const order = (id: number) => {
+    const i = assigned.findIndex((a) => a.id === id)
+    if (i !== -1) return i
+    const j = offered.findIndex((c) => assignedCourseId(termId, c.id) === id)
+    return j !== -1 ? assigned.length + j : Number.MAX_SAFE_INTEGER
+  }
+  return Object.entries(card.finalGrades)
+    .map(([id, g]) => ({
+      courseId: Number(id),
+      course: name(Number(id)),
+      grade: g.grade,
+      credit: g.creditEarned,
+    }))
+    .sort((a, b) => order(a.courseId) - order(b.courseId))
 }

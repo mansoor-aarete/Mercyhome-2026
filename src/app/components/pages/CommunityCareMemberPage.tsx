@@ -476,7 +476,9 @@ export const card = {
 }
 
 /** KPI card classes + inner markup (label, value, round icon), shared by
- *  My Members' STATS cards and Compliance & Auditing (Community care 001). */
+ *  My Members' STATS cards and Compliance & Auditing (Community care 001).
+ *  Also the Academics report card summary (US 20580): a text value (e.g. a
+ *  date) and no icon — both optional, existing cards are unchanged. */
 export const STAT_CARD_CLASS =
   "p-4 flex items-start gap-6 shadow-sm justify-between min-w-0"
 export function StatCardContent({
@@ -488,10 +490,10 @@ export function StatCardContent({
   subtext,
 }: {
   label: string
-  value: number
-  icon: React.ElementType
-  bg: string
-  fg: string
+  value: number | string
+  icon?: React.ElementType
+  bg?: string
+  fg?: string
   /** Optional line under the value (Goals dashboard); omitted elsewhere. */
   subtext?: string
 }) {
@@ -519,12 +521,14 @@ export function StatCardContent({
           </div>
         )}
       </div>
-      <span
-        className="h-10 w-10 rounded-full flex items-center justify-center max-md:shrink-0"
-        style={{ backgroundColor: bg, color: fg }}
-      >
-        <Icon className="h-5 w-5" aria-hidden="true" />
-      </span>
+      {Icon && (
+        <span
+          className="h-10 w-10 rounded-full flex items-center justify-center max-md:shrink-0"
+          style={{ backgroundColor: bg, color: fg }}
+        >
+          <Icon className="h-5 w-5" aria-hidden="true" />
+        </span>
+      )}
     </>
   )
 }

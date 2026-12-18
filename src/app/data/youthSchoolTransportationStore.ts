@@ -27,6 +27,18 @@ export interface SchoolTransportationRecord
 /** One Youth's records, by Academic Term ID. */
 type OwnerRecords = Record<number, SchoolTransportationRecord>;
 
+/** Transportation Type choices (US 20580 Part C — the field becomes a
+ *  dropdown). There was no agreed list yet (the field was free text): these
+ *  are PROTOTYPE values, "Other" last. A saved value that isn't listed is
+ *  still shown as its own choice. */
+export const TRANSPORTATION_TYPES = [
+  "School bus",
+  "CTA Bus",
+  "Mercy Home vehicle",
+  "Walk",
+  "Other",
+] as const;
+
 export const EMPTY_SCHOOL_TRANSPORTATION: SchoolTransportationDetails = {
   departureTime: "",
   returnTime: "",
@@ -36,8 +48,21 @@ export const EMPTY_SCHOOL_TRANSPORTATION: SchoolTransportationDetails = {
 
 // Seed: Program Log "Fozzie Bear" → Constituent 1 (youthLocationKey), on the
 // current 2026-2027 Semester 1 term (id 4), so the Observation pre-fill can
-// be demoed.
+// be demoed. US 20580 Part C: Michael Rodriguez (2) has details on Roosevelt
+// High School's earlier term 2, so "Copy from previous term" can be demoed
+// on term 4.
 let recordsByOwner: Record<string, OwnerRecords> = {
+  "2": {
+    2: {
+      termId: 2,
+      termStartDate: "01/21/2025",
+      termEndDate: "05/30/2025",
+      departureTime: "7:30 AM",
+      returnTime: "3:45 PM",
+      transportationType: "School bus",
+      transportationNotes: "Pick-up at the front gate",
+    },
+  },
   "1": {
     4: {
       termId: 4,

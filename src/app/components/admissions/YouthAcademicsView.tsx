@@ -15,6 +15,13 @@
 // View grades from the report cards. Grade & Matriculation tab (Screens
 // 10–11) — Grade and progress + Edit, with a warning + Notify when the level
 // isn't active at the school. Both are saved per youth + school + term.
+//
+// US 20580 Part C: Report Cards tab (Screens 12–13) is read only — pick a
+// reporting period (Available / Not available) to see its report card; no
+// add/edit here. Transportation tab (Screen 14) — today's School
+// Transportation Details in the new layout, plus Copy from previous term
+// (the same school's previous term; fills the fields, nothing saved until
+// Save).
 
 import React, { useEffect, useMemo, useState } from "react";
 import { Check, GraduationCap } from "@/app/lib/lucide-icons";
@@ -49,21 +56,21 @@ import {
   TableRow,
 } from "../ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
-import { Textarea } from "../ui/textarea";
 import { TimeInput } from "../ui/time-input";
 import { toast } from "sonner@2.0.3";
 import { useIsMobile } from "../ui/use-mobile";
 import { MobileCardList, MobileRecordCard } from "../pages/CommunityCareMobileList";
-import { YouthReportCardView } from "./YouthReportCardView";
 import { AssignCoursesDialog } from "./academics/AssignCoursesDialog";
 import { CourseGradesDialog } from "./academics/CourseGradesDialog";
 import { EndRelationshipDialog } from "./academics/EndRelationshipDialog";
 import { GradeProgressDialog } from "./academics/GradeProgressDialog";
+import { ReportCardsTab } from "./academics/ReportCardsTab";
 import { LinkSchoolsDialog } from "./academics/LinkSchoolsDialog";
 import { ManageSchoolsDialog } from "./academics/ManageSchoolsDialog";
 import { MissingTermNotice } from "./academics/MissingTermNotice";
 import {
   EMPTY_SCHOOL_TRANSPORTATION,
+  TRANSPORTATION_TYPES,
   saveSchoolTransportation,
   useYouthSchoolTransportation,
   type SchoolTransportationDetails,
@@ -76,6 +83,7 @@ import {
   formatIsoMdy,
   isLevelActive,
   isSchoolReady,
+  previousTerm,
   suggestedCourses,
   termOptionLabel,
   termStartIso,
@@ -267,11 +275,12 @@ export function YouthAcademicsView({
   const [gradesCourse, setGradesCourse] =
     useState<AssignedCourseRecord | null>(null);
   const [editProgressOpen, setEditProgressOpen] = useState(false);
-  // The youth's report cards (still page state, as today) — shared by the
-  // Report Cards tab and the Courses tab's View grades.
-  const [reportCards, setReportCards] = useState<
-    Record<number, ReportCardRecord>
-  >(() => initialReportCardsForYouth(youthId));
+  // The youth's report cards (read only in Academics) — shown by the Report
+  // Cards tab and the Courses tab's View grades.
+  const reportCards = useMemo<Record<number, ReportCardRecord>>(
+    () => initialReportCardsForYouth(youthId),
+    [youthId],
+  );
 
   const termCourses =
     youthId && link && selectedTermId !== null
@@ -317,6 +326,23 @@ export function YouthAcademicsView({
     departureMinutes !== null &&
     returnMinutes !== null &&
     returnMinutes <= departureMinutes;
+  // Copy from previous term: the SAME school's previous term (by dates),
+  // only when it has saved details.
+  const prevTerm =
+    school && selectedTerm ? previousTerm(school, selectedTerm.id) : null;
+  const previousDetails = prevTerm ? savedTransportationFor(prevTerm.id) : null;
+  const canCopyPrevious =
+    !!previousDetails &&
+    Object.values(previousDetails).some((v) => v.trim() !== "");
+  const transportationTypes = [
+    ...TRANSPORTATION_TYPES,
+    ...(transportationDraft.transportationType &&
+    !(TRANSPORTATION_TYPES as readonly string[]).includes(
+      transportationDraft.transportationType,
+    )
+      ? [transportationDraft.transportationType]
+      : []),
+  ];
 
   /** Runs a change that leaves the current school/term, confirming first
    *  when its School Transportation Details have unsaved changes. */
@@ -785,37 +811,44 @@ export function YouthAcademicsView({
             )}
           </TabsContent>
 
-          {/* Report Cards — today's report card view */}
+          {/* Report Cards (Screens 12–13) — read only */}
           <TabsContent value="reportCards">
-            {noTerm || !selectedTerm ? noTermBody : (
-              <YouthReportCardView
+            {noTerm || !selectedTerm || !school ? noTermBody : (
+              <ReportCardsTab
                 key={selectedTerm.id}
+                school={school}
                 term={selectedTerm}
-                assignedCourses={termCourses}
-                readOnly={locked}
+                assigned={termCourses}
                 reportCards={reportCards}
-                onReportCardsChange={setReportCards}
               />
             )}
           </TabsContent>
 
-          {/* Transportation — today's School Transportation Details */}
+          {/* Transportation (Screen 14) — US 20232 School Transportation
+              Details, per youth + school + term */}
           <TabsContent value="transportation">
             {noTerm || !selectedTerm ? noTermBody : (
               <div className="space-y-4">
-                <div>
-                  <h3 className="text-[13px] font-semibold text-[var(--slds-g-color-text-default)]">
-                    School Transportation Details
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h3 className="slds-text-5 font-semibold">
+                    School transportation · {selectedTerm.term}
                   </h3>
-                  <p className="slds-text-3 mt-0.5 text-[var(--slds-g-color-text-weak)]">
-                    Academic Term: <span className="font-medium">{selectedTerm.term}</span>
-                  </p>
+                  {!locked && canCopyPrevious && previousDetails && (
+                    <Button
+                      variant="link"
+                      size="inline"
+                      className="max-md:min-h-11"
+                      onClick={() => setTransportationDraft({ ...previousDetails })}
+                    >
+                      Copy from previous term
+                    </Button>
+                  )}
                 </div>
-                <fieldset disabled={locked} className="min-w-0 space-y-4">
+                <fieldset disabled={locked} className="min-w-0">
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    <div className="space-y-1.5">
+                    <div className="min-w-0 space-y-1.5">
                       <label htmlFor="transport-departure-time" className={FIELD_LABEL}>
-                        EXPECTED SCHOOL DEPARTURE TIME
+                        EXPECTED DEPARTURE TIME
                       </label>
                       <TimeInput
                         id="transport-departure-time"
@@ -825,9 +858,9 @@ export function YouthAcademicsView({
                         surface="base"
                       />
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="min-w-0 space-y-1.5">
                       <label htmlFor="transport-return-time" className={FIELD_LABEL}>
-                        EXPECTED SCHOOL RETURN TIME
+                        EXPECTED RETURN TIME
                       </label>
                       <TimeInput
                         id="transport-return-time"
@@ -844,42 +877,52 @@ export function YouthAcademicsView({
                           : null}
                       </FieldError>
                     </div>
-                  </div>
-                  <div className="space-y-1.5">
-                    <label htmlFor="transport-type" className={FIELD_LABEL}>
-                      TRANSPORTATION TYPE
-                    </label>
-                    {/* TODO: switch to the agreed dropdown list once values are confirmed */}
-                    <Input
-                      id="transport-type"
-                      size="md"
-                      value={transportationDraft.transportationType}
-                      onChange={(e) => updateTransportation("transportationType", e.target.value)}
-                      placeholder="Enter transportation type"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label htmlFor="transport-notes" className={FIELD_LABEL}>
-                      TRANSPORTATION NOTES
-                    </label>
-                    <Textarea
-                      id="transport-notes"
-                      size="md"
-                      rows={3}
-                      value={transportationDraft.transportationNotes}
-                      onChange={(e) => updateTransportation("transportationNotes", e.target.value)}
-                      placeholder="Enter transportation notes"
-                    />
+                    <div className="min-w-0 space-y-1.5">
+                      <label htmlFor="transport-type" className={FIELD_LABEL}>
+                        TRANSPORTATION TYPE
+                      </label>
+                      <Select
+                        value={transportationDraft.transportationType}
+                        onValueChange={(v) => updateTransportation("transportationType", v)}
+                        disabled={locked}
+                      >
+                        <SelectTrigger id="transport-type" className="w-full">
+                          <SelectValue placeholder="Select an option" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {transportationTypes.map((t) => (
+                            <SelectItem key={t} value={t}>
+                              {t}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="min-w-0 space-y-1.5">
+                      <label htmlFor="transport-notes" className={FIELD_LABEL}>
+                        NOTES
+                      </label>
+                      <Input
+                        id="transport-notes"
+                        size="md"
+                        value={transportationDraft.transportationNotes}
+                        onChange={(e) => updateTransportation("transportationNotes", e.target.value)}
+                        placeholder="Enter transportation notes"
+                      />
+                    </div>
                   </div>
                 </fieldset>
                 {!locked && (
-                  <div className="flex justify-end">
+                  <div className="flex flex-wrap items-center gap-3">
                     <Button
                       disabled={!transportationDirty || returnTimeError}
                       onClick={handleSaveTransportation}
                     >
                       Save
                     </Button>
+                    <p className="slds-text-4 text-[var(--slds-g-color-text-weak)]">
+                      Return time must be after departure time.
+                    </p>
                   </div>
                 )}
               </div>

@@ -246,6 +246,16 @@ export function termsInPeriod(
     .sort((a, b) => termStartIso(a).localeCompare(termStartIso(b)))
 }
 
+/** The school's term just before this one (by start date), if any. */
+export function previousTerm(
+  school: Pick<SystemSchool, "terms">,
+  termId: number,
+): SchoolTerm | null {
+  const sorted = [...school.terms].sort((a, b) => termStartIso(a).localeCompare(termStartIso(b)))
+  const i = sorted.findIndex((t) => t.id === termId)
+  return i > 0 ? sorted[i - 1] : null
+}
+
 /** "{Term} · MM/DD/YY – MM/DD/YY" */
 export function termOptionLabel(t: SchoolTerm): string {
   const short = (mdy: string) => mdy.replace(/^(\d{2}\/\d{2}\/)\d{2}(\d{2})$/, "$1$2")
