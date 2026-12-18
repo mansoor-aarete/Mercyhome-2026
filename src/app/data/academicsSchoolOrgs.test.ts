@@ -32,7 +32,7 @@ import {
   updateSchoolSetup,
   yearKey,
 } from "./schoolSetupStore"
-import { reportingPeriodsForTerm, reportPeriodOptions } from "./academicReportCards"
+import { reportCardPeriodRows, reportingPeriodsForTerm } from "./academicReportCards"
 import {
   __resetConstituentRelationshipsForTest,
   getConstituentRelationships,
@@ -189,9 +189,9 @@ describe("schoolSetupStore", () => {
     }))
     expect(ok).toBe(true)
     const t = findSchool("9")!.terms[0]
-    expect(reportPeriodOptions(t, {}).map((o) => o.label)).toEqual([
-      "2026-2027 School Year - Semester 1 · Period 1",
-      "2026-2027 School Year - Semester 1 · Period 2",
+    expect(reportCardPeriodRows(t, {}).map((r) => r.label)).toEqual([
+      "Semester 1 · Period 1",
+      "Semester 1 · Period 2",
     ])
   })
 

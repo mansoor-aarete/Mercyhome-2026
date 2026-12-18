@@ -54,6 +54,12 @@ export interface SchoolTerm {
   endDate: string
   /** The term's reporting period names (may be empty). */
   reportingPeriods: readonly string[]
+  /** The term on its own, e.g. "Semester 1" (Part D2). */
+  name?: string
+  /** The school year's GPA scale, e.g. 4 (Part D2; default 4.0). */
+  gpaScale?: number
+  /** The school year's grading codes (Part D2; Final grade choices). */
+  gradingCodes?: readonly string[]
 }
 
 export interface SchoolCourse {
@@ -93,6 +99,9 @@ function setupTerms(name: string, setup: SchoolSetup): SchoolTerm[] {
         startDate: t.startDate,
         endDate: t.endDate,
         reportingPeriods: t.reportingPeriods,
+        name: t.term,
+        gpaScale: Number(y.gpaCalculation) > 0 ? Number(y.gpaCalculation) : 4,
+        gradingCodes: y.gradingDefaults,
       })
     }
   return terms

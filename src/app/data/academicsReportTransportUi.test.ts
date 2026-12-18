@@ -1,24 +1,16 @@
 // @vitest-environment jsdom
-// US 20580 Part C: Report Cards tab (read only by reporting period —
-// Available / Not available, default period, date / absences / GPA, course
-// rows, empty period, no add/edit) and Transportation tab (return after
-// departure, save per school + term, Copy from previous term fills without
-// saving, link hidden when nothing to copy, "Other" type, past school
-// read-only, phone view only).
+// US 20580 Part C: Transportation tab (return after departure, save per
+// school + term, Copy from previous term fills without saving, link hidden
+// when nothing to copy, "Other" type, past school read-only, phone view
+// only). The Report Cards tab is covered by academicsReportCardsUi.test.ts
+// (Part D2); here only that it stays viewable on a past school / phone.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, createElement } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { YouthAcademicsView } from "../components/admissions/YouthAcademicsView"
 import { __resetYouthSchoolsForTest } from "./youthSchoolStore"
-import {
-  assignedCourseId,
-  defaultReportPeriodId,
-  formatGpa,
-  initialReportCardsForYouth,
-  reportCardCourseRows,
-  reportPeriodOptions,
-} from "./academicReportCards"
-import { findSchool, previousTerm, termCourseList } from "./academicSchools"
+import { __resetReportCardsForTest } from "./reportCardStore"
+import { findSchool, previousTerm } from "./academicSchools"
 import {
   getCurrentSchoolTransportation,
   TRANSPORTATION_TYPES,
@@ -56,6 +48,7 @@ beforeEach(() => {
   Element.prototype.hasPointerCapture ??= () => false
   Element.prototype.releasePointerCapture ??= () => {}
   __resetYouthSchoolsForTest(true)
+  __resetReportCardsForTest(true)
   host = document.createElement("div")
   document.body.appendChild(host)
   root = createRoot(host)
@@ -65,6 +58,7 @@ afterEach(() => {
   host.remove()
   vi.useRealTimers()
   __resetYouthSchoolsForTest(true)
+  __resetReportCardsForTest(true)
 })
 
 const click = (el: Element | null | undefined) => {
@@ -112,89 +106,14 @@ const tableRows = (scope: ParentNode) =>
     [...tr.querySelectorAll("td")].map((td) => td.textContent),
   )
 
-describe("report card helpers", () => {
-  it("marks periods Available / Not available, picks the default, formats GPA, names courses", () => {
+describe("transportation helpers", () => {
+  it("the previous term is the same school's term before the selected one", () => {
     const roosevelt = findSchool("3")!
-    const term4 = roosevelt.terms.find((t) => t.id === 4)!
-    const cards = initialReportCardsForYouth("2")
-    const options = reportPeriodOptions(term4, cards)
-    expect(options).toEqual([
-      { id: 41, label: "2026-2027 School Year - Semester 1 · Period 1", available: true },
-      { id: 42, label: "2026-2027 School Year - Semester 1 · Period 2", available: false },
-    ])
-    expect(defaultReportPeriodId(options)).toBe(41)
-    expect(defaultReportPeriodId(options.map((o) => ({ ...o, available: false })))).toBe(41)
-    expect(defaultReportPeriodId(options.map((o) => ({ ...o, available: true })))).toBe(42)
-    expect([formatGpa("3.5"), formatGpa("3.333"), formatGpa(""), formatGpa("n/a")]).toEqual([
-      "3.50",
-      "3.33",
-      "",
-      "n/a",
-    ])
-    // Named from the term's course list when the course isn't assigned yet.
-    expect(
-      reportCardCourseRows(cards[41], 4, [], termCourseList(roosevelt, 4)).map((r) => r.course),
-    ).toEqual(["English II", "Algebra II", "Chemistry"])
-    expect(assignedCourseId(4, 15)).toBe(4015)
     expect(previousTerm(roosevelt, 4)?.id).toBe(2)
     expect(previousTerm(roosevelt, 1)).toBeNull()
   })
 })
 
-describe("Report Cards tab (Screens 12–13) — read only", () => {
-  it("default period shows date, absences, GPA and course rows; a period without one shows the message", () => {
-    render(2) // Michael — Roosevelt High School, term 4
-    openTab("Report Cards")
-    expect(panel().textContent).toContain(
-      "Term: 2026-2027 School Year - Semester 1 · pick a period to view its report card.",
-    )
-    expect(host.querySelector("#report-card-period")!.textContent).toBe(
-      "2026-2027 School Year - Semester 1 · Period 1",
-    )
-    expect(panel().textContent).toContain("REPORT CARD DATE10/30/2026")
-    expect(panel().textContent).toContain("ABSENCES1")
-    expect(panel().textContent).toContain("GPA3.33")
-    expect(tableRows(panel())).toEqual([
-      ["English II", "B+", "0.25"],
-      ["Algebra II", "A-", "0.25"],
-      ["Chemistry", "B", "0.25"],
-    ])
-    // No add / edit / delete anywhere in the tab.
-    expect([...panel().querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual([
-      "2026-2027 School Year - Semester 1 · Period 1",
-    ])
-    expect(panel().querySelectorAll("input, textarea")).toHaveLength(0)
-
-    const options = openSelect(host.querySelector("#report-card-period"))
-    expect(options.map((o) => o.textContent)).toEqual([
-      "2026-2027 School Year - Semester 1 · Period 1Available",
-      "2026-2027 School Year - Semester 1 · Period 2Not available",
-    ])
-    click(options[1])
-    expect(panel().textContent).toContain("No report card for this period yet")
-    expect(panel().textContent).toContain("It appears here as soon as it is available.")
-    expect(panel().querySelector("table")).toBeNull()
-  })
-
-  it("another term shows its own report card (the existing Semester 2 card)", () => {
-    render(2)
-    choose(host.querySelector("#academics-term"), "2024-2025 School Year - Semester 2")
-    openTab("Report Cards")
-    expect(panel().textContent).toContain("REPORT CARD DATE06/15/2026")
-    expect(panel().textContent).toContain("GPA3.75")
-    expect(tableRows(panel())).toEqual([
-      ["Art 120: Figures and Shapes", "A", "1.0"],
-      ["English II", "B+", "1.0"],
-    ])
-  })
-
-  it("Part B View grades still reads the same report card", () => {
-    render(2)
-    click(host.querySelector('[aria-label="View grades for Algebra II"]'))
-    const d = document.body.querySelector('[role="dialog"]')!
-    expect(tableRows(d)[0]).toEqual(["2026-2027 School Year - Semester 1 · Period 1", "A-", "0.25"])
-  })
-})
 
 describe("Transportation tab (Screen 14)", () => {
   it("Copy from previous term fills without saving; return must be after departure; Save is per school + term", () => {
@@ -252,6 +171,10 @@ describe("Transportation tab (Screen 14)", () => {
     expect(panel().querySelector("fieldset")!.disabled).toBe(true)
     expect(byText("Save", panel())).toBeUndefined()
     expect(byText("Copy from previous term", panel())).toBeUndefined()
+    // Report cards: the past term's rows stay listed, nothing to enter.
+    openTab("Report Cards")
+    expect(tableRows(panel()).map((r) => r[4])).toEqual(["Not entered", "Not entered"])
+    expect(panel().querySelectorAll("tbody button")).toHaveLength(0)
   })
 
   it("phone (view only): no Save / Copy; report cards viewable", () => {
@@ -261,6 +184,13 @@ describe("Transportation tab (Screen 14)", () => {
     expect(byText("Save", panel())).toBeUndefined()
     expect(byText("Copy from previous term", panel())).toBeUndefined()
     openTab("Report Cards")
-    expect(panel().textContent).toContain("REPORT CARD DATE10/30/2026")
+    expect(tableRows(panel())[0]).toEqual([
+      "Semester 1 · Period 1",
+      "10/30/2026",
+      "1",
+      "3.33",
+      "Complete",
+      "View",
+    ])
   })
 })

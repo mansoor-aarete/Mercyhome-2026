@@ -1,25 +1,40 @@
-// Report card data for Academics — moved out of the old Report Cards view
-// so the Courses tab's "View grades" (US 20580 Part B, Screen-09) reads the
-// SAME report cards the Report Cards tab shows. Report cards are
-// per reporting period; a period belongs to one academic term (term ids are
-// global, so a term = one school + term; Part D1: the periods come from the
-// term's setup). Final grades are keyed by the
-// assigned course id. Part C: Academics shows report cards READ ONLY (the
-// add/edit screens were removed); this file holds the periods, the demo
-// records per youth, and the read helpers. PROTOTYPE data.
+// Report card data for Academics. Report cards are per reporting period; a
+// period belongs to one academic term (term ids are global, so a term = one
+// school + term; Part D1: the periods come from the term's setup). Final
+// grades are keyed by the assigned course id, so the Courses tab's "View
+// grades" (Part B) reads the SAME report cards the Report Cards tab shows.
+//
+// Part D2: report cards are entered / edited per period on the Report Cards
+// tab (saved in reportCardStore) with a required report card document, an
+// optional attendance %, and a GPA worked out from the final grades. This
+// file holds the record shape, the demo records, and the pure helpers.
 
 export interface FinalGradeEntry {
   grade: string
   creditEarned: string
 }
 
+/** The uploaded report card. An upload keeps its file as a data URL; the
+ *  demo records point at a sample document built on demand (sampleId). */
+export interface ReportCardDocument {
+  name: string
+  /** Media type: application/pdf, image/png or image/jpeg. */
+  type: string
+  dataUrl?: string
+  sampleId?: string
+}
+
 export interface ReportCardRecord {
+  /** MM/DD/YYYY */
   reportCardDate: string
+  /** Whole number ≥ 0, as text. */
   absences: string
-  attendanceNotAvailable: boolean
+  /** 0–100, as text ("" = not given). */
+  attendancePercent?: string
+  /** Worked out from the final grades when saved ("" = none gradable). */
   gpa: string
-  schoolCgpa: string
   finalGrades: Record<number, FinalGradeEntry>
+  document?: ReportCardDocument
 }
 
 export interface ReportingPeriod {
@@ -41,71 +56,122 @@ export function reportingPeriodsForTerm(term: {
   return names.map((period, i) => ({ id: term.id * 10 + i + 1, period }))
 }
 
-/** The existing demo report card (term 2, Semester 2). */
-export const INITIAL_REPORT_CARDS: Record<number, ReportCardRecord> = {
-  21: {
-    reportCardDate: "06/15/2026",
-    absences: "4",
-    attendanceNotAvailable: false,
-    gpa: "3.75",
-    schoolCgpa: "3.52",
-    finalGrades: {
-      4: { grade: "A", creditEarned: "1.0" },
-      5: { grade: "B+", creditEarned: "1.0" },
-    },
-  },
-}
-
 /** Assigned-course id for a course of a term's course list: the same course
  *  in the same term always gets the same id, so report-card grades stay with
  *  it (also after it is unassigned and assigned again). */
 export const assignedCourseId = (termId: number, courseId: number) => termId * 1000 + courseId
 
-// Roosevelt High School term 4, Period 1: English II, Algebra II, Chemistry.
-// Period 2 has no report card yet ("Not entered").
-const ROOSEVELT_T4_PERIOD_1: ReportCardRecord = {
-  reportCardDate: "10/30/2026",
-  absences: "1",
-  attendanceNotAvailable: false,
-  gpa: "3.33",
-  schoolCgpa: "3.28",
-  finalGrades: {
-    [assignedCourseId(4, 15)]: { grade: "B+", creditEarned: "0.25" },
-    [assignedCourseId(4, 11)]: { grade: "A-", creditEarned: "0.25" },
-    [assignedCourseId(4, 13)]: { grade: "B", creditEarned: "0.25" },
-  },
+// ─── GPA ────────────────────────────────────────────────────────────────────
+
+// No letter → points mapping exists in the codebase, so the standard 4.0
+// scale (A = 4.0 … F = 0.0, ± steps). Codes with no points (Pass, Withdrawn,
+// numbers …) don't count towards the GPA.
+const GRADE_POINTS: Record<string, number> = {
+  "A+": 4.0,
+  A: 4.0,
+  "A-": 3.7,
+  "B+": 3.3,
+  B: 3.0,
+  "B-": 2.7,
+  "C+": 2.3,
+  C: 2.0,
+  "C-": 1.7,
+  "D+": 1.3,
+  D: 1.0,
+  "D-": 0.7,
+  E: 0.0,
+  F: 0.0,
 }
 
-/** Demo report cards per youth (Constituent ID). */
-export function initialReportCardsForYouth(
-  youthId: string | undefined,
-): Record<number, ReportCardRecord> {
-  switch (youthId) {
-    // Emily Johnson: once Roosevelt High School is linked and its suggested
-    // courses assigned, Period 1 grades show in View grades.
-    case "1":
-      return { 41: ROOSEVELT_T4_PERIOD_1 }
-    // Michael Rodriguez: the existing term 2 card + term 4 and term 801.
-    case "2":
-      return {
-        ...INITIAL_REPORT_CARDS,
-        41: ROOSEVELT_T4_PERIOD_1,
-        8011: {
-          reportCardDate: "12/11/2026",
-          absences: "0",
-          attendanceNotAvailable: false,
-          gpa: "3.50",
-          schoolCgpa: "3.40",
-          finalGrades: {
-            [assignedCourseId(801, 14)]: { grade: "A", creditEarned: "0.25" },
-            [assignedCourseId(801, 11)]: { grade: "B", creditEarned: "0.25" },
-          },
-        },
-      }
-    default:
-      return { ...INITIAL_REPORT_CARDS }
+/** Final grade choices when the school year has no grading codes set up. */
+export const DEFAULT_GRADE_CODES = Object.keys(GRADE_POINTS)
+
+/** GPA from final grades on the year's GPA scale (default 4.0), 2 decimals;
+ *  "" when no grade carries points. */
+export function gpaFromGrades(grades: readonly string[], scale = 4): string {
+  const points = grades.map((g) => GRADE_POINTS[g.trim()]).filter((p): p is number => p !== undefined)
+  if (points.length === 0) return ""
+  const avg = points.reduce((a, b) => a + b, 0) / points.length
+  return ((avg * scale) / 4).toFixed(2)
+}
+
+/** GPA with 2 decimals ("3.5" → "3.50"); text that isn't a number as is. */
+export function formatGpa(gpa: string): string {
+  const n = Number(gpa)
+  return gpa.trim() === "" ? "" : Number.isFinite(n) ? n.toFixed(2) : gpa
+}
+
+// ─── Demo records ───────────────────────────────────────────────────────────
+
+const SAMPLE = "report-card-sample"
+const sampleDoc = (name: string): ReportCardDocument => ({ name, type: "application/pdf", sampleId: SAMPLE })
+
+function card(
+  reportCardDate: string,
+  absences: string,
+  attendancePercent: string,
+  grades: [number, string, string][],
+  document: ReportCardDocument,
+): ReportCardRecord {
+  return {
+    reportCardDate,
+    absences,
+    attendancePercent,
+    gpa: gpaFromGrades(grades.map(([, g]) => g)),
+    finalGrades: Object.fromEntries(grades.map(([id, grade, creditEarned]) => [id, { grade, creditEarned }])),
+    document,
   }
 }
+
+/** Demo report cards per youth (Constituent ID) → period id → record.
+ *  Jaylen Brooks (9401) has none. */
+export function seededReportCards(): Record<string, Record<number, ReportCardRecord>> {
+  return {
+    // Emily Johnson: Roosevelt High School (Admissions school) current term 4,
+    // Period 1 — shows once she is linked and the suggested courses are
+    // assigned; Lincoln Elementary (past) term 102, both quarters.
+    "1": {
+      41: card("10/15/2026", "2", "95", [
+        [assignedCourseId(4, 15), "B+", "0.25"],
+        [assignedCourseId(4, 11), "A-", "0.25"],
+        [assignedCourseId(4, 13), "B", "0.25"],
+      ], sampleDoc("Roosevelt_Report_Card_Period_1.pdf")),
+      1021: card("10/23/2026", "1", "96", [
+        [41, "A", "0.5"],
+        [42, "B+", "0.5"],
+        [43, "A-", "0.5"],
+      ], sampleDoc("Lincoln_Report_Card_Quarter_1.pdf")),
+      1022: card("12/04/2026", "3", "92", [
+        [41, "A-", "0.5"],
+        [42, "B", "0.5"],
+        [43, "B+", "0.5"],
+      ], sampleDoc("Lincoln_Report_Card_Quarter_2.pdf")),
+    },
+    // Michael Rodriguez: Roosevelt term 2 (Semester 2) and term 4 Period 1;
+    // Simeon Career Academy term 801, both periods.
+    "2": {
+      21: card("06/15/2026", "4", "93", [
+        [4, "A", "1.0"],
+        [5, "B+", "1.0"],
+      ], sampleDoc("Roosevelt_Report_Card_Semester_2.pdf")),
+      41: card("10/30/2026", "1", "94", [
+        [assignedCourseId(4, 15), "B+", "0.25"],
+        [assignedCourseId(4, 11), "A-", "0.25"],
+        [assignedCourseId(4, 13), "B", "0.25"],
+      ], sampleDoc("Roosevelt_Report_Card_Period_1.pdf")),
+      8011: card("12/11/2026", "0", "97", [
+        [assignedCourseId(801, 14), "A", "0.25"],
+        [assignedCourseId(801, 11), "B", "0.25"],
+      ], sampleDoc("Simeon_Report_Card_Period_1.pdf")),
+      8012: card("12/18/2026", "1", "91", [
+        [assignedCourseId(801, 14), "A-", "0.25"],
+        [assignedCourseId(801, 11), "B+", "0.25"],
+      ], sampleDoc("Simeon_Report_Card_Period_2.pdf")),
+    },
+  }
+}
+
+// ─── Read helpers ───────────────────────────────────────────────────────────
 
 export interface CourseGradeRow {
   periodId: number
@@ -134,37 +200,39 @@ export function courseGradeRows(
   })
 }
 
-// ─── Report Cards tab (US 20580 Part C) — read only ─────────────────────────
-
-export interface PeriodOption {
-  id: number
-  /** "{Term} · {Period}" */
+export interface ReportCardPeriodRow {
+  periodId: number
+  period: string
+  /** "{Term} · {Period}", e.g. "Quarter 1 · Period 1" */
   label: string
-  available: boolean
+  /** undefined = Not entered */
+  record?: ReportCardRecord
 }
 
-/** The term's reporting periods, each marked Available when it has a report
- *  card. */
-export function reportPeriodOptions(
-  term: { id: number; term: string; reportingPeriods?: readonly string[] },
+/** One row per reporting period of the term (Report Cards table). */
+export function reportCardPeriodRows(
+  term: { id: number; term: string; name?: string; reportingPeriods?: readonly string[] },
   cards: Record<number, ReportCardRecord>,
-): PeriodOption[] {
+): ReportCardPeriodRow[] {
+  const termName = term.name ?? term.term.split(" - ").pop() ?? term.term
   return reportingPeriodsForTerm(term).map((p) => ({
-    id: p.id,
-    label: `${term.term} · ${p.period}`,
-    available: !!cards[p.id],
+    periodId: p.id,
+    period: p.period,
+    label: `${termName} · ${p.period}`,
+    record: cards[p.id],
   }))
 }
 
-/** Default period: the latest one with a report card, else the first. */
-export function defaultReportPeriodId(options: readonly PeriodOption[]): number | null {
-  return [...options].reverse().find((o) => o.available)?.id ?? options[0]?.id ?? null
-}
-
-/** GPA with 2 decimals ("3.5" → "3.50"); text that isn't a number as is. */
-export function formatGpa(gpa: string): string {
-  const n = Number(gpa)
-  return gpa.trim() === "" ? "" : Number.isFinite(n) ? n.toFixed(2) : gpa
+/** Term attendance = the average Attendance % of the term's entered report
+ *  cards, rounded to a whole %; null when none has a value.
+ *  BA to confirm attendance source (entered vs. worked out from absences). */
+export function termAttendancePercent(rows: readonly ReportCardPeriodRow[]): number | null {
+  const values = rows
+    .map((r) => r.record?.attendancePercent?.trim() ?? "")
+    .filter((v) => v !== "" && Number.isFinite(Number(v)))
+    .map(Number)
+  if (values.length === 0) return null
+  return Math.round(values.reduce((a, b) => a + b, 0) / values.length)
 }
 
 export interface ReportCardCourseRow {

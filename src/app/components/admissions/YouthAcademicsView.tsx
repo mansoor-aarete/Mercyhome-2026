@@ -16,12 +16,15 @@
 // 10–11) — Grade and progress + Edit, with a warning + Notify when the level
 // isn't active at the school. Both are saved per youth + school + term.
 //
-// US 20580 Part C: Report Cards tab (Screens 12–13) is read only — pick a
-// reporting period (Available / Not available) to see its report card; no
-// add/edit here. Transportation tab (Screen 14) — today's School
+// US 20580 Part C: Transportation tab (Screen 14) — today's School
 // Transportation Details in the new layout, plus Copy from previous term
 // (the same school's previous term; fills the fields, nothing saved until
 // Save).
+//
+// US 20580 Part D2: Report Cards tab — one table per selected term, one row
+// per reporting period (Complete: View / Edit; Not entered: Enter), with a
+// required report card document and the GPA worked out from the final
+// grades. Saved in reportCardStore, which View grades also reads.
 
 import React, { useEffect, useMemo, useState } from "react";
 import { Check, GraduationCap } from "@/app/lib/lucide-icons";
@@ -101,10 +104,7 @@ import {
   type AssignedCourseRecord,
   type YouthSchoolLink,
 } from "../../data/youthSchoolStore";
-import {
-  initialReportCardsForYouth,
-  type ReportCardRecord,
-} from "../../data/academicReportCards";
+import { useReportCards } from "../../data/reportCardStore";
 import { resolveYouthConstituent } from "../../lib/youthIdentity";
 import { useSchoolSetups } from "../../data/schoolSetupStore";
 import { addSchoolRelationshipsForLinks } from "../../data/constituentRelationshipStore";
@@ -294,12 +294,9 @@ export function YouthAcademicsView({
   const [gradesCourse, setGradesCourse] =
     useState<AssignedCourseRecord | null>(null);
   const [editProgressOpen, setEditProgressOpen] = useState(false);
-  // The youth's report cards (read only in Academics) — shown by the Report
-  // Cards tab and the Courses tab's View grades.
-  const reportCards = useMemo<Record<number, ReportCardRecord>>(
-    () => initialReportCardsForYouth(youthId),
-    [youthId],
-  );
+  // The youth's report cards — entered on the Report Cards tab and read by
+  // the Courses tab's View grades (same store, so they stay in sync).
+  const reportCards = useReportCards(youthId ?? "");
 
   const termCourses =
     youthId && link && selectedTermId !== null
@@ -832,15 +829,16 @@ export function YouthAcademicsView({
             )}
           </TabsContent>
 
-          {/* Report Cards (Screens 12–13) — read only */}
+          {/* Report Cards (Part D2) — per term: Enter / Edit / View */}
           <TabsContent value="reportCards">
             {noTerm || !selectedTerm || !school ? noTermBody : (
               <ReportCardsTab
                 key={selectedTerm.id}
+                youthId={youthId ?? ""}
                 school={school}
                 term={selectedTerm}
                 assigned={termCourses}
-                reportCards={reportCards}
+                editable={!locked && !!youthId}
               />
             )}
           </TabsContent>

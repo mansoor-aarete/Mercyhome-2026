@@ -15,7 +15,7 @@ import {
 import {
   assignedCourseId,
   courseGradeRows,
-  initialReportCardsForYouth,
+  seededReportCards,
 } from "./academicReportCards"
 import {
   __resetYouthSchoolsForTest,
@@ -168,7 +168,7 @@ describe("assign courses (per youth + school + term)", () => {
 
 describe("course grades come from the report cards", () => {
   it("Period 1 B+ / 0.25, Period 2 not entered", () => {
-    const cards = initialReportCardsForYouth("1")
+    const cards = seededReportCards()["1"]
     expect(courseGradeRows(term4, assignedCourseId(4, 15), cards)).toEqual([
       {
         periodId: 41,
