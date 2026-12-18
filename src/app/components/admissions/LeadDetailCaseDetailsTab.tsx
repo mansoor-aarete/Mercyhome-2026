@@ -116,6 +116,10 @@ import { CaseyLifeSkillsYouthFields } from "./CaseyLifeSkillsYouthFields";
 import { DateInput } from "../ui/date-input";
 import { isoToMdy, mdyToIso } from "../../lib/dateFormat";
 import type { DocumentOwnerScope } from "../../data/youthDocumentTypes";
+import {
+  CASE_SCHOOL_ACCOUNTS,
+  type CaseSchoolAccount,
+} from "../../data/academicSchools";
 
 interface LeadDetailCaseDetailsTabProps {
   activeTab: any;
@@ -185,68 +189,11 @@ export function LeadDetailCaseDetailsTab({
     isPrimaryAddress: false,
     phoneNumber: "",
   });
-  const [caseSchoolAccounts, setCaseSchoolAccounts] = useState([
-    {
-      id: "1",
-      name: "Lincoln Elementary",
-      type: "Public",
-      level: "Elementary School",
-    },
-    {
-      id: "2",
-      name: "Washington Middle School",
-      type: "Public",
-      level: "Middle School",
-    },
-    {
-      id: "3",
-      name: "Roosevelt High School",
-      type: "Public",
-      level: "High School",
-    },
-    {
-      id: "4",
-      name: "Jefferson Academy",
-      type: "Charter",
-      level: "K-12",
-    },
-    {
-      id: "5",
-      name: "St. Mary's School",
-      type: "Private",
-      level: "K-12",
-    },
-    {
-      id: "6",
-      name: "Holy Cross Academy",
-      type: "Private",
-      level: "High School",
-    },
-    {
-      id: "7",
-      name: "Chicago Public School #42",
-      type: "Public",
-      level: "Elementary School",
-    },
-    {
-      id: "8",
-      name: "Simeon Career Academy",
-      type: "Public",
-      level: "High School",
-    },
-    {
-      id: "9",
-      name: "De La Salle Institute",
-      type: "Private",
-      level: "High School",
-    },
-    {
-      id: "10",
-      name: "Morgan Park High School",
-      type: "Public",
-      level: "High School",
-    },
-  ]);
+  // US 20580: the school list now lives in the shared academicSchools module
+  // (same 10 schools); "+ New School" still adds to this local copy.
+  const [caseSchoolAccounts, setCaseSchoolAccounts] = useState<
+    CaseSchoolAccount[]
+  >(() => [...CASE_SCHOOL_ACCOUNTS]);
   // Phones (< md): the Releases Sent and Process Steps tables as Card rows.
   const isMobile = useIsMobile();
 

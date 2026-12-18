@@ -762,6 +762,8 @@ interface YouthHomeworkViewProps {
   course: HomeworkCourse;
   term: HomeworkTerm;
   onBack: () => void;
+  /** US 20580: a past school's records are view only — no Add/Edit. */
+  readOnly?: boolean;
 }
 
 let globalNextId = 100;
@@ -770,6 +772,7 @@ export function YouthHomeworkView({
   course,
   term,
   onBack,
+  readOnly = false,
 }: YouthHomeworkViewProps) {
   const [records, setRecords] = useState<HomeworkRecord[]>(() =>
     SEED_HOMEWORK.filter(
@@ -950,6 +953,7 @@ export function YouthHomeworkView({
               course.
             </p>
           </div>
+          {!readOnly && (
           <Button
             className="h-8 px-3 rounded-full text-[12px] cursor-pointer font-medium text-white shadow-none flex-shrink-0"
             style={{ backgroundColor: "#145F33" }}
@@ -966,6 +970,7 @@ export function YouthHomeworkView({
             <Plus className="w-3.5 h-3.5" />
             Add Homework
           </Button>
+          )}
         </div>
 
         {/* Card Body */}
@@ -1154,6 +1159,7 @@ export function YouthHomeworkView({
                               >
                                 <Eye className="w-4 h-4" />
                               </button>
+                              {!readOnly && (
                               <button
                                 onClick={() => openEdit(rec)}
                                 aria-label="Edit homework"
@@ -1163,6 +1169,7 @@ export function YouthHomeworkView({
                               >
                                 <Pencil className="w-4 h-4" />
                               </button>
+                              )}
                             </div>
                           </td>
                         </tr>

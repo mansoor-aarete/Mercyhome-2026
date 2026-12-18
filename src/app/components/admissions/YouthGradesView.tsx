@@ -441,9 +441,11 @@ interface YouthGradesViewProps {
   course: GradesCourse;
   term: GradesTerm;
   onBack: () => void;
+  /** US 20580: a past school's records are view only — no Add/Edit/Delete. */
+  readOnly?: boolean;
 }
 
-export function YouthGradesView({ course, term, onBack }: YouthGradesViewProps) {
+export function YouthGradesView({ course, term, onBack, readOnly = false }: YouthGradesViewProps) {
   const [records, setRecords] = useState<GradeRecord[]>(() =>
     SEED_GRADES.filter((r) => r.courseId === course.id && r.termId === course.termId)
   );
@@ -555,6 +557,7 @@ export function YouthGradesView({ course, term, onBack }: YouthGradesViewProps) 
               View and manage grade records for this course.
             </p>
           </div>
+          {!readOnly && (
           <Button
             className="h-8 px-3 rounded-full text-[12px] font-medium text-white shadow-none flex-shrink-0"
             style={{ backgroundColor: "#145F33" }}
@@ -565,6 +568,7 @@ export function YouthGradesView({ course, term, onBack }: YouthGradesViewProps) 
             <Plus className="w-3.5 h-3.5 mr-1" />
             Add Grade
           </Button>
+          )}
         </div>
 
         {/* Card Body */}
@@ -577,6 +581,7 @@ export function YouthGradesView({ course, term, onBack }: YouthGradesViewProps) 
             <p className="slds-text-3 mt-1 mb-4" style={{ color: "var(--slds-g-color-text-weak)" }}>
               Add a grade to begin tracking academic performance.
             </p>
+            {!readOnly && (
             <Button
               className="h-8 px-4 rounded-full text-[12px] font-medium text-white shadow-none"
               style={{ backgroundColor: "#145F33" }}
@@ -587,6 +592,7 @@ export function YouthGradesView({ course, term, onBack }: YouthGradesViewProps) 
               <Plus className="w-3.5 h-3.5 mr-1" />
               Add Grade
             </Button>
+            )}
           </div>
         ) : (
           <table className="w-full border-collapse">
@@ -598,9 +604,11 @@ export function YouthGradesView({ course, term, onBack }: YouthGradesViewProps) 
                 <th className="px-4 py-2.5 text-left slds-form-label" style={{ color: "var(--slds-g-color-text-weak)" }}>
                   GRADE
                 </th>
+                {!readOnly && (
                 <th className="px-4 py-2.5 text-left slds-form-label" style={{ color: "var(--slds-g-color-text-weak)" }}>
                   ACTIONS
                 </th>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -615,6 +623,7 @@ export function YouthGradesView({ course, term, onBack }: YouthGradesViewProps) 
                   <td className="px-4 py-3 slds-text-4 font-semibold" style={{ color: "var(--slds-g-color-text-default)" }}>
                     {rec.grade}
                   </td>
+                  {!readOnly && (
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
                       <button
@@ -637,6 +646,7 @@ export function YouthGradesView({ course, term, onBack }: YouthGradesViewProps) 
                       </button>
                     </div>
                   </td>
+                  )}
                 </tr>
               ))}
             </tbody>

@@ -1,39 +1,91 @@
-import React, { useEffect, useState } from "react";
+// Youth profile → Education and Vocation → Academics.
+//
+// US 20580 Part A: the Academics frame is driven by the youth's linked
+// schools. No school linked → the Admissions school banner + empty state
+// (Screen 01). Linked → a SCHOOL + ACADEMIC TERM top bar and four tabs
+// (Courses · Grade & Matriculation · Report Cards · Transportation) holding
+// today's academic content, scoped to the selected school + term. Linking
+// and ending happen only in Manage schools. Past schools are read-only.
+// The old Academic Terms table + Select Academic Terms modal are replaced by
+// the School + Term dropdowns.
+
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  BookOpen,
   ClipboardList,
+  Check,
   GraduationCap,
 } from "@/app/lib/lucide-icons";
+import { Alert, AlertDescription } from "../ui/alert";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Card, CardContent } from "../ui/card";
 import {
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
 } from "../ui/dialog";
+import { EmptyState } from "../ui/empty-state";
+import { FieldError, FieldLabel } from "../ui/field";
 import { Input } from "../ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "../ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { Textarea } from "../ui/textarea";
 import { TimeInput } from "../ui/time-input";
 import { toast } from "sonner@2.0.3";
 import { YouthHomeworkView } from "./YouthHomeworkView";
 import { YouthGradesView } from "./YouthGradesView";
 import { YouthReportCardView } from "./YouthReportCardView";
+import { EndRelationshipDialog } from "./academics/EndRelationshipDialog";
+import { LinkSchoolsDialog } from "./academics/LinkSchoolsDialog";
+import { ManageSchoolsDialog } from "./academics/ManageSchoolsDialog";
+import { MissingTermNotice } from "./academics/MissingTermNotice";
 import {
   EMPTY_SCHOOL_TRANSPORTATION,
   saveSchoolTransportation,
   useYouthSchoolTransportation,
   type SchoolTransportationDetails,
 } from "../../data/youthSchoolTransportationStore";
+import {
+  admissionsSchoolForYouth,
+  currentTerm,
+  findSchool,
+  formatIsoMdy,
+  isSchoolReady,
+  termOptionLabel,
+  termStartIso,
+  termsInPeriod,
+  type SchoolTerm,
+} from "../../data/academicSchools";
+import {
+  linkSchools,
+  noticeFor,
+  useYouthSchools,
+  youthSchoolLinks,
+  type YouthSchoolLink,
+} from "../../data/youthSchoolStore";
+import { resolveYouthConstituent } from "../../lib/youthIdentity";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-interface AcademicTerm {
-  id: number;
-  school: string;
-  term: string;
-  startDate: string;
-  endDate: string;
-}
+/** A school's academic term (same shape the academic sub-views use). */
+type AcademicTerm = SchoolTerm;
 
 interface AssignedCourse {
   id: number;
@@ -50,38 +102,7 @@ interface AvailableCourse {
 
 // ─── Mock Data ────────────────────────────────────────────────────────────────
 
-const ACADEMIC_TERMS: AcademicTerm[] = [
-  {
-    id: 1,
-    school: "Lincoln High School",
-    term: "2024-2025 School Year - Semester 1",
-    startDate: "08/26/2024",
-    endDate: "01/17/2025",
-  },
-  {
-    id: 2,
-    school: "Lincoln High School",
-    term: "2024-2025 School Year - Semester 2",
-    startDate: "01/21/2025",
-    endDate: "05/30/2025",
-  },
-  {
-    id: 3,
-    school: "XXXX University",
-    term: "2023-2024 School Year - Semester 2",
-    startDate: "01/22/2024",
-    endDate: "05/10/2024",
-  },
-  // Current term (US 20232), so School Transportation Details can be demoed.
-  {
-    id: 4,
-    school: "Lincoln High School",
-    term: "2026-2027 School Year - Semester 1",
-    startDate: "08/24/2026",
-    endDate: "01/15/2027",
-  },
-];
-
+// Existing demo courses (Roosevelt High School terms 1 and 2).
 const INITIAL_ASSIGNED: AssignedCourse[] = [
   {
     id: 1,
@@ -115,59 +136,14 @@ const INITIAL_ASSIGNED: AssignedCourse[] = [
   },
 ];
 
-const AVAILABLE_COURSES: AvailableCourse[] = [
-  { id: 10, courseName: "Algebra I", subject: "Mathematics" },
-  { id: 11, courseName: "Algebra II", subject: "Mathematics" },
-  { id: 12, courseName: "Biology", subject: "Science" },
-  { id: 13, courseName: "Chemistry", subject: "Science" },
-  {
-    id: 14,
-    courseName: "English I",
-    subject: "English Language Arts",
-  },
-  {
-    id: 15,
-    courseName: "English II",
-    subject: "English Language Arts",
-  },
-  {
-    id: 16,
-    courseName: "Art 120: Figures and Shapes",
-    subject: "Fine Arts",
-  },
-  {
-    id: 17,
-    courseName: "Art 200: Painting",
-    subject: "Fine Arts",
-  },
-  {
-    id: 18,
-    courseName: "U.S. History",
-    subject: "Social Studies",
-  },
-  {
-    id: 19,
-    courseName: "World Geography",
-    subject: "Social Studies",
-  },
-  {
-    id: 20,
-    courseName: "Physical Education",
-    subject: "Health & PE",
-  },
-  {
-    id: 21,
-    courseName: "Computer Science I",
-    subject: "Technology",
-  },
-];
-
 // ─── Assign Courses Modal ─────────────────────────────────────────────────────
 
 interface AssignCoursesModalProps {
   open: boolean;
   onClose: () => void;
   selectedTerm: AcademicTerm | null;
+  /** The selected school's course catalogue (US 20580). */
+  catalogue: AvailableCourse[];
   assignedCourses: AssignedCourse[];
   onAssign: (courses: AvailableCourse[]) => void;
 }
@@ -176,6 +152,7 @@ function AssignCoursesModal({
   open,
   onClose,
   selectedTerm,
+  catalogue,
   assignedCourses,
   onAssign,
 }: AssignCoursesModalProps) {
@@ -191,7 +168,7 @@ function AssignCoursesModal({
       .map((c) => c.courseName),
   );
 
-  const filtered = AVAILABLE_COURSES.filter(
+  const filtered = catalogue.filter(
     (c) =>
       c.courseName
         .toLowerCase()
@@ -244,7 +221,7 @@ function AssignCoursesModal({
       );
       return;
     }
-    const toAssign = AVAILABLE_COURSES.filter((c) =>
+    const toAssign = catalogue.filter((c) =>
       selected.has(c.id),
     );
     onAssign(toAssign);
@@ -543,243 +520,6 @@ function AssignCoursesModal({
             {count > 0
               ? `Assign Courses (${count})`
               : "Assign Courses"}
-          </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ─── Select Academic Terms Modal (US 20232) ──────────────────────────────────
-// Same structure and styling as AssignCoursesModal.
-
-interface SelectTermsModalProps {
-  open: boolean;
-  onClose: () => void;
-  visibleTermIds: Set<number>;
-  onApply: (termIds: Set<number>) => void;
-}
-
-function SelectTermsModal({
-  open,
-  onClose,
-  visibleTermIds,
-  onApply,
-}: SelectTermsModalProps) {
-  const [selected, setSelected] = useState<Set<number>>(
-    new Set(visibleTermIds),
-  );
-
-  // Each open starts from the terms currently shown; Cancel discards edits.
-  useEffect(() => {
-    if (open) setSelected(new Set(visibleTermIds));
-  }, [open, visibleTermIds]);
-
-  const allIds = ACADEMIC_TERMS.map((t) => t.id);
-  const allSelected =
-    allIds.length > 0 && allIds.every((id) => selected.has(id));
-
-  function toggleAll() {
-    setSelected(allSelected ? new Set() : new Set(allIds));
-  }
-
-  function toggle(id: number) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  }
-
-  function handleApply() {
-    onApply(new Set(selected));
-    onClose();
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent
-        className="max-w-2xl max-h-[90vh] flex flex-col p-0 gap-0"
-        style={{
-          backgroundColor:
-            "var(--slds-g-color-background-base)",
-          borderColor: "var(--slds-g-color-border-base-1)",
-        }}
-      >
-        {/* Header */}
-        <div
-          className="px-5 py-4 flex-shrink-0"
-          style={{
-            borderBottom:
-              "1px solid var(--slds-g-color-border-base-1)",
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle
-              className="slds-page-header-title text-[16px] font-semibold"
-              style={{
-                color: "var(--slds-g-color-text-default)",
-              }}
-            >
-              Select Academic Terms
-            </DialogTitle>
-          </DialogHeader>
-        </div>
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
-          <p
-            className="slds-text-3"
-            style={{ color: "var(--slds-g-color-text-weak)" }}
-          >
-            Choose which academic terms should appear in the
-            Academic Terms table.
-          </p>
-          <div
-            className="overflow-hidden"
-            style={{
-              border:
-                "1px solid var(--slds-g-color-border-base-1)",
-              borderRadius: "var(--slds-c-card-radius-border)",
-            }}
-          >
-            <table className="w-full border-collapse">
-              <thead
-                style={{
-                  backgroundColor:
-                    "var(--slds-g-color-background-alt)",
-                }}
-              >
-                <tr>
-                  <th className="w-10 px-4 py-2 text-left">
-                    <input
-                      type="checkbox"
-                      checked={allSelected}
-                      onChange={toggleAll}
-                      disabled={allIds.length === 0}
-                      aria-label="Select all academic terms"
-                      className="w-4 h-4 rounded"
-                      style={{ accentColor: "#145F33" }}
-                    />
-                  </th>
-                  <th
-                    className="px-3 py-2 text-left slds-form-label"
-                    style={{
-                      color: "var(--slds-g-color-text-weak)",
-                    }}
-                  >
-                    SCHOOL
-                  </th>
-                  <th
-                    className="px-3 py-2 text-left slds-form-label"
-                    style={{
-                      color: "var(--slds-g-color-text-weak)",
-                    }}
-                  >
-                    TERM
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {ACADEMIC_TERMS.map((term) => (
-                  <tr
-                    key={term.id}
-                    className="cursor-pointer"
-                    style={{
-                      borderTop:
-                        "1px solid var(--slds-g-color-border-base-1)",
-                    }}
-                    onClick={() => toggle(term.id)}
-                  >
-                    <td className="w-10 px-4 py-2.5">
-                      <input
-                        type="checkbox"
-                        checked={selected.has(term.id)}
-                        onChange={() => toggle(term.id)}
-                        onClick={(e) => e.stopPropagation()}
-                        aria-label={`Select ${term.term}`}
-                        className="w-4 h-4 rounded"
-                        style={{ accentColor: "#145F33" }}
-                      />
-                    </td>
-                    <td
-                      className="px-3 py-2.5 slds-text-4"
-                      style={{
-                        color: "var(--slds-g-color-text-default)",
-                      }}
-                    >
-                      {term.school}
-                    </td>
-                    <td
-                      className="px-3 py-2.5 slds-text-4"
-                      style={{
-                        color: "var(--slds-g-color-text-default)",
-                      }}
-                    >
-                      {term.term}
-                    </td>
-                  </tr>
-                ))}
-                {ACADEMIC_TERMS.length === 0 && (
-                  <tr
-                    style={{
-                      borderTop:
-                        "1px solid var(--slds-g-color-border-base-1)",
-                    }}
-                  >
-                    <td
-                      colSpan={3}
-                      className="px-4 py-8 text-center slds-text-4"
-                      style={{
-                        color: "var(--slds-g-color-text-weak)",
-                      }}
-                    >
-                      No academic terms found.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div
-          className="px-5 py-3 flex items-center justify-end gap-3 flex-shrink-0"
-          style={{
-            borderTop:
-              "1px solid var(--slds-g-color-border-base-1)",
-          }}
-        >
-          <Button
-            variant="outline"
-            className="h-9 rounded-full slds-text-4 shadow-none"
-            style={{
-              border:
-                "1px solid var(--slds-g-color-border-base-1)",
-              backgroundColor:
-                "var(--slds-g-color-background-base)",
-              color: "var(--slds-g-color-text-default)",
-            }}
-            onClick={onClose}
-          >
-            Cancel
-          </Button>
-          <Button
-            className="h-9 rounded-full slds-text-4 text-white shadow-none"
-            style={{ backgroundColor: "#145F33" }}
-            onMouseEnter={(e) =>
-              (e.currentTarget.style.backgroundColor =
-                "#0e4524")
-            }
-            onMouseLeave={(e) =>
-              (e.currentTarget.style.backgroundColor =
-                "#145F33")
-            }
-            onClick={handleApply}
-          >
-            Apply
           </Button>
         </div>
       </DialogContent>
@@ -1093,13 +833,84 @@ function GradeAssignmentModal({
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
+const FIELD_LABEL = "slds-form-label text-[var(--slds-g-color-text-weak)]";
+// Warning-orange text: Badge's "orange" tone formula (Hope Orange token).
+const WARNING_TEXT =
+  "text-[color:color-mix(in_srgb,var(--color-brand-accent)_70%,black)]";
+const NO_TERM_MESSAGE =
+  "Courses appear here once the school has a term. Grades, report cards and transportation follow the same rule.";
+
+type AcademicsTab = "courses" | "grade" | "reportCards" | "transportation";
+const ACADEMICS_TABS: { value: AcademicsTab; label: string }[] = [
+  { value: "courses", label: "Courses" },
+  { value: "grade", label: "Grade & Matriculation" },
+  { value: "reportCards", label: "Report Cards" },
+  { value: "transportation", label: "Transportation" },
+];
+
+const schoolNameOf = (l: YouthSchoolLink) =>
+  findSchool(l.schoolId)?.name ?? `School ${l.schoolId}`;
+
+/** The terms shown for a link: the school's terms inside the link period,
+ *  plus any term the youth was enrolled in. */
+function linkTerms(link: YouthSchoolLink): SchoolTerm[] {
+  const school = findSchool(link.schoolId);
+  if (!school) return [];
+  const inPeriod = termsInPeriod(
+    school,
+    link.startDate,
+    link.status === "Ended" ? link.endDate : undefined,
+  );
+  const enrolled = link.enrolments
+    .map((e) => school.terms.find((t) => t.id === e.termId))
+    .filter((t): t is SchoolTerm => !!t);
+  return [...inPeriod, ...enrolled]
+    .filter((t, i, all) => all.findIndex((x) => x.id === t.id) === i)
+    .sort((a, b) => termStartIso(a).localeCompare(termStartIso(b)));
+}
+
+/** Default term: a past school's last term; otherwise the term the youth was
+ *  last enrolled in, else the school's current term. */
+function defaultTermId(link: YouthSchoolLink, terms: SchoolTerm[]): number | null {
+  if (terms.length === 0) return null;
+  if (link.status === "Ended") return terms[terms.length - 1].id;
+  const last = link.enrolments[link.enrolments.length - 1];
+  if (last && terms.some((t) => t.id === last.termId)) return last.termId;
+  const school = findSchool(link.schoolId);
+  const current = school ? currentTerm(school) : null;
+  return current && terms.some((t) => t.id === current.id)
+    ? current.id
+    : terms[terms.length - 1].id;
+}
+
+// Demo assigned courses per youth (prototype). Michael Rodriguez (2) keeps
+// the existing mock courses on Roosevelt High School's terms 1 and 2;
+// Emily Johnson (1) has courses on her past school.
+const INITIAL_ASSIGNED_BY_YOUTH: Record<string, AssignedCourse[]> = {
+  "1": [
+    { id: 41, termId: 102, courseName: "English I", subject: "English Language Arts" },
+    { id: 42, termId: 102, courseName: "Biology", subject: "Science" },
+    { id: 43, termId: 102, courseName: "World Geography", subject: "Social Studies" },
+  ],
+  "2": [
+    ...INITIAL_ASSIGNED,
+    { id: 61, termId: 202, courseName: "English I", subject: "English Language Arts" },
+    { id: 62, termId: 202, courseName: "Algebra I", subject: "Mathematics" },
+    { id: 63, termId: 202, courseName: "U.S. History", subject: "Social Studies" },
+    { id: 53, termId: 4, courseName: "English II", subject: "English Language Arts" },
+    { id: 54, termId: 4, courseName: "Algebra II", subject: "Mathematics" },
+    { id: 55, termId: 4, courseName: "Chemistry", subject: "Science" },
+    { id: 51, termId: 801, courseName: "English I", subject: "English Language Arts" },
+    { id: 52, termId: 801, courseName: "Algebra II", subject: "Mathematics" },
+  ],
+};
+
 interface YouthAcademicsViewProps {
-  /** Youth's stable Constituent ID. School Transportation Details are saved
-   *  against it (per term); without it they stay in local state only. */
+  /** Youth's stable Constituent ID. School links, School Transportation
+   *  Details and notifications are saved against it. */
   constituentId?: number;
-  /** Optional (US 20513, phones): view only — the transportation fields
-   *  are disabled and Grade Assignment & Matriculation, Save and Assign
-   *  Courses are hidden. */
+  /** Optional (US 20513, phones): view only — schools and terms can be
+   *  switched, but linking, ending, Notify and every edit are hidden. */
   readOnly?: boolean;
 }
 
@@ -1107,44 +918,82 @@ export function YouthAcademicsView({
   constituentId,
   readOnly = false,
 }: YouthAcademicsViewProps = {}) {
-  // US 20513 (phones): view only — fields inside a disabled fieldset (the
-  // US 20446 Attempt 1 pattern).
-  const viewOnly = (fields: React.ReactNode) =>
-    readOnly ? (
-      <fieldset disabled className="min-w-0 space-y-4">
-        {fields}
-      </fieldset>
-    ) : (
-      fields
-    );
-  // Opening Academics selects the first term in the table by default.
-  const [selectedTermId, setSelectedTermId] = useState<
-    number | null
-  >(() => ACADEMIC_TERMS[0]?.id ?? null);
-  // Select Terms (US 20232): every term is shown until the user changes it.
-  const [visibleTermIds, setVisibleTermIds] = useState<Set<number>>(
-    () => new Set(ACADEMIC_TERMS.map((t) => t.id)),
-  );
-  const [selectTermsOpen, setSelectTermsOpen] = useState(false);
+  const youthId =
+    constituentId !== undefined ? String(constituentId) : undefined;
+  const youthName =
+    (youthId && resolveYouthConstituent(youthId)?.name) || "This youth";
+  const youthFirstName = youthName.split(" ")[0] || youthName;
+
+  // ── School links (US 20580) ────────────────────────────────────────────────
+  const read = useYouthSchools();
+  const links = read.status === "ok" ? read.links : [];
+  const notices = read.status === "ok" ? read.notices : [];
+  const { active, past } = youthId
+    ? youthSchoolLinks(links, youthId)
+    : { active: [], past: [] };
+  const admissions = youthId ? admissionsSchoolForYouth(youthId) : null;
+  const admissionsLinked =
+    !!admissions && active.some((l) => l.schoolId === admissions.school.id);
+
+  const [selectedLinkId, setSelectedLinkId] = useState<string | null>(null);
+  const link =
+    [...active, ...past].find((l) => l.id === selectedLinkId) ??
+    active[0] ??
+    null;
+  const school = link ? findSchool(link.schoolId) : undefined;
+  const isPast = link?.status === "Ended";
+  // Past schools are read-only history; phones are view only (US 20513).
+  const locked = readOnly || isPast;
+  const terms = useMemo(() => (link ? linkTerms(link) : []), [link]);
+  const [termByLink, setTermByLink] = useState<Record<string, number>>({});
+  const selectedTermId = link
+    ? (termByLink[link.id] !== undefined &&
+      terms.some((t) => t.id === termByLink[link.id])
+        ? termByLink[link.id]
+        : defaultTermId(link, terms))
+    : null;
+  const selectedTerm = terms.find((t) => t.id === selectedTermId) ?? null;
+  const noTerm = !!link && (!school || !isSchoolReady(school) || terms.length === 0);
+  const isCurrentTerm =
+    !!school && !!selectedTerm && currentTerm(school)?.id === selectedTerm.id;
+
+  const [tab, setTab] = useState<AcademicsTab>("courses");
+  const [manageOpen, setManageOpen] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [endTarget, setEndTarget] = useState<YouthSchoolLink | null>(null);
+  const [endedBanner, setEndedBanner] = useState<{
+    school: string;
+    date: string;
+  } | null>(null);
+
   // School Transportation Details (US 20232), per Youth + Academic Term.
   const storedTransportation =
     useYouthSchoolTransportation(constituentId);
   const [localTransportation, setLocalTransportation] = useState<
     Record<number, SchoolTransportationDetails>
   >({});
-  // Starts from the default-selected term's saved details.
   const [transportationDraft, setTransportationDraft] =
     useState<SchoolTransportationDetails>(() =>
       selectedTermId !== null
         ? savedTransportationFor(selectedTermId)
         : EMPTY_SCHOOL_TRANSPORTATION,
     );
-  // A term change waiting on the "Discard unsaved changes?" confirm.
+  // The draft follows the selected term (school or term switch).
+  useEffect(() => {
+    setTransportationDraft(
+      selectedTermId !== null
+        ? savedTransportationFor(selectedTermId)
+        : EMPTY_SCHOOL_TRANSPORTATION,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedTermId]);
+  // A school/term change waiting on the "Discard unsaved changes?" confirm.
   const [pendingTermChange, setPendingTermChange] = useState<{
     run: () => void;
   } | null>(null);
-  const [assignedCourses, setAssignedCourses] =
-    useState<AssignedCourse[]>(INITIAL_ASSIGNED);
+  const [assignedCourses, setAssignedCourses] = useState<AssignedCourse[]>(
+    () => (youthId ? (INITIAL_ASSIGNED_BY_YOUTH[youthId] ?? []) : []),
+  );
   const [assignModalOpen, setAssignModalOpen] = useState(false);
   const [nextId, setNextId] = useState(100);
   const [homeworkCourse, setHomeworkCourse] =
@@ -1153,15 +1002,9 @@ export function YouthAcademicsView({
     useState<AssignedCourse | null>(null);
   const [gramModalOpen, setGramModalOpen] = useState(false);
   const [gramDataByTerm, setGramDataByTerm] = useState<Record<number, GramData>>({});
-  const [reportCardTerm, setReportCardTerm] = useState<AcademicTerm | null>(null);
 
-  const selectedTerm =
-    ACADEMIC_TERMS.find((t) => t.id === selectedTermId) ?? null;
   const termCourses = assignedCourses.filter(
     (c) => c.termId === selectedTermId,
-  );
-  const visibleTerms = ACADEMIC_TERMS.filter((t) =>
-    visibleTermIds.has(t.id),
   );
 
   function savedTransportationFor(
@@ -1181,6 +1024,7 @@ export function YouthAcademicsView({
   }
 
   const transportationDirty =
+    !locked &&
     selectedTerm !== null &&
     !sameTransportation(
       transportationDraft,
@@ -1195,37 +1039,38 @@ export function YouthAcademicsView({
     returnMinutes !== null &&
     returnMinutes <= departureMinutes;
 
-  /** Runs a change that leaves the current term, confirming first when its
-   *  School Transportation Details have unsaved changes. */
+  /** Runs a change that leaves the current school/term, confirming first
+   *  when its School Transportation Details have unsaved changes. */
   function guardTermChange(run: () => void) {
     if (transportationDirty) setPendingTermChange({ run });
     else run();
   }
 
-  function selectTerm(termId: number) {
-    if (termId === selectedTermId) return;
+  function selectSchool(linkId: string) {
+    if (link && linkId === link.id) return;
     guardTermChange(() => {
-      setSelectedTermId(termId);
-      setTransportationDraft(savedTransportationFor(termId));
+      setSelectedLinkId(linkId);
+      setEndedBanner(null);
     });
   }
 
-  function applyVisibleTerms(termIds: Set<number>) {
-    // With no term selected (or the selected one hidden), the first shown
-    // term becomes the selection, as when Academics opens.
-    if (selectedTermId === null || !termIds.has(selectedTermId)) {
-      const firstId =
-        ACADEMIC_TERMS.find((t) => termIds.has(t.id))?.id ?? null;
-      guardTermChange(() => {
-        setVisibleTermIds(termIds);
-        setSelectedTermId(firstId);
-        setTransportationDraft(
-          firstId !== null
-            ? savedTransportationFor(firstId)
-            : EMPTY_SCHOOL_TRANSPORTATION,
-        );
-      });
-    } else setVisibleTermIds(termIds);
+  function selectTerm(termId: number) {
+    if (!link || termId === selectedTermId) return;
+    guardTermChange(() =>
+      setTermByLink((prev) => ({ ...prev, [link.id]: termId })),
+    );
+  }
+
+  function linkAdmissionsSchool() {
+    if (!youthId || !admissions) return;
+    const result = linkSchools(youthId, [admissions.school.id]);
+    if (!result.ok) {
+      toast.error(result.error);
+      return;
+    }
+    toast.success(`${admissions.school.name} linked.`);
+    setSelectedLinkId(result.value[0].id);
+    setEndedBanner(null);
   }
 
   function updateTransportation(
@@ -1260,14 +1105,13 @@ export function YouthAcademicsView({
   }
 
   function handleAssign(courses: AvailableCourse[]) {
-    const newCourses: AssignedCourse[] = courses.map(
-      (c, i) => ({
-        id: nextId + i,
-        termId: selectedTermId!,
-        courseName: c.courseName,
-        subject: c.subject,
-      }),
-    );
+    if (selectedTermId === null) return;
+    const newCourses: AssignedCourse[] = courses.map((c, i) => ({
+      id: nextId + i,
+      termId: selectedTermId,
+      courseName: c.courseName,
+      subject: c.subject,
+    }));
     setAssignedCourses((prev) => [...prev, ...newCourses]);
     setNextId((n) => n + courses.length);
     toast.success(
@@ -1275,678 +1119,531 @@ export function YouthAcademicsView({
     );
   }
 
-  function handleViewHomework(course: AssignedCourse) {
-    setHomeworkCourse(course);
-  }
-
-  function handleViewGrades(course: AssignedCourse) {
-    setGradesCourse(course);
-  }
-
-  // ── Homework navigation ────────────────────────────────────────────────────
+  // ── Homework / Grades navigation (unchanged) ───────────────────────────────
   if (homeworkCourse && selectedTerm) {
     return (
       <YouthHomeworkView
         course={homeworkCourse}
         term={selectedTerm}
+        readOnly={locked}
         onBack={() => setHomeworkCourse(null)}
       />
     );
   }
-
-  // ── Grades navigation ──────────────────────────────────────────────────────
   if (gradesCourse && selectedTerm) {
     return (
       <YouthGradesView
         course={gradesCourse}
         term={selectedTerm}
+        readOnly={locked}
         onBack={() => setGradesCourse(null)}
       />
     );
   }
 
-  // ── Report Card navigation ─────────────────────────────────────────────────
-  if (reportCardTerm) {
+  const manageButton = !readOnly && youthId && (
+    <Button
+      variant="outline-primary"
+      className="shrink-0"
+      onClick={() => setManageOpen(true)}
+    >
+      Manage schools
+    </Button>
+  );
+
+  // ── Dialogs (shared by every state) ────────────────────────────────────────
+  const dialogs = youthId && (
+    <>
+      {manageOpen && (
+        <ManageSchoolsDialog
+          youthId={youthId}
+          youthName={youthName}
+          onClose={() => setManageOpen(false)}
+          onLinkSchool={() => {
+            setManageOpen(false);
+            setLinkOpen(true);
+          }}
+          onEnd={(l) => {
+            setManageOpen(false);
+            setEndTarget(l);
+          }}
+          onViewHistory={(l) => {
+            setManageOpen(false);
+            selectSchool(l.id);
+          }}
+        />
+      )}
+      {linkOpen && (
+        <LinkSchoolsDialog
+          youthId={youthId}
+          youthFirstName={youthFirstName}
+          onClose={() => setLinkOpen(false)}
+          onLinked={(made) => {
+            if (made[0]) selectSchool(made[0].id);
+          }}
+        />
+      )}
+      {endTarget && (
+        <EndRelationshipDialog
+          link={endTarget}
+          onClose={() => setEndTarget(null)}
+          onEnded={(ended) => {
+            setEndTarget(null);
+            // The page shows the next active school (or the empty state).
+            guardTermChange(() => {
+              setSelectedLinkId(null);
+              setEndedBanner({
+                school: schoolNameOf(ended),
+                date: formatIsoMdy(ended.endDate),
+              });
+            });
+          }}
+        />
+      )}
+    </>
+  );
+
+  const endedAlert = endedBanner && (
+    <Alert variant="success" role="status">
+      <Check aria-hidden="true" />
+      <AlertDescription>
+        <p>
+          <strong>
+            Relationship with {endedBanner.school} ended on {endedBanner.date}.
+          </strong>{" "}
+          Its records are kept under Past schools in the school list.
+        </p>
+      </AlertDescription>
+    </Alert>
+  );
+
+  // ── No school linked (Screen 01) ───────────────────────────────────────────
+  if (!link) {
     return (
-      <YouthReportCardView
-        term={reportCardTerm}
-        assignedCourses={assignedCourses.filter((c) => c.termId === reportCardTerm.id)}
-        onBack={() => setReportCardTerm(null)}
-      />
+      <Card variant="section" className="w-full">
+        <CardContent size="sm" className="space-y-5 py-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="slds-text-6 font-semibold">Academics</h2>
+              <p className="slds-text-4 text-[var(--slds-g-color-text-weak)]">
+                School, courses, grades, report cards and transportation.
+              </p>
+            </div>
+            {manageButton}
+          </div>
+          {endedAlert}
+          {admissions && !admissionsLinked && (
+            <Alert variant="success">
+              <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                <p className="min-w-0">
+                  <strong>School found in Admissions:</strong>{" "}
+                  {admissions.school.name} (ID {admissions.school.id}) ·{" "}
+                  {admissions.grade}
+                </p>
+                {!readOnly && (
+                  <Button onClick={linkAdmissionsSchool}>
+                    Link this school
+                  </Button>
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
+          <div className="flex flex-col items-center gap-4 py-8">
+            <EmptyState
+              icon={GraduationCap}
+              tone="brand"
+              title="No school linked yet"
+              description="Link a school in Manage schools to see its terms, courses, grades and report cards."
+              className="[&>p:last-child]:max-w-md"
+            />
+            {!readOnly && youthId && (
+              <Button onClick={() => setManageOpen(true)}>
+                Manage schools
+              </Button>
+            )}
+          </div>
+        </CardContent>
+        {dialogs}
+      </Card>
     );
   }
 
+  // ── School linked: School + Term top bar, tabs (Screens 04, 15–22) ─────────
+  const firstActive = active[0];
+  const otherActive = active.filter((l) => l.id !== link.id);
+  const schoolLabel = isPast
+    ? `${schoolNameOf(link)} (past)`
+    : schoolNameOf(link);
+
+  const noTermBody = (
+    <p className="py-10 text-center slds-text-4 text-[var(--slds-g-color-text-weak)] max-w-lg mx-auto">
+      {NO_TERM_MESSAGE}
+    </p>
+  );
+
+  const gram = selectedTermId !== null ? gramDataByTerm[selectedTermId] ?? GRAM_EMPTY : GRAM_EMPTY;
+
   return (
-    <div className="space-y-5 w-full">
-      {/* ── Academic Terms Card ── */}
-      <div
-        className="overflow-hidden w-full"
-        style={{
-          border: "1px solid var(--slds-g-color-border-base-1)",
-          borderRadius: "var(--slds-c-card-radius-border)",
-          backgroundColor:
-            "var(--slds-g-color-background-base)",
-        }}
-      >
-        {/* Card header */}
-        <div
-          className="px-4 py-3 flex items-center justify-between gap-4"
-          style={{
-            borderBottom:
-              "1px solid var(--slds-g-color-border-base-1)",
-            backgroundColor:
-              "var(--slds-g-color-background-alt)",
-          }}
-        >
-          <div>
-            <h3
-              className="text-[13px] font-semibold"
-              style={{
-                color: "var(--slds-g-color-text-default)",
-              }}
+    <Card variant="section" className="w-full">
+      <CardContent size="sm" className="space-y-4 py-5">
+        {/* Top bar */}
+        <div className="flex flex-wrap items-end gap-4 max-md:flex-col max-md:items-stretch">
+          <div className="w-64 min-w-0 max-md:w-full">
+            <FieldLabel htmlFor="academics-school">School</FieldLabel>
+            <Select
+              value={link.id}
+              onValueChange={(v) => selectSchool(v)}
             >
-              Academic Terms
-            </h3>
-            <p
-              className="slds-text-3 mt-0.5"
-              style={{ color: "var(--slds-g-color-text-weak)" }}
-            >
-              Select an academic term to view and manage its
-              assigned courses.
+              <SelectTrigger id="academics-school" className="w-full">
+                <SelectValue>{schoolLabel}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {active.map((l) => (
+                  <SelectItem key={l.id} value={l.id}>
+                    {schoolNameOf(l)}
+                  </SelectItem>
+                ))}
+                {past.length > 0 && (
+                  <SelectGroup>
+                    <SelectLabel className={FIELD_LABEL}>Past schools</SelectLabel>
+                    {past.map((l) => (
+                      <SelectItem key={l.id} value={l.id}>
+                        {schoolNameOf(l)}{" "}
+                        <span className="text-[var(--slds-g-color-text-weak)]">
+                          · read-only
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                )}
+              </SelectContent>
+            </Select>
+          </div>
+          {noTerm ? (
+            <p className={`pb-2 slds-text-4 font-semibold ${WARNING_TEXT}`}>
+              No term yet
             </p>
-          </div>
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <Button
-              className="h-8 rounded-full slds-text-4 text-white shadow-none"
-              style={{ backgroundColor: "#145F33" }}
-              onMouseEnter={(e) =>
-                (e.currentTarget.style.backgroundColor = "#0e4524")
-              }
-              onMouseLeave={(e) =>
-                (e.currentTarget.style.backgroundColor = "#145F33")
-              }
-              onClick={() => setSelectTermsOpen(true)}
-            >
-              Select Terms
-            </Button>
-            {!readOnly && (
-            <Button
-              className="h-8 rounded-full slds-text-4 text-white shadow-none"
-              style={{
-                backgroundColor: selectedTermId ? "#145F33" : undefined,
-                opacity: selectedTermId ? 1 : 0.5,
-              }}
-              disabled={!selectedTermId}
-              onClick={() => setGramModalOpen(true)}
-            >
-              Grade Assignment &amp; Matriculation
-            </Button>
-            )}
-            <Button
-              className="h-8 rounded-full slds-text-4 text-white shadow-none"
-              style={{
-                backgroundColor: selectedTermId ? "#145F33" : undefined,
-                opacity: selectedTermId ? 1 : 0.5,
-              }}
-              disabled={!selectedTermId}
-              onClick={() => selectedTerm && setReportCardTerm(selectedTerm)}
-            >
-              Report Card
-            </Button>
-          </div>
+          ) : (
+            <div className="flex min-w-0 flex-wrap items-end gap-3 max-md:w-full max-md:flex-col max-md:items-stretch">
+              <div className="w-[22rem] min-w-0 max-w-full max-md:w-full">
+                <FieldLabel htmlFor="academics-term">Academic Term</FieldLabel>
+                <Select
+                  value={selectedTermId !== null ? String(selectedTermId) : ""}
+                  onValueChange={(v) => selectTerm(Number(v))}
+                >
+                  <SelectTrigger id="academics-term" className="w-full">
+                    <SelectValue placeholder="Select a term" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {terms.map((t) => (
+                      <SelectItem key={t.id} value={String(t.id)}>
+                        {termOptionLabel(t)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {isPast ? (
+                <Badge variant="neutral" className="mb-2 self-start md:self-auto">
+                  Ended
+                </Badge>
+              ) : isCurrentTerm ? (
+                <Badge variant="success" className="mb-2 self-start md:self-auto">
+                  Current term
+                </Badge>
+              ) : null}
+            </div>
+          )}
+          {manageButton && <div className="ml-auto max-md:hidden">{manageButton}</div>}
         </div>
 
-        {/* Terms table */}
-        {visibleTerms.length === 0 ? (
-          <div
-            className="px-4 py-10 text-center"
-            style={{ color: "var(--slds-g-color-text-weak)" }}
-          >
-            <GraduationCap className="w-8 h-8 mx-auto mb-2 opacity-40" />
-            <p className="slds-text-4">
-              No academic terms are available for this youth.
-            </p>
-          </div>
+        {/* Context line / banners */}
+        {isPast ? (
+          <Alert className="bg-[var(--slds-g-color-background-alt)]">
+            <AlertDescription>
+              <p>
+                <strong>
+                  {schoolNameOf(link)} · {formatIsoMdy(link.startDate)} –{" "}
+                  {formatIsoMdy(link.endDate)}.
+                </strong>{" "}
+                This is read-only history. Nothing can be edited.
+              </p>
+            </AlertDescription>
+          </Alert>
+        ) : endedAlert ? (
+          endedAlert
+        ) : firstActive && link.id !== firstActive.id ? (
+          <p className="slds-text-4 text-[var(--slds-g-color-text-weak)]">
+            Everything below belongs to{" "}
+            <strong className="text-[var(--slds-g-color-text-default)]">
+              {schoolNameOf(link)}
+            </strong>
+            . Changes here do not affect{" "}
+            {otherActive.map(schoolNameOf).join(", ")}.
+          </p>
         ) : (
-          <table className="w-full border-collapse">
-            <thead
-              style={{
-                backgroundColor:
-                  "var(--slds-g-color-background-alt)",
-              }}
-            >
-              <tr>
-                <th
-                  className="px-4 py-2.5 text-left slds-form-label"
-                  style={{
-                    color: "var(--slds-g-color-text-weak)",
-                  }}
-                >
-                  SCHOOL
-                </th>
-                <th
-                  className="px-4 py-2.5 text-left slds-form-label"
-                  style={{
-                    color: "var(--slds-g-color-text-weak)",
-                  }}
-                >
-                  TERM
-                </th>
-                <th
-                  className="px-4 py-2.5 text-left slds-form-label"
-                  style={{
-                    color: "var(--slds-g-color-text-weak)",
-                  }}
-                >
-                  START DATE
-                </th>
-                <th
-                  className="px-4 py-2.5 text-left slds-form-label"
-                  style={{
-                    color: "var(--slds-g-color-text-weak)",
-                  }}
-                >
-                  END DATE
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleTerms.map((term) => {
-                const isSelected = term.id === selectedTermId;
-                return (
-                  <tr
-                    key={term.id}
-                    onClick={() => selectTerm(term.id)}
-                    tabIndex={0}
-                    aria-selected={isSelected}
-                    role="row"
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        selectTerm(term.id);
-                      }
-                    }}
-                    className="cursor-pointer focus:outline-none"
-                    style={{
-                      borderBottom:
-                        "1px solid var(--slds-g-color-border-base-1)",
-                      backgroundColor: isSelected
-                        ? "#e8f5e9"
-                        : undefined,
-                      outline: isSelected ? "none" : undefined,
-                    }}
-                    onFocus={(e) => {
-                      if (!isSelected)
-                        e.currentTarget.style.backgroundColor =
-                          "var(--slds-g-color-background-row-hover)";
-                    }}
-                    onBlur={(e) => {
-                      if (!isSelected)
-                        e.currentTarget.style.backgroundColor =
-                          "";
-                    }}
-                    onMouseEnter={(e) => {
-                      if (!isSelected)
-                        e.currentTarget.style.backgroundColor =
-                          "var(--slds-g-color-background-row-hover)";
-                    }}
-                    onMouseLeave={(e) => {
-                      if (!isSelected)
-                        e.currentTarget.style.backgroundColor =
-                          "";
-                    }}
-                  >
-                    <td
-                      className="px-4 py-3 slds-text-4"
-                      style={{
-                        color:
-                          "var(--slds-g-color-text-default)",
-                      }}
-                    >
-                      <div className="flex items-center gap-2">
-                        {isSelected && (
-                          <span
-                            className="w-1.5 h-1.5 rounded-full flex-shrink-0"
-                            style={{
-                              backgroundColor: "#145F33",
-                            }}
-                            aria-hidden="true"
-                          />
-                        )}
-                        {term.school}
-                      </div>
-                    </td>
-                    <td
-                      className="px-4 py-3 slds-text-4 font-medium"
-                      style={{
-                        color: isSelected
-                          ? "#145F33"
-                          : "var(--slds-g-color-text-default)",
-                      }}
-                    >
-                      {term.term}
-                    </td>
-                    <td
-                      className="px-4 py-3 slds-text-4"
-                      style={{
-                        color:
-                          "var(--slds-g-color-text-default)",
-                      }}
-                    >
-                      {term.startDate}
-                    </td>
-                    <td
-                      className="px-4 py-3 slds-text-4"
-                      style={{
-                        color:
-                          "var(--slds-g-color-text-default)",
-                      }}
-                    >
-                      {term.endDate}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <p className="slds-text-4 text-[var(--slds-g-color-text-weak)]">
+            Choose a school above to see and update its terms, courses, grades,
+            report cards and transportation.
+          </p>
         )}
 
-        {/* School Transportation Details (US 20232) — selected term only */}
-        {selectedTerm && (
-          <div className="px-4 py-4 space-y-4">
-            <div>
-              <h4
-                className="text-[13px] font-semibold"
-                style={{
-                  color: "var(--slds-g-color-text-default)",
-                }}
-              >
-                School Transportation Details
-              </h4>
-              <p
-                className="slds-text-3 mt-0.5"
-                style={{ color: "var(--slds-g-color-text-weak)" }}
-              >
-                Academic Term:{" "}
-                <span className="font-medium">
-                  {selectedTerm.term}
-                </span>
-              </p>
-            </div>
+        {noTerm && !isPast && youthId && school && (
+          <MissingTermNotice
+            youthId={youthId}
+            youthName={youthName}
+            schoolId={school.id}
+            schoolName={school.name}
+            notice={noticeFor(notices, youthId, school.id, "term")}
+            readOnly={readOnly}
+          />
+        )}
 
-            {viewOnly(<>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="transport-departure-time"
-                  className="slds-form-label"
-                  style={{ color: "var(--slds-g-color-text-weak)" }}
-                >
-                  EXPECTED SCHOOL DEPARTURE TIME
-                </label>
-                <TimeInput
-                  id="transport-departure-time"
-                  value={transportationDraft.departureTime}
-                  onChange={(v) =>
-                    updateTransportation("departureTime", v)
-                  }
-                  placeholder="h:mm AM/PM"
-                  surface="base"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="transport-return-time"
-                  className="slds-form-label"
-                  style={{ color: "var(--slds-g-color-text-weak)" }}
-                >
-                  EXPECTED SCHOOL RETURN TIME
-                </label>
-                <TimeInput
-                  id="transport-return-time"
-                  value={transportationDraft.returnTime}
-                  onChange={(v) =>
-                    updateTransportation("returnTime", v)
-                  }
-                  placeholder="h:mm AM/PM"
-                  surface="base"
-                  aria-invalid={returnTimeError || undefined}
-                  aria-describedby={
-                    returnTimeError
-                      ? "transport-return-time-error"
-                      : undefined
-                  }
-                />
-                {returnTimeError && (
-                  <p
-                    id="transport-return-time-error"
-                    role="alert"
-                    className="slds-text-3 font-medium"
-                    style={{ color: "#c23934" }}
-                  >
-                    Expected School Return Time must be after
-                    Expected School Departure Time.
-                  </p>
+        {/* Tabs */}
+        <Tabs value={tab} onValueChange={(v) => setTab(v as AcademicsTab)} className="gap-4">
+          <TabsList variant="underline" separated>
+            {ACADEMICS_TABS.map((t) => (
+              <TabsTrigger key={t.value} value={t.value} variant="underline">
+                {t.label}
+                {noTerm && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="size-2 rounded-full bg-[var(--color-brand-accent)]"
+                    />
+                    <span className="sr-only">(no term yet)</span>
+                  </>
+                )}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+
+          {/* Courses — today's Assigned Courses */}
+          <TabsContent value="courses">
+            {noTerm || !selectedTerm ? noTermBody : (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-[13px] font-semibold text-[var(--slds-g-color-text-default)]">
+                      Assigned Courses
+                    </h3>
+                    <p className="slds-text-3 mt-0.5 text-[var(--slds-g-color-text-weak)]">
+                      Academic Term: <span className="font-medium">{selectedTerm.term}</span>
+                    </p>
+                  </div>
+                  {!locked && (
+                    <Button onClick={() => setAssignModalOpen(true)}>
+                      Assign Courses
+                    </Button>
+                  )}
+                </div>
+                {termCourses.length === 0 ? (
+                  <div className="px-4 py-10 text-center">
+                    <ClipboardList
+                      className="w-8 h-8 mx-auto mb-2 opacity-40 text-[var(--slds-g-color-text-weak)]"
+                    />
+                    <p className="slds-text-4 text-[var(--slds-g-color-text-weak)]">
+                      No courses have been assigned to this academic term.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto rounded-[8px] border">
+                    <Table aria-label="Assigned Courses">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Course Name</TableHead>
+                          <TableHead>Subject</TableHead>
+                          <TableHead>Homework</TableHead>
+                          <TableHead>Grades</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {termCourses.map((course) => (
+                          <TableRow key={course.id}>
+                            <TableCell className="font-medium">{course.courseName}</TableCell>
+                            <TableCell className="text-[var(--slds-g-color-text-weak)]">{course.subject}</TableCell>
+                            <TableCell>
+                              <Button
+                                variant="link"
+                                size="inline"
+                                className="max-md:min-h-11"
+                                aria-label={`View homework for ${course.courseName}`}
+                                onClick={() => setHomeworkCourse(course)}
+                              >
+                                View Homework
+                              </Button>
+                            </TableCell>
+                            <TableCell>
+                              <Button
+                                variant="link"
+                                size="inline"
+                                className="max-md:min-h-11"
+                                aria-label={`View grades for ${course.courseName}`}
+                                onClick={() => setGradesCourse(course)}
+                              >
+                                View Grades
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
                 )}
               </div>
-            </div>
+            )}
+          </TabsContent>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="transport-type"
-                className="slds-form-label"
-                style={{ color: "var(--slds-g-color-text-weak)" }}
-              >
-                TRANSPORTATION TYPE
-              </label>
-              {/* TODO: switch to the agreed dropdown list once values are confirmed */}
-              <Input
-                id="transport-type"
-                size="md"
-                value={transportationDraft.transportationType}
-                onChange={(e) =>
-                  updateTransportation(
-                    "transportationType",
-                    e.target.value,
-                  )
-                }
-                placeholder="Enter transportation type"
+          {/* Grade & Matriculation — today's Grade Assignment & Matriculation */}
+          <TabsContent value="grade">
+            {noTerm || !selectedTerm ? noTermBody : (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-[13px] font-semibold text-[var(--slds-g-color-text-default)]">
+                      Grade Assignment &amp; Matriculation
+                    </h3>
+                    <p className="slds-text-3 mt-0.5 text-[var(--slds-g-color-text-weak)]">
+                      Academic Term: <span className="font-medium">{selectedTerm.term}</span>
+                    </p>
+                  </div>
+                  {!locked && (
+                    <Button onClick={() => setGramModalOpen(true)}>
+                      Grade Assignment &amp; Matriculation
+                    </Button>
+                  )}
+                </div>
+                <dl className="grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2">
+                  {([
+                    ["Academic Level", gram.academicLevel],
+                    ["Status", gram.status],
+                    ["Graduated", gram.graduated],
+                    ["Matriculation", gram.matriculation],
+                    ["Post Secondary", gram.postSecondary],
+                    ["Post Secondary Comments", gram.postSecondaryComments],
+                  ] as const).map(([label, value]) => (
+                    <div key={label}>
+                      <dt className={FIELD_LABEL}>{label}</dt>
+                      <dd className="slds-text-4 break-words">{value || "—"}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
+          </TabsContent>
+
+          {/* Report Cards — today's report card view */}
+          <TabsContent value="reportCards">
+            {noTerm || !selectedTerm ? noTermBody : (
+              <YouthReportCardView
+                key={selectedTerm.id}
+                term={selectedTerm}
+                assignedCourses={termCourses}
+                readOnly={locked}
               />
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="transport-notes"
-                className="slds-form-label"
-                style={{ color: "var(--slds-g-color-text-weak)" }}
-              >
-                TRANSPORTATION NOTES
-              </label>
-              <Textarea
-                id="transport-notes"
-                size="md"
-                rows={3}
-                value={transportationDraft.transportationNotes}
-                onChange={(e) =>
-                  updateTransportation(
-                    "transportationNotes",
-                    e.target.value,
-                  )
-                }
-                placeholder="Enter transportation notes"
-              />
-            </div>
-            </>)}
-
-            {!readOnly && (
-            <div className="flex justify-end">
-              <Button
-                className="h-9 rounded-full slds-text-4 text-white shadow-none"
-                style={{
-                  backgroundColor: transportationDirty
-                    ? "#145F33"
-                    : undefined,
-                  opacity: transportationDirty ? 1 : 0.5,
-                }}
-                disabled={!transportationDirty}
-                onClick={handleSaveTransportation}
-                onMouseEnter={(e) => {
-                  if (transportationDirty)
-                    e.currentTarget.style.backgroundColor =
-                      "#0e4524";
-                }}
-                onMouseLeave={(e) => {
-                  if (transportationDirty)
-                    e.currentTarget.style.backgroundColor =
-                      "#145F33";
-                }}
-              >
-                Save
-              </Button>
-            </div>
             )}
-          </div>
-        )}
-      </div>
+          </TabsContent>
 
-      {/* ── Assigned Courses Card ── */}
-      <div
-        className="overflow-hidden w-full"
-        style={{
-          border: "1px solid var(--slds-g-color-border-base-1)",
-          borderRadius: "var(--slds-c-card-radius-border)",
-          backgroundColor:
-            "var(--slds-g-color-background-base)",
-        }}
-      >
-        {/* Card header */}
-        <div
-          className="px-4 py-3 flex items-center justify-between gap-4"
-          style={{
-            borderBottom:
-              "1px solid var(--slds-g-color-border-base-1)",
-            backgroundColor:
-              "var(--slds-g-color-background-alt)",
-          }}
-        >
-          <div>
-            <h3
-              className="text-[13px] font-semibold"
-              style={{
-                color: "var(--slds-g-color-text-default)",
-              }}
-            >
-              Assigned Courses
-            </h3>
-            {selectedTerm ? (
-              <p
-                className="slds-text-3 mt-0.5"
-                style={{
-                  color: "var(--slds-g-color-text-weak)",
-                }}
-              >
-                Academic Term:{" "}
-                <span className="font-medium">
-                  {selectedTerm.term}
-                </span>
-              </p>
-            ) : (
-              <p
-                className="slds-text-3 mt-0.5"
-                style={{
-                  color: "var(--slds-g-color-text-weak)",
-                }}
-              >
-                Select an academic term above to view assigned
-                courses.
-              </p>
-            )}
-          </div>
-          {!readOnly && (
-          <Button
-            className="h-9 rounded-full slds-text-4 text-white shadow-none flex-shrink-0"
-            style={{
-              backgroundColor: selectedTermId
-                ? "#145F33"
-                : undefined,
-              opacity: selectedTermId ? 1 : 0.5,
-              cursor: selectedTermId
-                ? "pointer"
-                : "not-allowed",
-            }}
-            disabled={!selectedTermId}
-            onClick={() =>
-              selectedTermId && setAssignModalOpen(true)
-            }
-            onMouseEnter={(e) => {
-              if (selectedTermId)
-                e.currentTarget.style.backgroundColor =
-                  "#0e4524";
-            }}
-            onMouseLeave={(e) => {
-              if (selectedTermId)
-                e.currentTarget.style.backgroundColor =
-                  "#145F33";
-            }}
-          >
-            Assign Courses
-          </Button>
-          )}
-        </div>
-
-        {/* Courses content */}
-        {!selectedTermId ? (
-          <div
-            className="px-4 py-10 text-center"
-            style={{ color: "var(--slds-g-color-text-weak)" }}
-          >
-            <BookOpen className="w-8 h-8 mx-auto mb-2 opacity-40" />
-            <p className="slds-text-4">
-              Select an Academic Term to view assigned courses.
-            </p>
-          </div>
-        ) : termCourses.length === 0 ? (
-          <div className="px-4 py-10 text-center">
-            <ClipboardList
-              className="w-8 h-8 mx-auto mb-2 opacity-40"
-              style={{ color: "var(--slds-g-color-text-weak)" }}
-            />
-            <p
-              className="slds-text-4 mb-4"
-              style={{ color: "var(--slds-g-color-text-weak)" }}
-            >
-              No courses have been assigned to this academic
-              term.
-            </p>
-            {!readOnly && (
-            <Button
-              className="h-9 rounded-full slds-text-4 text-white shadow-none"
-              style={{ backgroundColor: "#145F33" }}
-              onMouseEnter={(e) =>
-                (e.currentTarget.style.backgroundColor =
-                  "#0e4524")
-              }
-              onMouseLeave={(e) =>
-                (e.currentTarget.style.backgroundColor =
-                  "#145F33")
-              }
-              onClick={() => setAssignModalOpen(true)}
-            >
-              Assign Courses
-            </Button>
-            )}
-          </div>
-        ) : (
-          <table className="w-full border-collapse">
-            <thead
-              style={{
-                backgroundColor:
-                  "var(--slds-g-color-background-alt)",
-              }}
-            >
-              <tr>
-                <th
-                  className="px-4 py-2.5 text-left slds-form-label"
-                  style={{
-                    color: "var(--slds-g-color-text-weak)",
-                  }}
-                >
-                  COURSE NAME
-                </th>
-                <th
-                  className="px-4 py-2.5 text-left slds-form-label"
-                  style={{
-                    color: "var(--slds-g-color-text-weak)",
-                  }}
-                >
-                  SUBJECT
-                </th>
-                <th
-                  className="px-4 py-2.5 text-left slds-form-label"
-                  style={{
-                    color: "var(--slds-g-color-text-weak)",
-                  }}
-                >
-                  HOMEWORK
-                </th>
-                <th
-                  className="px-4 py-2.5 text-left slds-form-label"
-                  style={{
-                    color: "var(--slds-g-color-text-weak)",
-                  }}
-                >
-                  GRADES
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {termCourses.map((course) => (
-                <tr
-                  key={course.id}
-                  style={{
-                    borderBottom:
-                      "1px solid var(--slds-g-color-border-base-1)",
-                  }}
-                >
-                  <td
-                    className="px-4 py-3 slds-text-4 font-medium"
-                    style={{
-                      color: "var(--slds-g-color-text-default)",
-                    }}
-                  >
-                    {course.courseName}
-                  </td>
-                  <td
-                    className="px-4 py-3 slds-text-4"
-                    style={{
-                      color: "var(--slds-g-color-text-weak)",
-                    }}
-                  >
-                    {course.subject}
-                  </td>
-                  <td className="px-4 py-3">
-                    <button
-                      onClick={() => handleViewHomework(course)}
-                      className="slds-text-4 font-medium hover:underline cursor-pointer focus:outline-none focus-visible:underline"
-                      style={{ color: "#0176d3" }}
-                      aria-label={`View homework for ${course.courseName}`}
+          {/* Transportation — today's School Transportation Details */}
+          <TabsContent value="transportation">
+            {noTerm || !selectedTerm ? noTermBody : (
+              <div className="space-y-4">
+                <div>
+                  <h3 className="text-[13px] font-semibold text-[var(--slds-g-color-text-default)]">
+                    School Transportation Details
+                  </h3>
+                  <p className="slds-text-3 mt-0.5 text-[var(--slds-g-color-text-weak)]">
+                    Academic Term: <span className="font-medium">{selectedTerm.term}</span>
+                  </p>
+                </div>
+                <fieldset disabled={locked} className="min-w-0 space-y-4">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <label htmlFor="transport-departure-time" className={FIELD_LABEL}>
+                        EXPECTED SCHOOL DEPARTURE TIME
+                      </label>
+                      <TimeInput
+                        id="transport-departure-time"
+                        value={transportationDraft.departureTime}
+                        onChange={(v) => updateTransportation("departureTime", v)}
+                        placeholder="h:mm AM/PM"
+                        surface="base"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label htmlFor="transport-return-time" className={FIELD_LABEL}>
+                        EXPECTED SCHOOL RETURN TIME
+                      </label>
+                      <TimeInput
+                        id="transport-return-time"
+                        value={transportationDraft.returnTime}
+                        onChange={(v) => updateTransportation("returnTime", v)}
+                        placeholder="h:mm AM/PM"
+                        surface="base"
+                        aria-invalid={returnTimeError || undefined}
+                        aria-describedby={returnTimeError ? "transport-return-time-error" : undefined}
+                      />
+                      <FieldError id="transport-return-time-error" role="alert">
+                        {returnTimeError
+                          ? "Expected School Return Time must be after Expected School Departure Time."
+                          : null}
+                      </FieldError>
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="transport-type" className={FIELD_LABEL}>
+                      TRANSPORTATION TYPE
+                    </label>
+                    {/* TODO: switch to the agreed dropdown list once values are confirmed */}
+                    <Input
+                      id="transport-type"
+                      size="md"
+                      value={transportationDraft.transportationType}
+                      onChange={(e) => updateTransportation("transportationType", e.target.value)}
+                      placeholder="Enter transportation type"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="transport-notes" className={FIELD_LABEL}>
+                      TRANSPORTATION NOTES
+                    </label>
+                    <Textarea
+                      id="transport-notes"
+                      size="md"
+                      rows={3}
+                      value={transportationDraft.transportationNotes}
+                      onChange={(e) => updateTransportation("transportationNotes", e.target.value)}
+                      placeholder="Enter transportation notes"
+                    />
+                  </div>
+                </fieldset>
+                {!locked && (
+                  <div className="flex justify-end">
+                    <Button
+                      disabled={!transportationDirty || returnTimeError}
+                      onClick={handleSaveTransportation}
                     >
-                      View Homework
-                    </button>
-                  </td>
-                  <td className="px-4 py-3">
-                    <button
-                      onClick={() => handleViewGrades(course)}
-                      className="slds-text-4 font-medium hover:underline cursor-pointer focus:outline-none focus-visible:underline"
-                      style={{ color: "#0176d3" }}
-                      aria-label={`View grades for ${course.courseName}`}
-                    >
-                      View Grades
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+                      Save
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
+      </CardContent>
 
-      {/* Assign Courses Modal */}
-      <AssignCoursesModal
-        open={assignModalOpen}
-        onClose={() => setAssignModalOpen(false)}
-        selectedTerm={selectedTerm}
-        assignedCourses={assignedCourses}
-        onAssign={handleAssign}
-      />
-
-      {/* Select Academic Terms Modal (US 20232) */}
-      <SelectTermsModal
-        open={selectTermsOpen}
-        onClose={() => setSelectTermsOpen(false)}
-        visibleTermIds={visibleTermIds}
-        onApply={applyVisibleTerms}
-      />
+      {/* Assign Courses Modal (the selected school's course catalogue) */}
+      {selectedTerm && school && (
+        <AssignCoursesModal
+          open={assignModalOpen}
+          onClose={() => setAssignModalOpen(false)}
+          selectedTerm={selectedTerm}
+          catalogue={school.courses}
+          assignedCourses={assignedCourses}
+          onAssign={handleAssign}
+        />
+      )}
 
       {/* Unsaved School Transportation Details — same confirm as
           GradeAssignmentModal */}
@@ -1972,7 +1669,7 @@ export function YouthAcademicsView({
         <GradeAssignmentModal
           open={gramModalOpen}
           term={selectedTerm}
-          savedData={gramDataByTerm[selectedTerm.id] ?? GRAM_EMPTY}
+          savedData={gram}
           onClose={() => setGramModalOpen(false)}
           onSave={(data) => {
             setGramDataByTerm((prev) => ({ ...prev, [selectedTerm.id]: data }));
@@ -1980,6 +1677,8 @@ export function YouthAcademicsView({
           }}
         />
       )}
-    </div>
+
+      {dialogs}
+    </Card>
   );
 }

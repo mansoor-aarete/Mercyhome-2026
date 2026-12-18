@@ -221,7 +221,8 @@ interface ViewModalProps {
   record: ReportCardRecord;
   courses: Course[];
   onClose: () => void;
-  onEdit: () => void;
+  /** Omitted (read only, US 20580): no Edit button. */
+  onEdit?: () => void;
 }
 
 function ReportCardViewModal({ open, term, period, record, courses, onClose, onEdit }: ViewModalProps) {
@@ -302,6 +303,7 @@ function ReportCardViewModal({ open, term, period, record, courses, onClose, onE
           >
             Close
           </Button>
+          {onEdit && (
           <Button
             className="h-9 rounded-full slds-text-4 text-white shadow-none"
             style={{ backgroundColor: "#145F33" }}
@@ -311,6 +313,7 @@ function ReportCardViewModal({ open, term, period, record, courses, onClose, onE
           >
             Edit
           </Button>
+          )}
         </div>
       </DialogContent>
     </Dialog>
@@ -636,10 +639,14 @@ function ReportCardEditView({ term, period, record, courses, onBack, onSave }: E
 interface YouthReportCardViewProps {
   term: Term;
   assignedCourses: Course[];
-  onBack: () => void;
+  /** Omitted when shown inside the Academics Report Cards tab (US 20580):
+   *  no "Back to Academics" link. */
+  onBack?: () => void;
+  /** US 20580: past school / phone — view only, no Edit. */
+  readOnly?: boolean;
 }
 
-export function YouthReportCardView({ term, assignedCourses, onBack }: YouthReportCardViewProps) {
+export function YouthReportCardView({ term, assignedCourses, onBack, readOnly = false }: YouthReportCardViewProps) {
   const periods = REPORTING_PERIODS_BY_TERM[term.id] ?? [];
   const [reportCards, setReportCards] = useState<Record<number, ReportCardRecord>>(INITIAL_REPORT_CARDS);
   const [viewPeriodId, setViewPeriodId] = useState<number | null>(null);
@@ -669,6 +676,7 @@ export function YouthReportCardView({ term, assignedCourses, onBack }: YouthRepo
     <>
       <div className="space-y-5 w-full">
         {/* Back navigation */}
+        {onBack && (
         <button
           onClick={onBack}
           className="flex items-center gap-1.5 slds-text-4 hover:underline"
@@ -677,6 +685,7 @@ export function YouthReportCardView({ term, assignedCourses, onBack }: YouthRepo
           <ChevronLeft className="w-4 h-4" />
           Back to Academics
         </button>
+        )}
 
         {/* Context header */}
         <div>
@@ -764,6 +773,7 @@ export function YouthReportCardView({ term, assignedCourses, onBack }: YouthRepo
                             <Eye className="w-3.5 h-3.5" />
                             View
                           </button>
+                          {!readOnly && (<>
                           <span style={{ color: "var(--slds-g-color-border-base-1)" }}>|</span>
                           <button
                             title="Edit Report Card"
@@ -774,6 +784,7 @@ export function YouthReportCardView({ term, assignedCourses, onBack }: YouthRepo
                             <Pencil className="w-3.5 h-3.5" />
                             Edit
                           </button>
+                          </>)}
                         </div>
                       </td>
                     </tr>
@@ -794,7 +805,7 @@ export function YouthReportCardView({ term, assignedCourses, onBack }: YouthRepo
           record={reportCards[viewPeriod.id] ?? EMPTY_RECORD}
           courses={assignedCourses}
           onClose={() => setViewPeriodId(null)}
-          onEdit={() => {
+          onEdit={readOnly ? undefined : () => {
             setViewPeriodId(null);
             setEditPeriodId(viewPeriod.id);
           }}
