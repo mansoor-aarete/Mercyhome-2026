@@ -53,12 +53,24 @@ export interface SchoolCourse {
   id: number
   courseName: string
   subject: string
+  /** Academic levels this course is suggested for (US 20580 Part B). */
+  suggestedFor?: readonly string[]
+}
+
+/** An academic level set up at a school; only active levels can be used
+ *  without a warning (US 20580 Part B). */
+export interface SchoolLevel {
+  name: string
+  active: boolean
 }
 
 export interface SystemSchool extends CaseSchoolAccount {
   terms: SchoolTerm[]
-  levels: string[]
+  levels: SchoolLevel[]
+  /** The school's course catalogue. */
   courses: SchoolCourse[]
+  /** Optional per-term course list (otherwise the catalogue is offered). */
+  coursesByTerm: Record<number, SchoolCourse[]>
 }
 
 // The existing Academics course catalogue (unchanged).
@@ -77,17 +89,28 @@ const CATALOGUE: SchoolCourse[] = [
   { id: 21, courseName: "Computer Science I", subject: "Technology" },
 ]
 const pick = (...ids: number[]) => CATALOGUE.filter((c) => ids.includes(c.id))
+/** A catalogue course with the level(s) it is suggested for. */
+const suggest = (id: number, ...levels: string[]): SchoolCourse => ({
+  ...CATALOGUE.find((c) => c.id === id)!,
+  suggestedFor: levels,
+})
 
-const HIGH_SCHOOL_LEVELS = ["Grade 9", "Grade 10", "Grade 11", "Grade 12"]
+const levels = (names: string[], notActive: string[] = []): SchoolLevel[] =>
+  names.map((name) => ({ name, active: !notActive.includes(name) }))
+const HIGH_SCHOOL = ["Grade 9", "Grade 10", "Grade 11", "Grade 12"]
 
-type Setup = Pick<SystemSchool, "levels" | "courses"> & {
-  terms: Omit<SchoolTerm, "school">[]
-}
+type Setup = Pick<SystemSchool, "levels" | "courses"> &
+  Partial<Pick<SystemSchool, "coursesByTerm">> & {
+    terms: Omit<SchoolTerm, "school">[]
+  }
 
 // Demo academic setup per school id. Schools not listed have no term yet.
+// Part B demo: Roosevelt High School's current term (4) offers 3 courses
+// suggested for Grade 10 + 1 that isn't; Simeon Career Academy has Grade 10
+// and Grade 11 set up but NOT active.
 const SETUP: Record<string, Setup> = {
   "1": {
-    levels: ["Grade 3", "Grade 4", "Grade 5"],
+    levels: levels(["Grade 3", "Grade 4", "Grade 5"]),
     courses: pick(14, 12, 19),
     terms: [
       { id: 3, term: "2023-2024 School Year - Semester 2", startDate: "01/22/2024", endDate: "05/10/2024" },
@@ -96,7 +119,7 @@ const SETUP: Record<string, Setup> = {
     ],
   },
   "2": {
-    levels: ["Grade 6", "Grade 7", "Grade 8"],
+    levels: levels(["Grade 6", "Grade 7", "Grade 8"]),
     courses: pick(14, 10, 12, 18, 20),
     terms: [
       { id: 202, term: "2023-2024 School Year", startDate: "08/21/2023", endDate: "06/07/2024" },
@@ -104,8 +127,16 @@ const SETUP: Record<string, Setup> = {
     ],
   },
   "3": {
-    levels: HIGH_SCHOOL_LEVELS,
+    levels: levels(HIGH_SCHOOL),
     courses: CATALOGUE,
+    coursesByTerm: {
+      4: [
+        suggest(15, "Grade 10", "Grade 11"),
+        suggest(11, "Grade 10", "Grade 11"),
+        suggest(13, "Grade 10", "Grade 11"),
+        suggest(17),
+      ],
+    },
     terms: [
       { id: 1, term: "2024-2025 School Year - Semester 1", startDate: "08/26/2024", endDate: "01/17/2025" },
       { id: 2, term: "2024-2025 School Year - Semester 2", startDate: "01/21/2025", endDate: "05/30/2025" },
@@ -114,15 +145,23 @@ const SETUP: Record<string, Setup> = {
     ],
   },
   "8": {
-    levels: HIGH_SCHOOL_LEVELS,
+    levels: levels(HIGH_SCHOOL, ["Grade 10", "Grade 11"]),
     courses: pick(14, 11, 13, 21),
+    coursesByTerm: {
+      801: [
+        suggest(14, "Grade 9", "Grade 10"),
+        suggest(11, "Grade 11", "Grade 12"),
+        suggest(13, "Grade 11", "Grade 12"),
+        suggest(21, "Grade 12"),
+      ],
+    },
     terms: [
       { id: 802, term: "2026-2027 School Year - Quarter 1", startDate: "08/24/2026", endDate: "10/30/2026" },
       { id: 801, term: "2026-2027 School Year - Quarter 2", startDate: "11/02/2026", endDate: "01/22/2027" },
     ],
   },
   "9": {
-    levels: HIGH_SCHOOL_LEVELS,
+    levels: levels(HIGH_SCHOOL),
     courses: pick(15, 11, 13, 18),
     terms: [
       { id: 901, term: "2026-2027 School Year - Semester 1", startDate: "08/19/2026", endDate: "01/08/2027" },
@@ -136,12 +175,35 @@ export const SYSTEM_SCHOOLS: readonly SystemSchool[] = CASE_SCHOOL_ACCOUNTS.map(
     ...s,
     levels: setup?.levels ?? [],
     courses: setup?.courses ?? [],
+    coursesByTerm: setup?.coursesByTerm ?? {},
     terms: (setup?.terms ?? []).map((t) => ({ ...t, school: s.name })),
   }
 })
 
 export function findSchool(id: string): SystemSchool | undefined {
   return SYSTEM_SCHOOLS.find((s) => s.id === id)
+}
+
+/** The courses a school offers in a term: the term's own list, else the
+ *  school's catalogue. */
+export function termCourseList(school: SystemSchool, termId: number): SchoolCourse[] {
+  return school.coursesByTerm[termId] ?? school.courses
+}
+
+/** Courses of a term suggested for an academic level. */
+export function suggestedCourses(
+  school: SystemSchool,
+  termId: number,
+  level: string,
+): SchoolCourse[] {
+  if (!level) return []
+  return termCourseList(school, termId).filter((c) => c.suggestedFor?.includes(level))
+}
+
+/** A level is active at a school only when the school has it set up as
+ *  active. A level the school doesn't have at all is not active either. */
+export function isLevelActive(school: Pick<SystemSchool, "levels">, level: string): boolean {
+  return school.levels.some((l) => l.name === level && l.active)
 }
 
 /** Ready = the school has at least one academic term. */
@@ -213,6 +275,12 @@ export interface AdmissionsSchool {
 const ADMISSIONS_CASE_SCHOOLS: Record<string, { schoolId: string; grade: string }> = {
   // Demo Admission linked to Youth Constituent 1 (Emily Johnson).
   "L-DEMO-20093": { schoolId: "3", grade: "Grade 10" },
+}
+
+/** The Grade recorded on the youth's Admissions Case Details (read only) —
+ *  the default academic level. Empty when none is recorded. */
+export function caseDetailsGradeForYouth(youthId: string): string {
+  return admissionsSchoolForYouth(youthId)?.grade ?? ""
 }
 
 /** The youth's Admissions Case Information school, via the youth's linked

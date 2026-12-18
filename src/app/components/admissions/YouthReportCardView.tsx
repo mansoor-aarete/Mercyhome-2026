@@ -9,6 +9,13 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { toast } from "sonner@2.0.3";
+import {
+  INITIAL_REPORT_CARDS,
+  REPORTING_PERIODS_BY_TERM,
+  type FinalGradeEntry,
+  type ReportCardRecord,
+  type ReportingPeriod,
+} from "../../data/academicReportCards";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -27,24 +34,8 @@ interface Course {
   subject: string;
 }
 
-interface FinalGradeEntry {
-  grade: string;
-  creditEarned: string;
-}
-
-interface ReportCardRecord {
-  reportCardDate: string;
-  absences: string;
-  attendanceNotAvailable: boolean;
-  gpa: string;
-  schoolCgpa: string;
-  finalGrades: Record<number, FinalGradeEntry>;
-}
-
-interface ReportingPeriod {
-  id: number;
-  period: string;
-}
+// Report card types, reporting periods and demo records live in
+// data/academicReportCards (US 20580 Part B: View grades reads them too).
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -66,26 +57,6 @@ const GRADE_VALUES: string[] = [
   "FX",
   "S (Satisfactory)",
 ];
-
-const REPORTING_PERIODS_BY_TERM: Record<number, ReportingPeriod[]> = {
-  1: [{ id: 11, period: "Quarter 1" }, { id: 12, period: "Quarter 2" }],
-  2: [{ id: 21, period: "Semester 2" }],
-  3: [{ id: 31, period: "Spring Quarter" }],
-};
-
-const INITIAL_REPORT_CARDS: Record<number, ReportCardRecord> = {
-  21: {
-    reportCardDate: "06/15/2026",
-    absences: "4",
-    attendanceNotAvailable: false,
-    gpa: "3.75",
-    schoolCgpa: "3.52",
-    finalGrades: {
-      4: { grade: "A", creditEarned: "1.0" },
-      5: { grade: "B+", creditEarned: "1.0" },
-    },
-  },
-};
 
 const EMPTY_RECORD: ReportCardRecord = {
   reportCardDate: "",
@@ -644,11 +615,29 @@ interface YouthReportCardViewProps {
   onBack?: () => void;
   /** US 20580: past school / phone — view only, no Edit. */
   readOnly?: boolean;
+  /** US 20580 Part B: the youth's report cards, held by Academics so the
+   *  Courses tab's View grades reads the same data. Omitted → this view
+   *  keeps its own copy, as before. */
+  reportCards?: Record<number, ReportCardRecord>;
+  onReportCardsChange?: (cards: Record<number, ReportCardRecord>) => void;
 }
 
-export function YouthReportCardView({ term, assignedCourses, onBack, readOnly = false }: YouthReportCardViewProps) {
+export function YouthReportCardView({
+  term,
+  assignedCourses,
+  onBack,
+  readOnly = false,
+  reportCards: controlledCards,
+  onReportCardsChange,
+}: YouthReportCardViewProps) {
   const periods = REPORTING_PERIODS_BY_TERM[term.id] ?? [];
-  const [reportCards, setReportCards] = useState<Record<number, ReportCardRecord>>(INITIAL_REPORT_CARDS);
+  const [localCards, setLocalCards] = useState<Record<number, ReportCardRecord>>(INITIAL_REPORT_CARDS);
+  const reportCards = controlledCards ?? localCards;
+  const saveReportCard = (periodId: number, updated: ReportCardRecord) => {
+    const next = { ...reportCards, [periodId]: updated };
+    if (onReportCardsChange) onReportCardsChange(next);
+    if (!controlledCards) setLocalCards(next);
+  };
   const [viewPeriodId, setViewPeriodId] = useState<number | null>(null);
   const [editPeriodId, setEditPeriodId] = useState<number | null>(null);
 
@@ -665,7 +654,7 @@ export function YouthReportCardView({ term, assignedCourses, onBack, readOnly = 
         courses={assignedCourses}
         onBack={() => setEditPeriodId(null)}
         onSave={(updated) => {
-          setReportCards((prev) => ({ ...prev, [editPeriod.id]: updated }));
+          saveReportCard(editPeriod.id, updated);
           setEditPeriodId(null);
         }}
       />

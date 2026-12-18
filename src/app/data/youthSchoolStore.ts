@@ -7,6 +7,11 @@
 // missing term — once per youth + school + missing item. PROTOTYPE: "Notify"
 // sends nothing, it only records who/when and the message text.
 //
+// Part B adds, per youth + school + term: the assigned courses and the
+// grade & progress record (academic level, status, graduated, matriculation).
+// A level that isn't active at the school can be notified about, once per
+// youth + school + level — the same Notify as the missing term.
+//
 // Same pattern as readmissionRequestStore / attestationRequestStore:
 // localStorage + useSyncExternalStore, all-or-nothing writes, demo seed only
 // while nothing has ever been saved.
@@ -19,10 +24,13 @@ import {
   todayIso,
   type NotifyPerson,
 } from "./academicSchools"
+import { assignedCourseId } from "./academicReportCards"
 import { mdyToIso } from "../lib/dateFormat"
 
 export const YOUTH_SCHOOLS_STORAGE_KEY = "mh.youthSchools.us20580.v1"
-const SCHEMA_VERSION = 1
+// 1 = Part A (links + notices); 2 = Part B adds courses + progress. Saved
+// version-1 data is read and upgraded (the Part B demo records are added).
+const SCHEMA_VERSION = 2
 
 export const END_REASONS = ["Transferred", "Graduated", "Withdrawn", "Moved", "Other"] as const
 export type EndReason = (typeof END_REASONS)[number]
@@ -46,7 +54,67 @@ export interface YouthSchoolLink {
   enrolments: TermEnrolment[]
 }
 
-export type MissingItem = "term"
+/** "term" = the school has no term; "level:{Level}" = the level isn't
+ *  active at the school. */
+export type MissingItem = "term" | `level:${string}`
+
+export const levelItem = (level: string): MissingItem => `level:${level}`
+
+/** A course assigned to a youth for one school + term. */
+export interface AssignedCourseRecord {
+  id: number
+  youthId: string
+  schoolId: string
+  termId: number
+  courseName: string
+  subject: string
+}
+
+// Today's Grade Assignment & Matriculation options (unchanged).
+export const GRAM_STATUS_VALUES = [
+  "Passed", "Not Passed", "In Progress", "Withdrawn",
+  "PSO - Adequate Progress", "PSO - Inadequate Progress",
+] as const
+export const GRAM_GRADUATED_VALUES = ["Yes", "No"] as const
+export const GRAM_MATRICULATION_VALUES = [
+  "Post Secondary", "High School Diploma", "GED",
+  "Certificate Program", "Vocational Training", "None",
+] as const
+export const GRAM_POST_SECONDARY_VALUES = [
+  "College", "Internship", "Technical School", "Workforce",
+] as const
+
+/** Grade & progress for one youth + school + term. "" = not set. */
+export interface GradeProgress {
+  academicLevel: string
+  status: string
+  graduated: string
+  matriculation: string
+  /** Only when matriculation is "Post Secondary". */
+  postSecondary: string
+  postSecondaryComments: string
+}
+
+export interface GradeProgressRecord extends GradeProgress {
+  youthId: string
+  schoolId: string
+  termId: number
+  /** ISO timestamp */
+  updatedAt: string
+}
+
+/** What a school + term shows before anything is saved: the academic level
+ *  from Admissions Case Details, In Progress, not graduated. */
+export function defaultGradeProgress(caseDetailsGrade: string): GradeProgress {
+  return {
+    academicLevel: caseDetailsGrade,
+    status: "In Progress",
+    graduated: "No",
+    matriculation: "",
+    postSecondary: "",
+    postSecondaryComments: "",
+  }
+}
 
 export interface SchoolNotice {
   id: string
@@ -67,6 +135,8 @@ interface Persisted {
   nextSeq: number
   links: YouthSchoolLink[]
   notices: SchoolNotice[]
+  courses: AssignedCourseRecord[]
+  progress: GradeProgressRecord[]
 }
 
 // ─── Demo seed ──────────────────────────────────────────────────────────────
@@ -74,6 +144,68 @@ interface Persisted {
 // linked) and Lincoln Elementary linked before, ended 12/04/2026.
 // Michael Rodriguez (2): Roosevelt High School + Simeon Career Academy active,
 // Washington Middle School ended.
+
+// Part B demo. Assigned courses reuse today's demo courses (Roosevelt High
+// School terms 1 and 2) plus the Part A demo ones. Emily has nothing at
+// Roosevelt High School yet (Screen-06 once it is linked).
+const course = (
+  youthId: string,
+  schoolId: string,
+  termId: number,
+  id: number,
+  courseName: string,
+  subject: string,
+): AssignedCourseRecord => ({ id, youthId, schoolId, termId, courseName, subject })
+
+function seededCourses(): AssignedCourseRecord[] {
+  return [
+    course("1", "1", 102, 41, "English I", "English Language Arts"),
+    course("1", "1", 102, 42, "Biology", "Science"),
+    course("1", "1", 102, 43, "World Geography", "Social Studies"),
+    course("2", "3", 1, 1, "English I", "English Language Arts"),
+    course("2", "3", 1, 2, "Algebra I", "Mathematics"),
+    course("2", "3", 1, 3, "Biology", "Science"),
+    course("2", "3", 2, 4, "Art 120: Figures and Shapes", "Fine Arts"),
+    course("2", "3", 2, 5, "English II", "English Language Arts"),
+    course("2", "2", 202, 61, "English I", "English Language Arts"),
+    course("2", "2", 202, 62, "Algebra I", "Mathematics"),
+    course("2", "2", 202, 63, "U.S. History", "Social Studies"),
+    course("2", "3", 4, assignedCourseId(4, 15), "English II", "English Language Arts"),
+    course("2", "3", 4, assignedCourseId(4, 11), "Algebra II", "Mathematics"),
+    course("2", "3", 4, assignedCourseId(4, 13), "Chemistry", "Science"),
+    course("2", "8", 801, assignedCourseId(801, 14), "English I", "English Language Arts"),
+    course("2", "8", 801, assignedCourseId(801, 11), "Algebra II", "Mathematics"),
+  ]
+}
+
+// Michael is Grade 11 — active at Roosevelt High School, NOT active at Simeon
+// Career Academy (Screen-10/11).
+function seededProgress(): GradeProgressRecord[] {
+  const rec = (
+    youthId: string,
+    schoolId: string,
+    termId: number,
+    p: Partial<GradeProgress>,
+  ): GradeProgressRecord => ({
+    youthId,
+    schoolId,
+    termId,
+    academicLevel: "",
+    status: "",
+    graduated: "",
+    matriculation: "",
+    postSecondary: "",
+    postSecondaryComments: "",
+    updatedAt: "2026-11-02T15:00:00.000Z",
+    ...p,
+  })
+  return [
+    rec("1", "1", 102, { academicLevel: "Grade 5", status: "Passed", graduated: "No" }),
+    rec("2", "2", 202, { academicLevel: "Grade 8", status: "Passed", graduated: "Yes" }),
+    rec("2", "3", 4, { academicLevel: "Grade 11", status: "In Progress", graduated: "No" }),
+    rec("2", "8", 801, { academicLevel: "Grade 11", status: "In Progress", graduated: "No" }),
+  ]
+}
 
 function seeded(): Persisted {
   return {
@@ -125,6 +257,8 @@ function seeded(): Persisted {
       },
     ],
     notices: [],
+    courses: seededCourses(),
+    progress: seededProgress(),
   }
 }
 
@@ -158,12 +292,42 @@ function isNotice(v: unknown): v is SchoolNotice {
     isStr(n.id) &&
     isStr(n.youthId) &&
     isStr(n.schoolId) &&
-    n.missing === "term" &&
+    (n.missing === "term" || /^level:.+/.test(n.missing ?? "")) &&
     isStr(n.personId) &&
     isStr(n.personName) &&
     typeof n.personRole === "string" &&
     isStr(n.at) &&
     isStr(n.message)
+  )
+}
+
+function isCourse(v: unknown): v is AssignedCourseRecord {
+  const c = v as AssignedCourseRecord
+  return (
+    !!c &&
+    Number.isInteger(c.id) &&
+    isStr(c.youthId) &&
+    isStr(c.schoolId) &&
+    Number.isInteger(c.termId) &&
+    isStr(c.courseName) &&
+    typeof c.subject === "string"
+  )
+}
+
+function isProgress(v: unknown): v is GradeProgressRecord {
+  const p = v as GradeProgressRecord
+  return (
+    !!p &&
+    isStr(p.youthId) &&
+    isStr(p.schoolId) &&
+    Number.isInteger(p.termId) &&
+    typeof p.academicLevel === "string" &&
+    typeof p.status === "string" &&
+    typeof p.graduated === "string" &&
+    typeof p.matriculation === "string" &&
+    typeof p.postSecondary === "string" &&
+    typeof p.postSecondaryComments === "string" &&
+    isStr(p.updatedAt)
   )
 }
 
@@ -180,17 +344,34 @@ function load(): { data: Persisted; health: Health } {
   if (raw === null) return { data: seeded(), health: "ok" }
   try {
     const p = JSON.parse(raw) as Partial<Persisted> | null
-    if (
-      p &&
-      p.version === SCHEMA_VERSION &&
+    const partA =
+      !!p &&
       typeof p.nextSeq === "number" &&
       Number.isInteger(p.nextSeq) &&
       Array.isArray(p.links) &&
       p.links.every(isLink) &&
       Array.isArray(p.notices) &&
       p.notices.every(isNotice)
+    if (
+      partA &&
+      p.version === SCHEMA_VERSION &&
+      Array.isArray(p.courses) &&
+      p.courses.every(isCourse) &&
+      Array.isArray(p.progress) &&
+      p.progress.every(isProgress)
     )
       return { data: p as Persisted, health: "ok" }
+    // Part A data: keep it and add the Part B demo records (none existed).
+    if (partA && p.version === 1)
+      return {
+        data: {
+          ...(p as Persisted),
+          version: SCHEMA_VERSION,
+          courses: seededCourses(),
+          progress: seededProgress(),
+        },
+        health: "ok",
+      }
   } catch {
     // fall through
   }
@@ -203,7 +384,13 @@ let health: Health = initial.health
 const listeners = new Set<() => void>()
 
 export type YouthSchoolsRead =
-  | { status: "ok"; links: readonly YouthSchoolLink[]; notices: readonly SchoolNotice[] }
+  | {
+      status: "ok"
+      links: readonly YouthSchoolLink[]
+      notices: readonly SchoolNotice[]
+      courses: readonly AssignedCourseRecord[]
+      progress: readonly GradeProgressRecord[]
+    }
   | { status: "error"; message: string }
 
 export const YOUTH_SCHOOLS_UNREADABLE =
@@ -211,7 +398,13 @@ export const YOUTH_SCHOOLS_UNREADABLE =
 
 function toRead(): YouthSchoolsRead {
   return health === "ok"
-    ? { status: "ok", links: state.links, notices: state.notices }
+    ? {
+        status: "ok",
+        links: state.links,
+        notices: state.notices,
+        courses: state.courses,
+        progress: state.progress,
+      }
     : { status: "error", message: YOUTH_SCHOOLS_UNREADABLE }
 }
 let snapshot = toRead()
@@ -295,6 +488,30 @@ export function noticeFor(
   )
 }
 
+/** Courses assigned to a youth for one school + term (in assigned order). */
+export function coursesFor(
+  courses: readonly AssignedCourseRecord[],
+  youthId: string,
+  schoolId: string,
+  termId: number,
+): AssignedCourseRecord[] {
+  return courses.filter(
+    (c) => c.youthId === youthId && c.schoolId === schoolId && c.termId === termId,
+  )
+}
+
+/** The saved grade & progress for a youth + school + term, if any. */
+export function gradeProgressFor(
+  progress: readonly GradeProgressRecord[],
+  youthId: string,
+  schoolId: string,
+  termId: number,
+): GradeProgressRecord | undefined {
+  return progress.find(
+    (p) => p.youthId === youthId && p.schoolId === schoolId && p.termId === termId,
+  )
+}
+
 // ─── Writes ─────────────────────────────────────────────────────────────────
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -364,12 +581,14 @@ export function endSchoolRelationship(
 
 export const ALREADY_NOTIFIED = "This person has already been notified about this school."
 
-/** Records who was told that a linked school is missing a term. Once per
- *  youth + school + missing item. */
-export function notifyMissingTerm(input: {
+/** Records who was told that a linked school is missing something — its
+ *  term, or an active academic level. Once per youth + school + missing
+ *  item. PROTOTYPE: nothing is sent. */
+export function notifyMissing(input: {
   youthId: string
   youthName: string
   schoolId: string
+  missing: MissingItem
   person: NotifyPerson
   now?: Date
 }): Result<SchoolNotice> {
@@ -377,22 +596,127 @@ export function notifyMissingTerm(input: {
   if (health !== "ok") return { ok: false, error: YOUTH_SCHOOLS_UNREADABLE }
   const school = findSchool(input.schoolId)
   if (!school) return { ok: false, error: "That school can't be found." }
-  if (noticeFor(state.notices, input.youthId, input.schoolId, "term"))
+  if (noticeFor(state.notices, input.youthId, input.schoolId, input.missing))
     return { ok: false, error: ALREADY_NOTIFIED }
+  const level = input.missing.startsWith("level:") ? input.missing.slice(6) : ""
   const notice: SchoolNotice = {
     id: seqId("YSN", state.nextSeq),
     youthId: input.youthId,
     schoolId: input.schoolId,
-    missing: "term",
+    missing: input.missing,
     personId: input.person.id,
     personName: input.person.name,
     personRole: input.person.role,
     at: (input.now ?? new Date()).toISOString(),
-    message: `${school.name} has no academic term set up yet. ${input.youthName} is linked to ${school.name} and will be enrolled automatically once a term is added. Missing: academic term.`,
+    message: level
+      ? `${level} is not active at ${school.name}. ${input.youthName}'s academic level at ${school.name} is ${level}. Missing: active academic level ${level}.`
+      : `${school.name} has no academic term set up yet. ${input.youthName} is linked to ${school.name} and will be enrolled automatically once a term is added. Missing: academic term.`,
   }
   if (!commit({ ...state, nextSeq: state.nextSeq + 1, notices: [...state.notices, notice] }))
     return { ok: false, error: SAVE_FAILED }
   return { ok: true, value: notice }
+}
+
+/** Part A's missing-term notify. */
+export function notifyMissingTerm(input: {
+  youthId: string
+  youthName: string
+  schoolId: string
+  person: NotifyPerson
+  now?: Date
+}): Result<SchoolNotice> {
+  return notifyMissing({ ...input, missing: "term" })
+}
+
+/** Only an active school's terms can change; past schools are history. */
+function editableTerm(
+  youthId: string,
+  schoolId: string,
+  termId: number,
+): { ok: true } | { ok: false; error: string } {
+  const link = state.links.find(
+    (l) => l.youthId === youthId && l.schoolId === schoolId && l.status === "Active",
+  )
+  if (!link) return { ok: false, error: "This school is read-only history. Nothing can be edited." }
+  if (!findSchool(schoolId)?.terms.some((t) => t.id === termId))
+    return { ok: false, error: "That term can't be found." }
+  return { ok: true }
+}
+
+/** Sets the courses assigned for one youth + school + term to exactly the
+ *  given courses (`id` = the school's course id). Courses that stay keep
+ *  their id, so report-card grades stay with them. All-or-nothing. */
+export function assignCourses(input: {
+  youthId: string
+  schoolId: string
+  termId: number
+  courses: readonly { id?: number; courseName: string; subject: string }[]
+}): Result<AssignedCourseRecord[]> {
+  refreshYouthSchoolsFromStorage()
+  if (health !== "ok") return { ok: false, error: YOUTH_SCHOOLS_UNREADABLE }
+  const { youthId, schoolId, termId } = input
+  const picked = input.courses.filter(
+    (c, i, all) => all.findIndex((x) => x.courseName === c.courseName) === i,
+  )
+  if (picked.length === 0) return { ok: false, error: "Select at least one course." }
+  const can = editableTerm(youthId, schoolId, termId)
+  if (!can.ok) return can
+  const current = coursesFor(state.courses, youthId, schoolId, termId)
+  const others = state.courses.filter((c) => !current.includes(c))
+  // Report-card grades are per youth, so ids only need to be unique per youth.
+  const used = new Set(others.filter((c) => c.youthId === youthId).map((c) => c.id))
+  let spare = Math.max(1000, ...state.courses.map((c) => c.id)) + 1
+  const next: AssignedCourseRecord[] = picked.map((c) => {
+    const kept = current.find((x) => x.courseName === c.courseName)
+    let id = kept?.id ?? (c.id !== undefined ? assignedCourseId(termId, c.id) : spare++)
+    if (used.has(id)) id = spare++
+    used.add(id)
+    return { id, youthId, schoolId, termId, courseName: c.courseName, subject: c.subject }
+  })
+  if (!commit({ ...state, courses: [...others, ...next] })) return { ok: false, error: SAVE_FAILED }
+  return { ok: true, value: next }
+}
+
+const oneOf = (list: readonly string[], v: string) => v === "" || list.includes(v)
+
+/** Saves the grade & progress for one youth + school + term. */
+export function saveGradeProgress(input: {
+  youthId: string
+  schoolId: string
+  termId: number
+  value: GradeProgress
+  now?: Date
+}): Result<GradeProgressRecord> {
+  refreshYouthSchoolsFromStorage()
+  if (health !== "ok") return { ok: false, error: YOUTH_SCHOOLS_UNREADABLE }
+  const { youthId, schoolId, termId, value } = input
+  const can = editableTerm(youthId, schoolId, termId)
+  if (!can.ok) return can
+  if (
+    !oneOf(GRAM_STATUS_VALUES, value.status) ||
+    !oneOf(GRAM_GRADUATED_VALUES, value.graduated) ||
+    !oneOf(GRAM_MATRICULATION_VALUES, value.matriculation) ||
+    !oneOf(GRAM_POST_SECONDARY_VALUES, value.postSecondary)
+  )
+    return { ok: false, error: "Choose a value from the list." }
+  const postSecondary = value.matriculation === "Post Secondary"
+  const record: GradeProgressRecord = {
+    youthId,
+    schoolId,
+    termId,
+    academicLevel: value.academicLevel.trim(),
+    status: value.status,
+    graduated: value.graduated,
+    matriculation: value.matriculation,
+    postSecondary: postSecondary ? value.postSecondary : "",
+    postSecondaryComments: postSecondary ? value.postSecondaryComments.trim() : "",
+    updatedAt: (input.now ?? new Date()).toISOString(),
+  }
+  const rest = state.progress.filter(
+    (p) => !(p.youthId === youthId && p.schoolId === schoolId && p.termId === termId),
+  )
+  if (!commit({ ...state, progress: [...rest, record] })) return { ok: false, error: SAVE_FAILED }
+  return { ok: true, value: record }
 }
 
 // ─── Test helper ────────────────────────────────────────────────────────────
@@ -407,5 +731,6 @@ export function __resetYouthSchoolsForTest(seed = true): void {
   if (seed) {
     state = seeded()
     publish()
-  } else commit({ version: SCHEMA_VERSION, nextSeq: 1, links: [], notices: [] })
+  } else
+    commit({ version: SCHEMA_VERSION, nextSeq: 1, links: [], notices: [], courses: [], progress: [] })
 }
